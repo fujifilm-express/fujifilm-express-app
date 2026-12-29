@@ -2,6 +2,7 @@ import { defaults, parseRecipeText } from './options.js';
 import { dayOf, timeOf, dayLabel, matches, sortByDate } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
+import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,11 +50,12 @@ $('pair').onsubmit = async (e) => {
 async function load() {
   const id = state.shown[state.current]?.id;
   Object.assign(state, await api('/api/photos'));
+  state.families = families(state.recipes, state.photos);
   $('app').hidden = $('nav').hidden = false;
   choices('f-album', 'Todos', state.albums.map((a) => [a.name, a.id]));
   const tags = [...new Set(state.photos.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, 'es'));
   choices('f-tag', 'Todas', tags.map((t) => [t, t]));
-  choices('f-recipe', 'Todas', state.recipes.filter((r) => r.count).map((r) => [r.name, r.id]));
+  choices('f-recipe', 'Todas', state.families.filter((f) => f.count).map((f) => [f.name, f.versions[0].id]));
   $('tag-names').replaceChildren(...tags.map((t) => new Option(t)));
   drawSlots();
   drawRecipes();
@@ -274,7 +276,7 @@ function drawSlots() {
 function drawRecipes() {
   $('recipes').replaceChildren(...state.recipes.map((r) => {
     const b = el('button', 'row');
-    b.append(el('span', '', r.name), el('span', '', r.count ? plural(r.count, 'foto', 'fotos') : 'sin fotos'));
+    b.append(el('span', '', versionName(state.families, r)), el('span', '', r.count ? plural(r.count, 'foto', 'fotos') : 'sin fotos'));
     b.onclick = () => {
       $('r-name').textContent = r.name;
       drawSettings($('r-settings'), r.settings);

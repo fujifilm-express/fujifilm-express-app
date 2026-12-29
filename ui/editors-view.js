@@ -37,8 +37,9 @@ export function setupEditors({ api, state, pick, reload, say }) {
     $('d-send').disabled = false;
   };
 
-  const folder = async (path) => { await api('/api/edited', { path }); await check(); await reload(); };
-  const action = (fn) => async () => { try { await fn(); } catch (e) { say(e.message); } };
+  const folder = async (path) => { await api('/api/edited', { path }); state.edited = path; await check(); await reload(); await suggest(); };
+  const action = (fn) => async () => { $('ed-error').textContent = ''; try { await fn(); } catch (e) { $('ed-error').textContent = e.message; } };
+  $('ed-use').onclick = action(() => folder($('ed-use').value));
   $('ed-pick').onclick = action(async () => { const p = await pick(); if (p) await folder(p); });
   $('ed-clear').onclick = action(() => folder(''));
 
@@ -55,9 +56,17 @@ export function setupEditors({ api, state, pick, reload, say }) {
     }
     if (waiting && !state.scanning && !document.querySelector('dialog[open]')) { waiting = false; await reload(); }
   }
+  // Donde exporta Capture One si no se le cambia: se ofrece hecha.
+  const suggest = async () => {
+    const { path } = state.edited ? {} : await api('/api/edited/suggest');
+    $('ed-use').hidden = !path;
+    $('ed-use').value = path ?? '';
+    $('ed-use').title = path ?? '';
+    $('ed-use').textContent = 'Usar la de Capture One';
+  };
   setInterval(() => check().catch(() => {}), EVERY);
   api('/api/editors').then((list) => { editors = list; }).catch(() => {});
-  return { open };
+  return { open, suggest };
 }
 
 /** Lo que cambia en la barra lateral con cada carga. */

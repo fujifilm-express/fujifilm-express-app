@@ -17,32 +17,32 @@
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
 <main>
-  <aside>
-    <section><h2>Álbumes</h2><div id="albums"></div>
+  <aside id="side">
+    <details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div><button id="new">Nueva receta</button> <button id="to-camera">Probar en la cámara</button></details>
+    <details id="d-albums" open><summary>Álbumes</summary><div id="albums"></div>
       <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar álbum</button></div>
-      <button id="album-new">Nuevo álbum</button></section>
-    <section><h2>Etiquetas</h2><div id="tags"></div></section>
-    <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button> <button id="to-camera">Probar en la cámara</button></section>
-    <section><h2>Fotos editadas</h2><p id="ed-info" class="dim"></p><button id="ed-pick"></button> <button id="ed-clear" hidden>Quitar</button></section>
-    <section><h2>Filtros</h2>
+      <button id="album-new">Nuevo álbum</button></details>
+    <details id="d-tags" open><summary>Etiquetas</summary><div id="tags"></div></details>
+    <details id="d-edited" open><summary>Fotos editadas</summary><p id="ed-info" class="dim"></p><button id="ed-use" hidden></button> <button id="ed-pick"></button> <button id="ed-clear" hidden>Quitar</button><p id="ed-error" class="warn" role="alert"></p></details>
+  </aside>
+  <div id="center">
+    <div id="toolbar">
+      <button id="open-side" aria-controls="side" aria-label="Mostrar u ocultar la barra lateral">☰</button>
+      <input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, 28 noviembre, acros, DSCF32…">
+      <select id="sort" aria-label="Orden"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select>
+      <button id="open-filters" aria-controls="filters">Filtros</button>
+      <button id="open-calendar">Calendario</button>
+    </div>
+    <div id="filters" hidden>
       <label>Simulación<select id="f-sim"></select></label>
       <label>Objetivo<select id="f-lens"></select></label>
-      <label>ISO<select id="f-iso"><option value="">Todos</option><option value="0-400">Hasta 400</option><option value="401-1600">401 a 1600</option><option value="1601-6400">1601 a 6400</option><option value="6401-999999">Más de 6400</option></select></label>
       <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
       <label>Origen<select id="f-edited"><option value="">Todas</option><option value="yes">Solo editadas</option><option value="no">Solo originales</option></select></label>
       <label>Desde<input type="date" id="f-from"></label>
       <label>Hasta<input type="date" id="f-to"></label>
       <label class="check"><input type="checkbox" id="f-warn"> Solo con aviso de la cámara</label>
-      <button id="clear">Quitar filtros</button>
-      <button id="save-rule" hidden>Guardar como álbum automático</button>
-    </section>
-  </aside>
-  <div id="center">
-    <div id="toolbar">
-      <input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, 28 noviembre, acros, DSCF32…">
-      <select id="sort" aria-label="Orden"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select>
-      <button id="open-calendar">Calendario</button>
     </div>
+    <div id="active-row" hidden><span id="active" class="chips"></span><button id="clear">Quitar todos</button> <button id="save-rule" hidden>Guardar como álbum automático</button></div>
     <div id="grid"></div>
     <div id="selection" hidden>
       <strong id="sel-count"></strong>
@@ -55,7 +55,7 @@
       <button id="sel-remove" hidden>Quitar de este álbum</button>
       <button id="sel-clear">Cancelar selección</button>
     </div>
-    <datalist id="tag-names"></datalist>
+    <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
   </div>
 </main>
 <dialog id="loupe">
@@ -69,7 +69,7 @@
     <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
     <form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Nueva etiqueta"><button>Añadir</button></form>
-    <form id="l-form"><label>Receta<input id="l-recipe" maxlength="80"></label><button>Guardar nombre</button> <button type="button" id="l-base">Usar como base</button></form>
+    <form id="l-form"><label>Receta<input id="l-recipe" list="recipe-names" maxlength="80"></label><p id="l-version" class="dim"></p><button>Guardar nombre</button> <button type="button" id="l-base">Nueva versión</button></form>
     <dl id="l-settings"></dl>
     <p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Esc</kbd> salir</p>
   </div>
@@ -203,6 +203,16 @@
   <div id="s-tiles"></div>
   <div id="s-charts"></div>
   <div id="s-tip" hidden></div>
+</dialog>
+<dialog id="recipe">
+  <div class="bar"><h2 id="q-title"></h2><span id="q-count" class="dim"></span><span id="q-status" role="status"></span><button id="q-close" aria-label="Cerrar">✕</button></div>
+  <div id="q-body">
+  <form id="q-form"><input id="q-name" maxlength="80" aria-label="Nombre de la receta"><button>Guardar nombre</button></form>
+  <div class="sheet"><table id="q-table"></table></div>
+  <section id="q-join"><h2>Unir con otra receta</h2>
+    <p class="how">Si has ido puliendo la misma receta, júntalas: compartirán nombre y contarán como una sola. Cada versión conserva sus ajustes y sus fotos.</p>
+    <select id="q-other" aria-label="Otra receta"></select> <button id="q-merge">Unir como versiones</button><p id="q-diff" class="dim"></p></section>
+  </div>
 </dialog>
 <dialog id="planner">
   <div class="bar"><h2>Ajustes personalizados C1–C7</h2><span id="p-status" role="status"></span>

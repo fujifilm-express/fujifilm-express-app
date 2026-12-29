@@ -1,3 +1,5 @@
+import { sameRecipe } from './recipe-groups.js';
+
 // Filtros y agrupación de la galería, sin interfaz. Los álbumes automáticos guardan estos mismos criterios.
 export const dayOf = (p) => p.taken?.match(/^(\d{4}):(\d\d):(\d\d)/)?.slice(1).join('-') ?? null;
 export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
@@ -20,7 +22,9 @@ export function matches(p, c, ctx) {
     const a = ctx.albums.get(c.album);
     if (!a || !(a.rule ? matches(p, { ...a.rule, album: null }, ctx) : p.albums.includes(a.id))) return false;
   }
-  if (c.recipe && p.recipe !== c.recipe) return false;
+  // Una receta incluye todas sus versiones; `version`, solo esa.
+  if (c.recipe && p.recipe !== c.recipe && !sameRecipe(ctx.recipes.get(p.recipe), ctx.recipes.get(c.recipe))) return false;
+  if (c.version && p.recipe !== c.version) return false;
   if (c.tag && !p.tags.includes(c.tag)) return false;
   if (c.sim && ctx.recipes.get(p.recipe)?.settings.simulation !== c.sim) return false;
   if (c.lens && p.lens !== c.lens) return false;

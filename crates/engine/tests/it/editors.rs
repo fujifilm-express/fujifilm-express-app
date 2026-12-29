@@ -237,3 +237,25 @@ fn an_edited_folder_inside_the_collection_does_not_repeat_photos() {
     seen.sort();
     assert_eq!(seen, [("a", false), ("b", true), ("c", true)]);
 }
+
+#[test]
+fn capture_one_exports_are_suggested_next_to_the_collection() {
+    let (d, app) = setup();
+    let (root, exports) = (
+        d.path().join("Originals"),
+        d.path().join("Capture One/Exports"),
+    );
+    photo(&root.join("DSCF1.JPG"), 1);
+    scan(&app, &root);
+    let suggest = || call(&app, "GET", "/api/edited/suggest", json!(null)).1["path"].clone();
+    assert_eq!(suggest(), json!(null));
+    photo(&exports.join("DSCF1.jpg"), 2);
+    let path = suggest();
+    assert_eq!(
+        call(&app, "POST", "/api/edited", json!({ "path": path })).0,
+        200
+    );
+    let (code, e) = call(&app, "POST", "/api/edited", json!({ "path": d.path() }));
+    assert_eq!(code, 400);
+    assert!(e["error"].as_str().unwrap().contains("toda tu colección"));
+}

@@ -21,6 +21,7 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
   - Si solo cambia un rango dinámico que el ISO no permitía (DR200 pide ISO 320 y DR400, ISO 640), la foto se agrupa con su receta.
 - **Selección:** puntuación con el teclado (`1`–`5`, `0`, `X`). **Guardar en XMP** escribe junto al RAF las estrellas y, como palabras clave, las etiquetas y la receta. Si el XMP ya existe, conserva lo demás y queda una copia `.xmp_original`. Las fotos que solo tienen JPEG no se exportan a XMP.
 - **Colección:** días, calendario, buscador, álbumes normales y automáticos, y etiquetas. Si mueves una foto dentro de la carpeta abierta, conserva sus datos.
+- **Versiones de una receta:** las que comparten nombre cuentan como una sola en la galería, los filtros y las estadísticas. La ficha de cada receta enseña qué ajustes cambian entre versiones y permite unirlas o separarlas.
 - **C1–C7:** reparte recetas entre las siete posiciones y genera una ficha para copiarlas a mano, o las escribe en la cámara por USB.
 - **Estadísticas:** recetas, objetivos, apertura, velocidad, ISO, hora y mes.
 - **Retoque ligero:** luz, color, enderezar, girar y recortar, con exportación a JPEG. Trabaja sobre el JPEG que la cámara incrusta en el RAF, no sobre los datos RAW.

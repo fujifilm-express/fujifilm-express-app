@@ -1,3 +1,5 @@
+import { versionName } from './recipe-groups.js';
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 let api, state;
@@ -43,7 +45,7 @@ export async function openXraw(photo) {
   $('w-recipes').replaceChildren(...state.recipes.map((r) => {
     const label = el('label');
     const slot = state.slots.some((s) => s.signature === r.signature);
-    label.append(Object.assign(el('input'), { type: 'checkbox', value: r.signature, checked: r.named || slot }), el('span', '', r.name), el('span', 'dim', r.settings.simulation));
+    label.append(Object.assign(el('input'), { type: 'checkbox', value: r.signature, checked: r.named || slot }), el('span', '', versionName(state.families, r)), el('span', 'dim', r.settings.simulation));
     return label;
   }));
   if (!state.recipes.length) $('w-recipes').append(el('p', 'dim', 'Abre una carpeta o crea una receta.'));

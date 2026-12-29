@@ -81,6 +81,9 @@ const DESKTOP: &[(&str, &str)] = files![
     "canvas-view.js",
     "editors-view.js",
     "camera-view.js",
+    "recipe-groups.js",
+    "recipes-side.js",
+    "filter-bar.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -92,7 +95,8 @@ const PHONE: &[(&str, &str)] = files![
     "collection-view.js",
     "recipe-view.js",
     "canvas.js",
-    "canvas-view.js"
+    "canvas-view.js",
+    "recipe-groups.js"
 ];
 fn file(set: &[(&str, &'static str)], path: &str) -> Option<Response> {
     let name = if path == "/" { set[0].0 } else { &path[1..] };
@@ -344,6 +348,7 @@ impl App {
             ),
             ("POST", "/api/send") => lib.send(&need(&b["root"])?, b)?,
             ("POST", "/api/edited") => lib.set_edited_folder(b["path"].as_str().unwrap_or(""))?,
+            ("GET", "/api/edited/suggest") => json!({ "path": lib.suggest_edited() }),
             ("POST", "/api/edited/check") => json!({ "changed": lib.watch_edited()? }),
             ("POST", "/api/open") => {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;
