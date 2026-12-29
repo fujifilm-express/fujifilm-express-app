@@ -26,7 +26,7 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 
 ## Desarrollo
 
-Necesitas Rust estable (1.90 o posterior) y, para las pruebas de la interfaz, Node 22 o posterior. No hay paquetes de npm.
+Necesitas [rustup](https://rustup.rs), que instala la versión de Rust del proyecto, y, para las pruebas de la interfaz, Node 22 o posterior. No hay paquetes de npm.
 
 ```sh
 cargo test                 # motor, en Windows o Linux

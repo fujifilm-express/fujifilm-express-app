@@ -181,13 +181,12 @@ impl<'a> Tiff<'a> {
     }
     fn ratio(&self, e: &Entry) -> Option<f64> {
         let (a, b) = (self.u32(e.data)?, self.u32(e.data + 4)?);
-        (matches!(e.kind, 5 | 10) && b != 0).then(|| {
-            if e.kind == 10 {
-                a as i32 as f64 / b as i32 as f64
-            } else {
-                a as f64 / b as f64
-            }
-        })
+        match e.kind {
+            _ if b == 0 => None,
+            5 => Some(f64::from(a) / f64::from(b)),
+            10 => Some(f64::from(a as i32) / f64::from(b as i32)),
+            _ => None,
+        }
     }
 }
 

@@ -1,0 +1,5 @@
+# Fijada para que los avisos nuevos de Rust no rompan la CI por sorpresa. Se sube a propósito.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
