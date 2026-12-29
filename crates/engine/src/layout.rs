@@ -4,6 +4,7 @@ use crate::{
     canvas::{self, Rect, color, cover, side},
     develop::{Rgb, js_round},
     error::{Error, Result, err},
+    text::Text,
 };
 use serde_json::{Value, json};
 
@@ -12,6 +13,8 @@ const MAX_ITEMS: usize = 200;
 
 pub struct Item {
     pub photo: Option<String>,
+    /// Un marco es para una foto o para un texto.
+    pub text: Option<Text>,
     /// Esquina superior izquierda, contada desde el principio de la primera página. Puede quedar fuera.
     pub x: i64,
     pub y: i64,
@@ -52,6 +55,7 @@ impl Item {
                 Value::String(s) => Some(s.clone()),
                 _ => return Err(bad()),
             },
+            text: Text::read(v)?,
             x: whole("x", -200_000, 200_000)?,
             y: whole("y", -20_000, 20_000)?,
             w: whole("w", 8, 100_000)? as usize,
@@ -59,8 +63,11 @@ impl Item {
             at: (real("fx", 0., 1.)?, real("fy", 0., 1.)?),
             zoom: real("zoom", 0.1, 8.)?,
         };
+        if item.text.is_some() && item.photo.is_some() {
+            return Err(bad());
+        }
         // El marco se dibuja entero en memoria antes de repartirlo por páginas.
-        if item.w * item.h > 100_000_000 {
+        if item.text.is_none() && item.w * item.h > 100_000_000 {
             return err("Hay un marco demasiado grande");
         }
         Ok(item)
@@ -105,7 +112,13 @@ impl Layout {
         let items: Vec<Value> = self
             .items
             .iter()
-            .map(|i| json!({ "x": i.x, "y": i.y, "w": i.w, "h": i.h, "fx": i.at.0, "fy": i.at.1, "zoom": i.zoom }))
+            .map(|i| {
+                let mut v = json!({ "x": i.x, "y": i.y, "w": i.w, "h": i.h, "fx": i.at.0, "fy": i.at.1, "zoom": i.zoom });
+                if let Some(t) = &i.text {
+                    t.write(&mut v);
+                }
+                v
+            })
             .collect();
         json!({ "w": self.w, "h": self.h, "pages": self.pages, "background": format!("#{r:02x}{g:02x}{b:02x}"), "margin": self.spacing[0], "gap": self.spacing[1], "items": items })
     }
@@ -118,6 +131,11 @@ impl Layout {
     }
     pub fn blank(&self) -> Rgb {
         canvas::plain(self.w, self.h, self.background)
+    }
+    /// Escribe en una página la parte del texto que le toca.
+    pub fn write(&self, out: &mut Rgb, text: &Text, item: &Item, page: usize) -> Result<()> {
+        let left = item.x - (page * self.w) as i64;
+        text.draw(out, left as f64, item.y as f64, item.w as f64)
     }
     /// Dibuja en una página la parte de la foto que le toca. Se reduce entera, para que siga sin saltos en la siguiente.
     pub fn paste(&self, out: &mut Rgb, photo: &Rgb, item: &Item, page: usize) -> Result<()> {

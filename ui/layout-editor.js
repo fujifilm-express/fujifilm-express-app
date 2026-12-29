@@ -1,7 +1,8 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
-import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
+import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { matches, sortByDate } from './filter.js';
 import { paint } from './layouts-view.js';
+import { loadFonts, newText, setupText } from './layout-text.js';
 import { setupPreview } from './layout-preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,7 +93,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     if (lines.y != null) marks.push(Object.assign(el('i', 'guide'), { style: `top:${lines.y * scale}px;left:0;right:0;height:1px` }));
     if (sel !== null) {
       const i = item();
-      chosen.className = `chosen${inside ? ' inside' : ''}${Math.min(i.w, i.h) * scale < 110 ? ' tiny' : ''}`;
+      chosen.className = `chosen${inside ? ' inside' : ''}${isText(i) ? ' type' : ''}${Math.min(i.w, i.h) * scale < 110 ? ' tiny' : ''}`;
       chosen.style.cssText = `left:${i.x * scale}px;top:${i.y * scale}px;width:${i.w * scale}px;height:${i.h * scale}px`;
     }
     chosen.hidden = sel === null;
@@ -135,16 +136,18 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-color').value = doc.background;
     $('y-safe').parentElement.hidden = doc.w * 16 !== doc.h * 9;
     if (i) {
-      $('y-frame-title').textContent = has ? photo(i.photo).name : 'Marco vacío';
+      $('y-frame-title').textContent = isText(i) ? 'Texto' : has ? photo(i.photo).name : 'Marco vacío';
       for (const b of ['y-inside', 'y-center', 'y-whole', 'y-shape']) $(b).hidden = !has;
       $('y-empty').hidden = !i.photo;
+      $('y-fill').hidden = isText(i);
       $('y-zoom').parentElement.hidden = !has;
       $('y-zoom').value = i.zoom;
       $('y-zoom-value').textContent = `${Math.round(i.zoom * 100)} %`;
       $('y-inside').setAttribute('aria-pressed', inside);
       $('y-front').disabled = sel === doc.items.length - 1; $('y-back-one').disabled = sel === 0;
     }
-    $('y-hint').textContent = finger
+    type.draw(doc);
+    $('y-hint').textContent = i && isText(i) ? (finger ? 'Pellizca para cambiar el tamaño.' : '') : finger
       ? inside ? 'Arrastra y pellizca la foto.'
         : i ? has ? 'Arrastra para mover, pellizca para el tamaño.' : 'Toca una foto para ponerla aquí.'
           : doc.items.length ? 'Toca un marco o una foto.' : 'Elige una plantilla en Página.'
@@ -158,7 +161,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   // --- Fotos
   const natural = async (p) => { const i = new Image(); i.src = src(p, kind); try { await i.decode(); } catch { throw new Error(`No puedo leer ${p.name}`); } return [i.naturalWidth, i.naturalHeight]; };
   const nextEmpty = () => {
-    const free = doc.items.map((i, n) => [i, n]).filter(([i]) => !i.photo).sort(([a], [b]) => pageOf(doc, a) - pageOf(doc, b));
+    const free = doc.items.map((i, n) => [i, n]).filter(([i]) => isHole(i)).sort(([a], [b]) => pageOf(doc, a) - pageOf(doc, b));
     return (free.find(([i]) => pageOf(doc, i) >= page) ?? free[0])?.[1] ?? null;
   };
   /** Pone la foto en un marco o, si no hay ninguno, crea uno con su forma en `at` o en el centro de la página. */
@@ -179,7 +182,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     commit();
   }
   async function pick(p) { // un clic: marco elegido, primer hueco o marco nuevo
-    const target = sel ?? nextEmpty(), was = target !== null && !doc.items[target].photo;
+    const target = sel !== null && !isText(item()) ? sel : nextEmpty(), was = target !== null && !doc.items[target].photo;
     await place(p, target);
     if (was) { sel = nextEmpty(); if (sel !== null) page = pageOf(doc, item()); draw(); reveal(); }
   }
@@ -226,7 +229,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       }
       Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
       const at = target(m);
-      over = at && hit(at);
+      over = at && hit(at, null, true);
       [...$('y-paper').children].forEach((f, n) => f.classList.toggle('over', n === over));
     };
     b.onpointerup = b.onpointercancel = (u) => {
@@ -239,13 +242,14 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       const at = target(u);
       if (!at) return;
       page = Math.min(doc.pages - 1, Math.max(0, Math.floor(at.x / doc.w)));
-      safely(place)(p, hit(at), at);
+      safely(place)(p, hit(at, null, true), at);
     };
   }
 
   // --- Ratón y teclado sobre la tira
   const where = (e) => { const r = $('y-paper').getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
-  const hit = ({ x, y }, skip = null) => { const n = doc.items.findLastIndex((i, k) => k !== skip && x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h); return n < 0 ? null : n; };
+  /** El marco de más arriba en un punto. Una foto que se suelta atraviesa los textos. */
+  const hit = ({ x, y }, skip = null, photos = false) => { const n = doc.items.findLastIndex((i, k) => k !== skip && !(photos && isText(i)) && x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h); return n < 0 ? null : n; };
   function choose(found, at) {
     if (found !== sel) inside = false;
     sel = found;
@@ -266,7 +270,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
         document.body.append(ghost);
       }
       Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
-      over = hit(where(m), from);
+      over = hit(where(m), from, true);
       [...$('y-paper').children].forEach((f, n) => f.classList.toggle('over', n === over));
     };
     strip.onpointerup = strip.onpointercancel = (u) => {
@@ -280,6 +284,8 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       commit();
     };
   }
+  /** Medida nueva de lo elegido. En un texto, la letra crece con su caja. */
+  const sized = (from, to) => { Object.assign(item(), to); if (isText(from) && to.w) item().size = Math.round(Math.max(4, from.size * to.w / from.w) * 10) / 10; };
   let pinch = null; // cómo sigue el gesto en marcha si llega un segundo dedo
   $('y-strip').onpointerdown = (e) => {
     if (e.button !== 0) return;
@@ -318,7 +324,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
         if (m.pointerId === e.pointerId) first = m; else if (m.pointerId === second.pointerId) second = m; else return;
         const k = Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY) / apart;
         if (inside) item().zoom = zoomed(base.zoom * k);
-        else Object.assign(item(), grow(base, k, doc.w * doc.pages, doc.h * 2));
+        else sized(base, grow(base, k, doc.w * doc.pages, doc.h * 2, isText(base) ? 10 : undefined));
         return draw();
       }
       if (m.pointerId !== e.pointerId) return;
@@ -328,9 +334,9 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       moved = true;
       if (inside) { if (img?.naturalWidth) Object.assign(item(), pan(img.naturalWidth, img.naturalHeight, start, dx, dy)); }
       else {
-        const { lines: near, ...o } = side ? resize(start, side, dx, dy, { free: m.shiftKey, lines: snap, tol, maxW: doc.w * doc.pages, maxH: doc.h * 2 }) : moveTo(start, start.x + dx, start.y + dy, snap, tol);
+        const { lines: near, ...o } = side ? resize(start, side, dx, dy, { free: m.shiftKey && !isText(start), lines: snap, tol, maxW: doc.w * doc.pages, maxH: doc.h * 2, min: isText(start) ? 10 : undefined }) : moveTo(start, start.x + dx, start.y + dy, snap, tol);
         if (joint) doc.items = slide(before, joint, side === 'e' ? o.w - start.w : side === 'w' ? o.x - start.x : side === 's' ? o.h - start.h : o.y - start.y);
-        else Object.assign(item(), o);
+        else sized(start, o);
         lines = near;
       }
       draw();
@@ -345,7 +351,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       commit();
     };
   };
-  const toggleInside = () => { if (sel !== null && image(sel)) { inside = !inside; draw(); } };
+  const toggleInside = () => { if (sel !== null && isText(item())) return type.focus(); if (sel !== null && image(sel)) { inside = !inside; draw(); } };
   $('y-strip').ondblclick = (e) => { if (hit(where(e)) === sel) toggleInside(); };
   let wheel;
   $('y-stage').addEventListener('wheel', (e) => {
@@ -360,7 +366,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-photos').addEventListener('wheel', (e) => { if (e.deltaY && !e.shiftKey) { e.preventDefault(); $('y-photos').scrollLeft += e.deltaY; } }, { passive: false });
   document.addEventListener('keydown', (e) => {
     if ($('layouts')?.hidden || $('y-editor').hidden || document.querySelector('dialog[open]')) return;
-    const typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]),select');
+    const typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]),select,textarea');
     const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && !typing && (key === 'z' || key === 'y')) (key === 'y' || e.shiftKey ? goForward : goBack)();
     else if (typing || e.altKey) return;
@@ -442,7 +448,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       const k = 40 / t.doc.h, box = el('span', 'own'), view = Object.assign(el('span', 'mini'), { style: `width:${t.doc.w * t.doc.pages * k}px` });
       const use = Object.assign(el('button'), { type: 'button', title: t.name, onclick: () => useTemplate(() => applyOwn(doc, page, t.doc)) });
       use.setAttribute('aria-label', `Plantilla ${t.name}`);
-      view.append(...t.doc.items.map((i) => Object.assign(el('i'), { style: `left:${i.x * k}px;top:${i.y * k}px;width:${i.w * k}px;height:${i.h * k}px` })));
+      view.append(...t.doc.items.map((i) => Object.assign(el('i', isText(i) ? 'words' : ''), { style: `left:${i.x * k}px;top:${i.y * k}px;width:${i.w * k}px;height:${i.h * k}px` })));
       for (let p = 1; p < t.doc.pages; p++) view.append(Object.assign(el('u'), { style: `left:${p * t.doc.w * k}px` }));
       use.append(view);
       const x = Object.assign(el('button', 'x', '✕'), { type: 'button', onclick: safely(async () => {
@@ -462,7 +468,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     told.setAttribute('role', 'alert');
     bar.append(el('h2', '', 'Guardar como plantilla'), shut);
     label.append(called);
-    form.append(bar, label, el('p', 'dim', 'Guarda los marcos de esta página, sin las fotos. Si una foto ocupa dos páginas, guarda las dos.'), told, el('button', 'main', 'Guardar'));
+    form.append(bar, label, el('p', 'dim', 'Guarda los marcos y textos de esta página, sin las fotos. Si una foto ocupa dos páginas, guarda las dos.'), told, el('button', 'main', 'Guardar'));
     keep.append(form);
     document.body.append(keep);
   }
@@ -497,6 +503,18 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     };
     $(id).onchange = () => { spaced = null; commit(); };
   }
+  const type = setupText($('y-type'), {
+    item: () => (sel === null ? null : item()), say,
+    edit: (fn, done) => { if (sel !== null && isText(item())) fn(item()); if (done) commit(); else draw(); },
+  });
+  $('y-write').onclick = safely(async () => {
+    const mine = doc;
+    await loadFonts();
+    if (doc !== mine) return;
+    doc.items.push(newText(doc, page));
+    sel = doc.items.length - 1; inside = false;
+    commit(); reveal(); tapped?.(item()); type.focus();
+  });
   $('y-undo').onclick = goBack;
   $('y-redo').onclick = goForward;
   $('y-name').onchange = () => { const v = $('y-name').value.trim(); if (v) { name = v; save(); } else $('y-name').value = name; };
@@ -537,6 +555,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       say('');
       $('y-stage').scrollLeft = 0;
       refresh();
+      loadFonts().catch((e) => say(e.message)); // para medir los textos que se cambien
     },
   };
 }

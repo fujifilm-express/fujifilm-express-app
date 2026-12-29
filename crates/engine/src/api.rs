@@ -61,8 +61,8 @@ impl Response {
     }
 }
 
-macro_rules! files { ($($name:literal),* $(,)?) => { &[$(($name, include_str!(concat!("../../../ui/", $name)))),*] } }
-const DESKTOP: &[(&str, &str)] = files![
+macro_rules! files { ($($name:literal),* $(,)?) => { &[$(($name, include_bytes!(concat!("../../../ui/", $name)) as &[u8])),*] } }
+const DESKTOP: &[(&str, &[u8])] = files![
     "index.html",
     "app.js",
     "options.js",
@@ -89,11 +89,18 @@ const DESKTOP: &[(&str, &str)] = files![
     "layouts-view.js",
     "layout-editor.js",
     "layout-preview.js",
+    "layout-text.js",
+    "fonts/modern.ttf",
+    "fonts/heavy.ttf",
+    "fonts/poster.ttf",
+    "fonts/serif.ttf",
+    "fonts/typewriter.ttf",
+    "fonts/hand.ttf",
     "layout-export.js",
     "layout.css",
     "style.css"
 ];
-const PHONE: &[(&str, &str)] = files![
+const PHONE: &[(&str, &[u8])] = files![
     "mobile.html",
     "mobile.js",
     "mobile.css",
@@ -106,24 +113,38 @@ const PHONE: &[(&str, &str)] = files![
     "recipe-groups.js",
     "layout.js",
     "layouts-view.js",
+    "icons.js",
     "layout-editor.js",
     "layout-preview.js",
+    "layout-text.js",
+    "fonts/modern.ttf",
+    "fonts/heavy.ttf",
+    "fonts/poster.ttf",
+    "fonts/serif.ttf",
+    "fonts/typewriter.ttf",
+    "fonts/hand.ttf",
     "layout.css"
 ];
-fn file(set: &[(&str, &'static str)], path: &str) -> Option<Response> {
+fn file(set: &[(&str, &'static [u8])], path: &str) -> Option<Response> {
     let name = if path == "/" { set[0].0 } else { &path[1..] };
     let body = set.iter().find(|f| f.0 == name)?.1;
     let kind = match name.rsplit('.').next() {
         Some("html") => "text/html; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
+        Some("ttf") => "font/ttf",
         _ => "text/javascript; charset=utf-8",
     };
     Some(Response {
         status: 200,
         kind,
-        cache: "no-cache",
+        // Las fuentes no cambian entre versiones y en el móvil llegan por la wifi.
+        cache: if kind == "font/ttf" {
+            "private, max-age=2592000"
+        } else {
+            "no-cache"
+        },
         cookie: None,
-        body: body.as_bytes().to_vec(),
+        body: body.to_vec(),
     })
 }
 
@@ -215,7 +236,7 @@ impl App {
     fn answer(
         &self,
         r: &Request,
-        files: &[(&str, &'static str)],
+        files: &[(&str, &'static [u8])],
         route: impl FnOnce(&Value) -> Result<Option<Value>>,
     ) -> Response {
         let run = || -> Result<Response> {

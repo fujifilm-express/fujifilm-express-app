@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ab_glyph_rasterizer.workspace = true
 axum.workspace = true
 chrono.workspace = true
 dunce.workspace = true
@@ -21,6 +22,7 @@ minisign-verify.workspace = true
 rayon.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
+rustybuzz.workspace = true
 serde_json.workspace = true
 sha1.workspace = true
 sha2.workspace = true
