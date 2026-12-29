@@ -15,6 +15,7 @@ import { drawRecipes, setupRecipe } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
+import { setupLayoutExport } from './layout-export.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -23,7 +24,7 @@ const state = { root: null, photos: [], recipes: [], families: [], slots: [], al
 async function api(url, body) {
   const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
+  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
   return data;
 }
 const say = (t) => { $('status').textContent = t; };
@@ -306,7 +307,7 @@ const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: 
 $('l-send').onclick = inLoupe((p) => editors.open([p]));
 $('sel-send').onclick = () => editors.open(state.shown.filter((p) => state.selected.has(p.id)));
 // Al volver a esta ventana, recoge lo que se haya hecho desde el móvil.
-window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) await load(); }));
+window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) { await load(); if (!$('layouts').hidden) await layouts.sync(); } }));
 const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose, edit: openEditor, reload: load });
 setupFolding();
@@ -334,8 +335,16 @@ const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.rep
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas }) });
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
-const layouts = setupLayouts({ api, state, src, context, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') });
-$('sel-layout').onclick = () => layouts.create(state.shown.filter((p) => state.selected.has(p.id)));
+const layouts = setupLayouts({ api, state, src, context, exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
+async function showTab(name) {
+  if (name === 'photos' && layouts.editing() && !await layouts.leave()) return;
+  document.body.classList.toggle('in-layouts', name === 'layouts');
+  $('layouts').hidden = name !== 'layouts';
+  for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false');
+  if (name === 'layouts') await layouts.sync();
+}
+for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
+$('sel-layout').onclick = async () => { const photos = state.shown.filter((p) => state.selected.has(p.id)); await showTab('layouts'); layouts.create(photos); };
 $('x-close').onclick = () => $('exporter').close();
 $('exporter').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la foto en curso
 $('x-form').onsubmit = async (e) => {

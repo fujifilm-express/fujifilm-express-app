@@ -112,14 +112,15 @@ fn layouts_are_kept_and_follow_their_photos() {
     assert_eq!(l["layouts"][0]["doc"]["items"][1]["photo"], moved);
     assert_eq!(l["photos"][moved.as_str().unwrap()]["missing"], true);
 
-    let (_, again) = save(json!({ "id": saved["id"], "name": "Otro", "doc": doc(1, json!([])) }));
+    let (_, again) =
+        save(json!({ "id": saved["id"], "rev": 1, "name": "Otro", "doc": doc(1, json!([])) }));
     assert_eq!(again["id"], saved["id"]);
     assert_eq!(list()["layouts"].as_array().unwrap().len(), 1);
     assert_eq!(list()["photos"], json!({}));
     // Con una foto que no existe no se guarda nada a medias.
     let unknown = doc(1, json!([item(&json!("nadie"), 0, 0, 100, 100)]));
     assert_eq!(
-        save(json!({ "id": saved["id"], "name": "Roto", "doc": unknown })).0,
+        save(json!({ "id": saved["id"], "rev": 2, "name": "Roto", "doc": unknown })).0,
         400
     );
     assert_eq!(list()["layouts"][0]["name"], "Otro");
@@ -128,8 +129,8 @@ fn layouts_are_kept_and_follow_their_photos() {
         400
     );
     assert_eq!(
-        save(json!({ "id": 999, "name": "x", "doc": doc(1, json!([])) })).0,
-        400
+        save(json!({ "id": 999, "rev": 1, "name": "x", "doc": doc(1, json!([])) })).0,
+        409
     );
     let gone = json!({ "id": saved["id"] });
     assert_eq!(
@@ -197,4 +198,38 @@ fn every_page_is_exported_without_overwriting() {
         "{e}"
     );
     assert!(!d.path().join("nueva").exists());
+}
+#[test]
+fn two_devices_do_not_overwrite_each_other() {
+    let (_d, app) = setup();
+    let save = |b: Value| call(&app, "POST", "/api/layouts", b);
+    let (_, l) = save(json!({ "name": "Uno", "doc": doc(1, json!([])) }));
+    assert_eq!(l["rev"], 1);
+    let change = |name: &str, rev: Value| {
+        save(json!({ "id": l["id"], "rev": rev, "name": name, "doc": doc(2, json!([])) }))
+    };
+    assert_eq!(change("Ordenador", json!(1)).1["rev"], 2);
+    assert_eq!(change("Móvil", json!(1)).0, 409);
+    assert_eq!(change("Sin revisión", Value::Null).0, 409);
+    let saved = call(&app, "GET", "/api/layouts", json!(null)).1;
+    assert_eq!(saved["layouts"][0]["name"], "Ordenador");
+    assert_eq!(change("Móvil", json!(2)).1["rev"], 3);
+}
+#[test]
+fn layouts_from_the_first_version_still_open() {
+    let d = tempfile::tempdir().unwrap();
+    let old = rusqlite::Connection::open(d.path().join("library.db")).unwrap();
+    old.execute_batch("CREATE TABLE layouts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL)").unwrap();
+    old.execute(
+        "INSERT INTO layouts VALUES (7, 'Viejo', 1, ?)",
+        [doc(2, json!([])).to_string()],
+    )
+    .unwrap();
+    drop(old);
+    let app = fuji_engine::api::App::new(d.path(), 0, None).unwrap();
+    let l = call(&app, "GET", "/api/layouts", json!(null)).1["layouts"][0].clone();
+    assert_eq!(
+        (&l["id"], &l["name"], &l["rev"]),
+        (&json!(7), &json!("Viejo"), &json!(1))
+    );
 }

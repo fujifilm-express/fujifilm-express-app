@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TEMPLATES, applyTemplate, blank, fitTo, frame, guides, moveTo, pageOf, pan, part, removePage, resize } from '../layout.js';
+import { TEMPLATES, applyTemplate, blank, fitTo, frame, grow, guides, moveTo, pageOf, pan, part, removePage, resize } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -56,4 +56,10 @@ test('tirar de una esquina mantiene la forma; de un lado, no', () => {
   assert.deepEqual([edge.x, edge.y, edge.w, edge.h], [100, 100, 350, 200]);
   assert.equal(resize(i, 's', 0, -900).h, 40, 'no se da la vuelta');
   assert.equal(resize(i, 'e', 0, 0, { lines: { x: [405], y: [] }, tol: 8 }).w, 305);
+});
+test('pellizcar cambia el tamaño desde el centro, con límites', () => {
+  const i = frame(100, 100, 300, 200);
+  assert.deepEqual(grow(i, 2, 9999, 9999), { x: -50, y: 0, w: 600, h: 400 });
+  assert.equal(grow(i, 0.01, 9999, 9999).h, 40);
+  assert.equal(grow(i, 50, 600, 9999).w, 600);
 });

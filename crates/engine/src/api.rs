@@ -87,6 +87,8 @@ const DESKTOP: &[(&str, &str)] = files![
     "layout.js",
     "layouts-view.js",
     "layout-editor.js",
+    "layout-export.js",
+    "layout.css",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -99,7 +101,11 @@ const PHONE: &[(&str, &str)] = files![
     "recipe-view.js",
     "canvas.js",
     "canvas-view.js",
-    "recipe-groups.js"
+    "recipe-groups.js",
+    "layout.js",
+    "layouts-view.js",
+    "layout-editor.js",
+    "layout.css"
 ];
 fn file(set: &[(&str, &'static str)], path: &str) -> Option<Response> {
     let name = if path == "/" { set[0].0 } else { &path[1..] };
@@ -193,6 +199,13 @@ impl App {
                 .phone_canvas(&query(&r.query, "make"))
                 .unwrap_or_else(|e| Response::error(e.status, &e.message));
         }
+        if r.method == "GET" && r.path == "/layout" {
+            let n = |k| serde_json::from_str(&query(&r.query, k)).unwrap_or(Value::Null);
+            return match self.lib.layout_page(&n("id"), &n("page")) {
+                Ok((.., body)) => jpeg_for_phone(body),
+                Err(e) => Response::error(e.status, &e.message),
+            };
+        }
         self.answer(r, PHONE, |b| self.phone(r, b))
     }
 
@@ -246,13 +259,7 @@ impl App {
     /// Un lienzo para el móvil: se le envía el JPEG y en el ordenador no se guarda nada.
     fn phone_canvas(&self, make: &str) -> Result<Response> {
         let (_, body) = self.lib.canvas_jpeg(&serde_json::from_str(make)?)?;
-        Ok(Response {
-            status: 200,
-            kind: "image/jpeg",
-            cache: "private, max-age=600", // la imagen que se ve y la que se descarga son la misma
-            cookie: None,
-            body,
-        })
+        Ok(jpeg_for_phone(body))
     }
 
     /// Lo único que puede hacer un móvil emparejado: ni carpetas, ni exportar, ni abrir programas.
@@ -277,6 +284,9 @@ impl App {
             ("POST", "/api/albums/photos") => collection::set_album(&mut lib.db(), b)?,
             ("POST", "/api/tags") => collection::set_tag(&mut lib.db(), b)?,
             ("POST", "/api/recipes") => lib.save_recipe(&b["name"], &b["settings"], None)?,
+            ("GET", "/api/layouts") => lib.layouts()?,
+            ("POST", "/api/layouts") => lib.save_layout(b)?,
+            ("POST", "/api/layouts/delete") => lib.delete_layout(b)?,
             _ => return Ok(None),
         }))
     }
@@ -408,6 +418,16 @@ impl App {
             ("POST", "/api/mobile/forget") => self.mobile.forget(lib, b["id"].as_i64())?,
             _ => return Ok(None),
         }))
+    }
+}
+
+fn jpeg_for_phone(body: Vec<u8>) -> Response {
+    Response {
+        status: 200,
+        kind: "image/jpeg",
+        cache: "private, max-age=600", // la imagen que se ve y la que se descarga son la misma
+        cookie: None,
+        body,
     }
 }
 

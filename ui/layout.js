@@ -53,6 +53,13 @@ export function fitTo(i, w, h) {
   return { ...i, x: i.x + Math.round((i.w - nw) / 2), y: i.y + Math.round((i.h - nh) / 2), w: nw, h: nh, fx: 0.5, fy: 0.5, zoom: 1 };
 }
 
+/** Cambia de tamaño desde el centro, sin cambiar de forma. */
+export function grow(i, k, maxW, maxH) {
+  const by = clamp(k, MIN / Math.min(i.w, i.h), Math.max(1, Math.min(maxW / i.w, maxH / i.h)));
+  const w = Math.round(i.w * by), h = Math.round(i.h * by);
+  return { x: Math.round(i.x + (i.w - w) / 2), y: Math.round(i.y + (i.h - h) / 2), w, h };
+}
+
 /** Líneas a las que se pegan los marcos: bordes, centros y margen de cada página, y los demás marcos. */
 export function guides(d, skip, margin = 0) {
   const m = Math.round(Math.min(d.w, d.h) * margin / 100), x = [], y = [0, d.h / 2, d.h, m, d.h - m];

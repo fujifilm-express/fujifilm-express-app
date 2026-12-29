@@ -57,12 +57,16 @@ impl Library {
           CREATE TABLE IF NOT EXISTS keywords (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, wanted TEXT NOT NULL, added TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA, layouts::SCHEMA))?;
-        // Bibliotecas de las primeras versiones, sin esta columna.
-        if !db
-            .prepare("SELECT 1 FROM pragma_table_info('photos') WHERE name = 'missing'")?
-            .exists([])?
-        {
-            db.execute_batch("ALTER TABLE photos ADD COLUMN missing INTEGER NOT NULL DEFAULT 0")?;
+        // Bibliotecas de versiones anteriores, sin estas columnas.
+        for (table, column, default) in [("photos", "missing", 0), ("layouts", "rev", 1)] {
+            if !db
+                .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?
+                .exists([table, column])?
+            {
+                db.execute_batch(&format!(
+                    "ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT {default}"
+                ))?;
+            }
         }
         if cfg!(windows) {
             convert_wsl_paths(&db)?;
