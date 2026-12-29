@@ -16,6 +16,7 @@ import { drawBook, drawRecipes, setupRecipe, versionLabel } from './recipes-side
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
+import { setupZoom } from './loupe-zoom.js';
 import { setupLayoutExport } from './layout-export.js';
 
 const $ = (id) => document.getElementById(id);
@@ -213,8 +214,8 @@ function drawLoupe() {
   const p = state.shown[state.current];
   if (!p) return $('loupe').close();
   const r = recipeOf(p);
-  $('big').src = src(p, 'large'); $('big').alt = p.name;
-  for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
+  zoom.show({ large: src(p, 'large'), full: src(p, 'full') }); $('big').alt = p.name;
+  for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], zoom.on ? 'full' : 'large');
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
   $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? ', editada' : ''})`;
   $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
@@ -240,15 +241,37 @@ function drawLoupe() {
   drawSettings($('l-settings'), r?.settings);
 }
 
-const rate = guard(async (rating) => {
-  const p = state.shown[state.current];
-  await api('/api/rate', { id: p.id, rating });
-  p.rating = rating;
-  p.pending = p.formats.includes('RAF');
-  document.querySelector(`.card[data-id="${p.id}"]`)?.replaceWith(card(p, state.shown.indexOf(p)));
-  summary();
-  if (state.shown[state.current] === p) drawLoupe();
-});
+const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
+const rated = []; // lo puntuado, para deshacerlo
+let saving = Promise.resolve(); // en orden, aunque se puntúe más rápido de lo que se guarda
+/** Puntúa la foto que se ve, o `back`, la que se deshace. Se enseña al momento y, si no se puede guardar, se avisa y vuelve atrás. */
+function rate(rating, back) {
+  const p = back ?? state.shown[state.current], before = { rating: p.rating, pending: p.pending };
+  const show = (now) => {
+    Object.assign(p, now);
+    document.querySelector(`.card[data-id="${p.id}"]`)?.replaceWith(card(p, state.shown.indexOf(p)));
+    summary();
+    if ($('loupe').open) drawLoupe();
+  };
+  if (!back) rated.push({ id: p.id, rating: p.rating });
+  if (!back && rating && $('l-next').checked && state.shown[state.current + 1]) state.current++;
+  show({ rating, pending: p.formats.includes('RAF') });
+  saving = saving.then(() => api('/api/rate', { id: p.id, rating })).catch((e) => {
+    show(before);
+    $('l-message').textContent = `${p.name} se queda como estaba: ${e.message}`;
+  });
+  return saving;
+}
+async function undoRating() {
+  const last = rated.pop(), p = last && state.photos.find((x) => x.id === last.id);
+  if (!p) return;
+  const i = state.shown.indexOf(p);
+  if (i >= 0) state.current = i;
+  await rate(last.rating, p);
+  $('l-message').textContent = `Deshecho: ${p.name}, ${stars(p.rating) || 'sin puntuar'}`;
+}
+$('l-next').checked = localStorage.getItem('next') === 'yes';
+$('l-next').onchange = () => { localStorage.setItem('next', $('l-next').checked ? 'yes' : ''); $('l-next').blur(); };
 
 $('open').onsubmit = guard(async (e) => { e.preventDefault(); await openFolder($('path').value); });
 $('export').onclick = guard(async () => {
@@ -505,16 +528,20 @@ function clearFilters() {
 $('clear').onclick = () => { clearFilters(); render(); };
 $('close').onclick = () => $('loupe').close();
 $('loupe').onclose = () => {
+  zoom.off();
   const id = state.shown[state.current]?.id;
   render(); // reaplica filtros tras puntuar
   document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
+  if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));
   else if (e.key.toLowerCase() === 'x') rate(-1);
+  else if (e.key.toLowerCase() === 'z') zoom.toggle();
+  else if (e.key === 'Escape' && zoom.on) zoom.off();
   else return;
   e.preventDefault();
 };

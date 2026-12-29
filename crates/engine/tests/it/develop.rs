@@ -174,3 +174,28 @@ fn an_export_keeps_the_shot_data_and_the_original() {
     assert!(t.maker.is_some());
     assert_eq!(fs::read(root.join("A.RAF")).unwrap(), original);
 }
+#[test]
+fn the_full_view_is_the_camera_jpeg_or_its_edit() {
+    let d = tempfile::tempdir().unwrap();
+    let (root, app) = (
+        d.path().join("fotos"),
+        fuji_engine::api::App::new(&d.path().join("datos"), 0, None).unwrap(),
+    );
+    let jpeg = quadrants(None);
+    put(&root.join("A.RAF"), &raf(&jpeg));
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let full = || {
+        let r = app.desktop_request(&fuji_engine::api::Request {
+            method: "GET".into(),
+            path: format!("/img/full/{}", id.as_str().unwrap()),
+            ..Default::default()
+        });
+        assert_eq!(r.status, 200);
+        r.body.to_vec()
+    };
+    assert_eq!(full(), jpeg);
+    let edit = json!({ "id": id, "edit": { "turns": 1 } });
+    assert_eq!(call(&app, "POST", "/api/edit", edit).0, 200);
+    let turned = develop::develop(&full(), None, usize::MAX).unwrap();
+    assert_eq!((turned.w, turned.h), (200, 300));
+}

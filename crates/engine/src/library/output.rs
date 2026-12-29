@@ -244,6 +244,7 @@ impl Library {
             "thumb" => 480,
             "medium" => 1200, // los layouts en el móvil, con muchas fotos a la vez
             "large" | "base" => 2400,
+            "full" => usize::MAX, // para ampliar
             _ => return Ok(None),
         };
         let row = self.db().query_row("SELECT p.file, p.size, p.mtime, e.settings FROM photos p LEFT JOIN edits e ON e.photo = p.id WHERE p.id = ?", [id],
@@ -252,6 +253,15 @@ impl Library {
             return Ok(None);
         };
         let settings = settings.filter(|_| kind != "base");
+        // Entera ocupa mucho para guardarla en la caché. Sin retoque es el JPEG de la cámara tal cual.
+        if kind == "full" {
+            let jpeg = exif::read_jpeg(Path::new(&file))?;
+            let Some(edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok()) else {
+                return Ok(Some(jpeg));
+            };
+            let full = develop::develop(&jpeg, Some(&edit), max)?;
+            return full.jpeg(92, false, None).map(Some);
+        }
         let out = self.cache.join(format!(
             "{id}-{size}-{}{}-{kind}.jpg",
             mtime.round() as i64,
