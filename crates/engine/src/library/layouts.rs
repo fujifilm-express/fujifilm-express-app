@@ -19,7 +19,8 @@ pub const SCHEMA: &str = "
   CREATE TABLE IF NOT EXISTS layouts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
   CREATE TABLE IF NOT EXISTS layout_photos (
     layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, item INTEGER NOT NULL,
-    photo TEXT REFERENCES photos(id) ON DELETE SET NULL ON UPDATE CASCADE, PRIMARY KEY (layout, item));";
+    photo TEXT REFERENCES photos(id) ON DELETE SET NULL ON UPDATE CASCADE, PRIMARY KEY (layout, item));
+  CREATE TABLE IF NOT EXISTS templates (id INTEGER PRIMARY KEY, name TEXT NOT NULL, doc TEXT NOT NULL);";
 
 impl Library {
     pub fn layouts(&self) -> Result<Value> {
@@ -77,24 +78,28 @@ impl Library {
             let v = json!({ "id": id, "name": name, "version": version(size, mtime, edit.as_deref()), "missing": missing });
             photos.insert(id, v);
         }
-        Ok(json!({ "layouts": layouts, "photos": photos }))
+        let mut templates = Vec::new();
+        let mut q = db.prepare("SELECT id, name, doc FROM templates ORDER BY id")?;
+        let rows = q.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, name, doc) = row?;
+            templates.push(
+                json!({ "id": id, "name": name, "doc": serde_json::from_str::<Value>(&doc)? }),
+            );
+        }
+        Ok(json!({ "layouts": layouts, "photos": photos, "templates": templates }))
     }
 
     /// Guarda un layout nuevo o, con `id`, los cambios de uno que ya existe. `rev` es la revisión de la que parten:
     /// si el ordenador y el móvil editan a la vez, ninguno pisa lo del otro.
     pub fn save_layout(&self, b: &Value) -> Result<Value> {
-        let name: String = b["name"]
-            .as_str()
-            .unwrap_or("")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(80)
-            .collect();
-        if name.is_empty() {
-            return err("Escribe un nombre");
-        }
+        let name = title(b)?;
         let layout = Layout::read(&b["doc"])?;
         let doc = layout.json().to_string();
         let mut db = self.db();
@@ -147,6 +152,31 @@ impl Library {
             == 0
         {
             return err("Ese layout ya no existe");
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Guarda los marcos de una o varias páginas para usarlos en otros layouts. Las fotos no se guardan.
+    pub fn save_template(&self, b: &Value) -> Result<Value> {
+        let name = title(b)?;
+        let layout = Layout::read(&b["doc"])?;
+        if layout.items.is_empty() {
+            return err("Una plantilla necesita algún marco");
+        }
+        let db = self.db();
+        db.execute(
+            "INSERT INTO templates (name, doc) VALUES (?, ?)",
+            params![name, layout.json().to_string()],
+        )?;
+        Ok(json!({ "id": db.last_insert_rowid() }))
+    }
+    pub fn delete_template(&self, b: &Value) -> Result<Value> {
+        if self
+            .db()
+            .execute("DELETE FROM templates WHERE id = ?", [b["id"].as_i64()])?
+            == 0
+        {
+            return err("Esa plantilla ya no existe");
         }
         Ok(json!({ "ok": true }))
     }
@@ -221,6 +251,18 @@ impl Library {
     }
 }
 
+/// El nombre que se ha escrito, sin espacios de más.
+fn title(b: &Value) -> Result<String> {
+    let words: Vec<&str> = b["name"]
+        .as_str()
+        .unwrap_or("")
+        .split_whitespace()
+        .collect();
+    if words.is_empty() {
+        return err("Escribe un nombre");
+    }
+    Ok(words.join(" ").chars().take(80).collect())
+}
 /// Un nombre que Windows admite como archivo.
 fn file_name(s: &str) -> String {
     let clean: String = s
