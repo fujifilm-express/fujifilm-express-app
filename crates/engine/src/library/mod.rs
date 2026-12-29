@@ -1,4 +1,5 @@
 //! Biblioteca: la base de datos y lo que se sabe de cada foto. Los originales solo se leen.
+pub mod backup;
 mod layouts;
 mod list;
 mod output;
@@ -8,7 +9,7 @@ mod slots;
 use crate::{
     collection,
     error::{Error, Result, err},
-    paths,
+    paths, update,
     util::{lock, sha},
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -33,7 +34,9 @@ fn version(size: i64, mtime: f64, edit: Option<&str>) -> String {
 }
 pub struct Library {
     pub db: Mutex<Connection>,
+    data: PathBuf,
     cache: PathBuf,
+    told: Mutex<backup::Told>,
     pub scan: Mutex<Scan>,
     rendering: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
@@ -42,41 +45,32 @@ impl Library {
     pub fn open(data: &Path) -> Result<Self> {
         let cache = data.join("previews");
         fs::create_dir_all(&cache)?;
-        let db = Connection::open(data.join("library.db"))?;
-        db.execute_batch(&format!("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;
-          CREATE TABLE IF NOT EXISTS photos (
-            id TEXT PRIMARY KEY, stem TEXT UNIQUE, file TEXT, raf TEXT, jpg TEXT, size INTEGER, mtime REAL,
-            taken TEXT, camera TEXT, lens TEXT, iso INTEGER, aperture REAL, shutter TEXT, focal REAL,
-            warnings TEXT, recipe TEXT, signature TEXT, rating INTEGER, exported INTEGER, missing INTEGER NOT NULL DEFAULT 0);
-          CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);
-          {}
-          {}
-          CREATE TABLE IF NOT EXISTS edits (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, settings TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS keywords (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, wanted TEXT NOT NULL, added TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA, layouts::SCHEMA))?;
-        // Bibliotecas de versiones anteriores, sin estas columnas.
-        for (table, column, default) in [("photos", "missing", 0), ("layouts", "rev", 1)] {
-            if !db
-                .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?
-                .exists([table, column])?
-            {
-                db.execute_batch(&format!(
-                    "ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT {default}"
-                ))?;
+        let file = data.join("library.db");
+        let (existed, mut problem, mut notice) = (file.exists(), None, None);
+        let mut db = Connection::open(&file)?;
+        if existed {
+            if !backup::healthy(&db)? {
+                drop(db);
+                notice = backup::rescue(data)?;
+                db = Connection::open(&file)?;
+            }
+            // Sin copia se puede trabajar, pero hay que saberlo.
+            if let Err(e) = backup::daily(&db, &data.join("backups")) {
+                problem = Some(format!("No he podido hacer la copia de la biblioteca: {e}"));
             }
         }
-        if cfg!(windows) {
-            convert_wsl_paths(&db)?;
-        }
-        Ok(Self {
+        prepare(&db)?;
+        let lib = Self {
             db: Mutex::new(db),
+            data: data.to_owned(),
             cache,
+            told: Mutex::default(),
             scan: Mutex::default(),
             rendering: Mutex::default(),
-        })
+        };
+        lib.set_setting("app", update::CURRENT)?;
+        lib.tell(problem, notice);
+        Ok(lib)
     }
     pub fn db(&self) -> MutexGuard<'_, Connection> {
         lock(&self.db)
@@ -161,6 +155,38 @@ impl Library {
     }
 }
 
+/// Crea lo que falte. Abre también bibliotecas de versiones anteriores.
+fn prepare(db: &Connection) -> Result<()> {
+    db.execute_batch(&format!("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;
+          CREATE TABLE IF NOT EXISTS photos (
+            id TEXT PRIMARY KEY, stem TEXT UNIQUE, file TEXT, raf TEXT, jpg TEXT, size INTEGER, mtime REAL,
+            taken TEXT, camera TEXT, lens TEXT, iso INTEGER, aperture REAL, shutter TEXT, focal REAL,
+            warnings TEXT, recipe TEXT, signature TEXT, rating INTEGER, exported INTEGER, missing INTEGER NOT NULL DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);
+          {}
+          {}
+          CREATE TABLE IF NOT EXISTS edits (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, settings TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS keywords (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, wanted TEXT NOT NULL, added TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA, layouts::SCHEMA))?;
+    // Bibliotecas de versiones anteriores, sin estas columnas.
+    for (table, column, default) in [("photos", "missing", 0), ("layouts", "rev", 1)] {
+        if !db
+            .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?
+            .exists([table, column])?
+        {
+            db.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT {default}"
+            ))?;
+        }
+    }
+    if cfg!(windows) {
+        convert_wsl_paths(db)?;
+    }
+    Ok(())
+}
 fn edited_folder(db: &Connection) -> Result<Option<PathBuf>> {
     Ok(db
         .query_row("SELECT value FROM settings WHERE key = 'edited'", [], |r| {

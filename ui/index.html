@@ -15,7 +15,7 @@
   <button id="phone" data-icon="phone" aria-label="Usar en el móvil"></button>
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
-<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form></div>
+<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="safety">Copias de seguridad</button></div>
 <main>
   <aside id="side">
     <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
@@ -276,6 +276,16 @@
 <dialog id="calendar">
   <div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div>
   <div id="c-months"></div>
+</dialog>
+<dialog id="backups" class="small">
+  <div class="bar"><h2>Copias de seguridad</h2><button id="b-close" aria-label="Cerrar">✕</button></div>
+  <p class="dim">Una al día, al abrir la app: estrellas, álbumes, recetas, retoques y layouts. Las fotos no van dentro.</p>
+  <p id="b-message" role="status"></p>
+  <p id="b-none" class="dim" hidden>Todavía no hay ninguna.</p>
+  <select id="b-list" size="6" aria-label="Copias guardadas"></select>
+  <div class="row"><button id="b-restore">Volver a esta</button><button id="b-now">Guardar ahora</button></div>
+  <p id="b-folder"></p>
+  <div class="row"><button id="b-pick">Elegir otra carpeta…</button><button id="b-clear" hidden>Dejar de usarla</button></div>
 </dialog>
 <dialog id="updater">
   <div class="bar"><h2>Fujifilm Express <span id="u-version"></span></h2><button id="u-close" aria-label="Cerrar">✕</button></div>

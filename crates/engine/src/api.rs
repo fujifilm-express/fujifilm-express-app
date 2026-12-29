@@ -72,6 +72,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "develop.js",
     "retouch-view.js",
     "loupe-zoom.js",
+    "backup-view.js",
     "xraw-view.js",
     "import-view.js",
     "stats-view.js",
@@ -165,8 +166,10 @@ pub struct App {
 
 impl App {
     pub fn new(data: &Path, mobile_port: u16, native: Option<Native>) -> Result<Arc<Self>> {
+        let lib = Arc::new(Library::open(data)?);
+        lib.send_copy_later();
         Ok(Arc::new(Self {
-            lib: Arc::new(Library::open(data)?),
+            lib,
             importer: Arc::default(),
             presets: Presets::new(
                 Box::new(presets::System),
@@ -406,6 +409,18 @@ impl App {
             ("GET", "/api/camera/backups") => self.presets.backups()?,
             ("POST", "/api/camera/restore") => {
                 self.presets.restore(b["backup"].as_str().unwrap_or(""))?
+            }
+            ("GET", "/api/backups") => lib.backups()?,
+            ("GET", "/api/backups/status") => lib.backup_status(),
+            ("POST", "/api/backups") => lib.backup_now()?,
+            ("POST", "/api/backups/folder") => {
+                lib.set_backup_folder(b["path"].as_str().unwrap_or(""))?
+            }
+            ("POST", "/api/backups/restore") => {
+                if self.busy() {
+                    return err("Hay una importación o una escritura en la cámara en marcha");
+                }
+                lib.restore_backup(b["name"].as_str().unwrap_or(""))?
             }
             ("GET", "/api/xraw") => xraw::status()?,
             ("POST", "/api/xraw/launch") => {

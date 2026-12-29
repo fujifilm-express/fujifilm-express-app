@@ -12,7 +12,9 @@ El ejecutable no lleva firma de Windows: si Windows avisa de «editor desconocid
 
 Antes se llamaba Fuji Companion. Al instalarla encima, conserva tu biblioteca y cambia la carpeta y los accesos directos.
 
-La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fujifilm Express`. No se borra al desinstalar; inclúyela en tus copias de seguridad.
+La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fujifilm Express`. No se borra al desinstalar.
+
+La app guarda una copia al día en la carpeta `backups`, y antes de estrenar versión. Conserva las 14 últimas y una por mes. En **Copias de seguridad**, dentro del menú de la carpeta, se puede volver a una y elegir otra carpeta donde guardarlas también. Si la biblioteca se daña, la app vuelve sola a la última copia buena. Las fotos no van en estas copias.
 
 ## Qué hace
 
