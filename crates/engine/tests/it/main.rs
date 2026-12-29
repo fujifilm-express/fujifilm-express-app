@@ -8,6 +8,7 @@ mod editors;
 mod importer;
 mod library;
 mod mobile;
+mod presets;
 mod recipes;
 mod support;
 mod update;

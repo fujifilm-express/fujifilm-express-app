@@ -2,16 +2,17 @@
 use crate::{
     camera::{Device, Object, ole_date},
     error::{Error, Result, err},
+    presets::Link,
 };
 use std::io::Read;
 use windows::{
     Win32::{
         Devices::PortableDevices::*,
-        Foundation::{GENERIC_READ, PROPERTYKEY},
+        Foundation::{GENERIC_READ, GENERIC_WRITE, PROPERTYKEY},
         System::{
             Com::{
                 CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-                CoTaskMemFree, IStream, STGM_READ,
+                CoTaskMemFree, IStream, STGM_READ, StructuredStorage::PROPVARIANT,
             },
             Variant::VT_DATE,
         },
@@ -228,6 +229,149 @@ impl Read for Stream {
     }
 }
 
+/// Órdenes PTP directas, a través de las extensiones MTP de Windows. Solo las usa `presets.rs`: es lo único de la app
+/// que abre la cámara para escribir.
+struct Ptp(IPortableDevice);
+pub fn link() -> Result<Option<Box<dyn Link>>> {
+    let Some((_, id)) = list()?.into_iter().next() else {
+        return Ok(None);
+    };
+    let open = || -> Win<Ptp> {
+        let device: IPortableDevice = create(&PortableDeviceFTM)?;
+        let client: IPortableDeviceValues = create(&PortableDeviceValues)?;
+        unsafe {
+            client.SetStringValue(&WPD_CLIENT_NAME, &HSTRING::from("Fujifilm Express"))?;
+            let access = GENERIC_READ.0 | GENERIC_WRITE.0;
+            client.SetUnsignedIntegerValue(&WPD_CLIENT_DESIRED_ACCESS, access)?;
+            device.Open(&HSTRING::from(id), &client)?;
+        }
+        Ok(Ptp(device))
+    };
+    Ok(Some(Box::new(open().map_err(cut)?)))
+}
+fn cut(e: windows::core::Error) -> Error {
+    Error::new(format!(
+        "Se ha perdido la conexión con la cámara ({})",
+        e.message()
+    ))
+}
+impl Ptp {
+    fn send(
+        &self,
+        command: &PROPERTYKEY,
+        fill: impl FnOnce(&IPortableDeviceValues) -> Win<()>,
+    ) -> Win<IPortableDeviceValues> {
+        let v: IPortableDeviceValues = create(&PortableDeviceValues)?;
+        unsafe {
+            v.SetGuidValue(&WPD_PROPERTY_COMMON_COMMAND_CATEGORY, &command.fmtid)?;
+            v.SetUnsignedIntegerValue(&WPD_PROPERTY_COMMON_COMMAND_ID, command.pid)?;
+            fill(&v)?;
+            let out = self.0.SendCommand(0, &v)?;
+            // Que Windows acepte la llamada no significa que el controlador la haya completado.
+            out.GetErrorValue(&WPD_PROPERTY_COMMON_HRESULT)?.ok()?;
+            Ok(out)
+        }
+    }
+    fn exchange(&self, op: u16, param: Option<u32>, data: Option<&[u8]>) -> Win<(u16, Vec<u8>)> {
+        let params: IPortableDevicePropVariantCollection =
+            create(&PortableDevicePropVariantCollection)?;
+        if let Some(p) = param {
+            unsafe { params.Add(&PROPVARIANT::from(p))? };
+        }
+        let start = match data {
+            Some(_) => &WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_WRITE,
+            None => &WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_READ,
+        };
+        let begun = self.send(start, |v| unsafe {
+            v.SetUnsignedIntegerValue(&WPD_PROPERTY_MTP_EXT_OPERATION_CODE, op.into())?;
+            v.SetIPortableDevicePropVariantCollectionValue(
+                &WPD_PROPERTY_MTP_EXT_OPERATION_PARAMS,
+                &params,
+            )?;
+            if let Some(d) = data {
+                v.SetUnsignedLargeIntegerValue(
+                    &WPD_PROPERTY_MTP_EXT_TRANSFER_TOTAL_DATA_SIZE,
+                    d.len() as u64,
+                )?;
+            }
+            Ok(())
+        })?;
+        let context = HSTRING::from(
+            unsafe { begun.GetStringValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_CONTEXT) }.map(take)?,
+        );
+        let moved = match data {
+            Some(d) => self.upload(&context, d).map(|()| Vec::new()),
+            None => {
+                let k = &WPD_PROPERTY_MTP_EXT_TRANSFER_TOTAL_DATA_SIZE;
+                let size = unsafe {
+                    begun
+                        .GetUnsignedLargeIntegerValue(k)
+                        .or_else(|_| begun.GetUnsignedIntegerValue(k).map(u64::from))
+                };
+                self.download(&context, size.unwrap_or(0))
+            }
+        };
+        // Se cierra siempre, aunque los datos hayan fallado: si no, la cámara se queda esperando.
+        let end = self.send(&WPD_COMMAND_MTP_EXT_END_DATA_TRANSFER, |v| unsafe {
+            v.SetStringValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_CONTEXT, &context)
+        });
+        let data = moved?;
+        let answer = unsafe { end?.GetUnsignedIntegerValue(&WPD_PROPERTY_MTP_EXT_RESPONSE_CODE)? };
+        Ok((answer as u16, data))
+    }
+    fn upload(&self, context: &HSTRING, data: &[u8]) -> Win<()> {
+        self.send(&WPD_COMMAND_MTP_EXT_WRITE_DATA, |v| unsafe {
+            v.SetStringValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_CONTEXT, context)?;
+            v.SetUnsignedIntegerValue(
+                &WPD_PROPERTY_MTP_EXT_TRANSFER_NUM_BYTES_TO_WRITE,
+                data.len() as u32,
+            )?;
+            v.SetBufferValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_DATA, data)
+        })
+        .map(|_| ())
+    }
+    fn download(&self, context: &HSTRING, size: u64) -> Win<Vec<u8>> {
+        // Aquí solo se piden ajustes sueltos y la ficha de la cámara: nada llega a 64 KB.
+        let size = size.min(65_536) as usize;
+        let mut out = Vec::new();
+        while out.len() < size {
+            let room = vec![0; size - out.len()];
+            let got = self.send(&WPD_COMMAND_MTP_EXT_READ_DATA, |v| unsafe {
+                v.SetStringValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_CONTEXT, context)?;
+                v.SetUnsignedIntegerValue(
+                    &WPD_PROPERTY_MTP_EXT_TRANSFER_NUM_BYTES_TO_READ,
+                    room.len() as u32,
+                )?;
+                v.SetBufferValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_DATA, &room)
+            })?;
+            let (mut p, mut n) = (std::ptr::null_mut(), 0);
+            unsafe {
+                let read =
+                    got.GetUnsignedIntegerValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_NUM_BYTES_READ)?;
+                got.GetBufferValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_DATA, &mut p, &mut n)?;
+                if !p.is_null() {
+                    out.extend_from_slice(std::slice::from_raw_parts(p, n.min(read) as usize));
+                    CoTaskMemFree(Some(p as _));
+                }
+                if p.is_null() || n.min(read) == 0 {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+impl Link for Ptp {
+    fn command(
+        &mut self,
+        op: u16,
+        param: Option<u32>,
+        data: Option<&[u8]>,
+    ) -> Result<(u16, Vec<u8>)> {
+        self.exchange(op, param, data).map_err(cut)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// En la CI no hay cámaras, y Windows Server puede no traer WPD: comprueba que se puede preguntar sin fallos.
@@ -236,6 +380,7 @@ mod tests {
         for _ in 0..3 {
             let _ = super::list();
         }
+        assert!(super::list().is_err() || matches!(super::link(), Ok(None)));
         assert!(super::connect("otra cosa").is_err());
         assert!(super::connect(r"\\?\usb#vid_04cb&pid_0000#no-existe").is_err());
     }

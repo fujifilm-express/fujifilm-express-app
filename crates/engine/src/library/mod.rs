@@ -94,6 +94,21 @@ impl Library {
         Ok(json!({ "ok": true }))
     }
 
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .db()
+            .query_row("SELECT value FROM settings WHERE key = ?", [key], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.db().execute(
+            "INSERT INTO settings VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value",
+            [key, value],
+        )?;
+        Ok(())
+    }
     /// Carpeta donde los editores dejan los JPEG terminados. Sus fotos se ven junto a las de la colección.
     pub fn edited_folder(&self) -> Result<Option<PathBuf>> {
         edited_folder(&self.db())
@@ -115,7 +130,7 @@ impl Library {
                 "Esa carpeta contiene toda tu colección. Elige la que usa tu editor para exportar",
             );
         }
-        self.db().execute("INSERT INTO settings VALUES ('edited', ?) ON CONFLICT DO UPDATE SET value = excluded.value", [&folder])?;
+        self.set_setting("edited", &folder)?;
         Ok(json!({ "edited": folder }))
     }
 
