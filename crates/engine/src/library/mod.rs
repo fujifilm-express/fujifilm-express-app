@@ -47,6 +47,8 @@ impl Library {
           CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);
           {}
           CREATE TABLE IF NOT EXISTS edits (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, settings TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS keywords (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, wanted TEXT NOT NULL, added TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA))?;
         // Bibliotecas de las primeras versiones, sin esta columna.
@@ -92,6 +94,31 @@ impl Library {
         Ok(json!({ "ok": true }))
     }
 
+    /// Carpeta donde los editores dejan los JPEG terminados. Sus fotos se ven junto a las de la colección.
+    pub fn edited_folder(&self) -> Result<Option<PathBuf>> {
+        edited_folder(&self.db())
+    }
+    pub fn set_edited_folder(&self, input: &str) -> Result<Value> {
+        if input.trim().is_empty() {
+            self.db()
+                .execute("DELETE FROM settings WHERE key = 'edited'", [])?;
+            return Ok(json!({ "edited": null }));
+        }
+        let folder = paths::show(&paths::root(&paths::show(&paths::require_folder(
+            input,
+            "la carpeta de fotos editadas",
+        )?)));
+        if let Some(root) = &self.scan_state().root
+            && paths::lower(root).starts_with(paths::lower(Path::new(&folder)))
+        {
+            return err(
+                "Esa carpeta contiene toda tu colección. Elige la que usa tu editor para exportar",
+            );
+        }
+        self.db().execute("INSERT INTO settings VALUES ('edited', ?) ON CONFLICT DO UPDATE SET value = excluded.value", [&folder])?;
+        Ok(json!({ "edited": folder }))
+    }
+
     pub fn file(&self, id: &str) -> Result<PathBuf> {
         self.db()
             .query_row("SELECT file FROM photos WHERE id = ?", [id], |r| {
@@ -103,6 +130,14 @@ impl Library {
     }
 }
 
+fn edited_folder(db: &Connection) -> Result<Option<PathBuf>> {
+    Ok(db
+        .query_row("SELECT value FROM settings WHERE key = 'edited'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()?
+        .map(PathBuf::from))
+}
 fn pairs(db: &Connection, sql: &str) -> Result<Vec<(String, String)>> {
     Ok(db
         .prepare(sql)?

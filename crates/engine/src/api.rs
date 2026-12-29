@@ -1,6 +1,6 @@
 //! Rutas de la app. La ventana de escritorio las llama sin pasar por la red; el móvil, por `mobile.rs`.
 use crate::{
-    collection,
+    collection, editors,
     error::{Error, Result, err},
     importer::Importer,
     library::Library,
@@ -78,6 +78,7 @@ const DESKTOP: &[(&str, &str)] = files![
     "update-view.js",
     "canvas.js",
     "canvas-view.js",
+    "editors-view.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -249,6 +250,7 @@ impl App {
                 v["open"] = json!(root.is_some());
                 if let Some(o) = v.as_object_mut() {
                     o.remove("root");
+                    o.remove("edited");
                 }
                 v
             }
@@ -323,7 +325,16 @@ impl App {
             ("POST", "/api/edit/paste") => lib.paste_tone(b)?,
             ("POST", "/api/export-jpeg") => lib.export_photo(b)?,
             ("POST", "/api/export-canvas") => lib.export_canvas(b)?,
-            ("POST", "/api/export") => lib.export_xmp(&need(&b["root"])?)?,
+            ("POST", "/api/export") => lib.export_xmp(&need(&b["root"])?, None)?,
+            ("GET", "/api/editors") => json!(
+                editors::installed()
+                    .iter()
+                    .map(|e| json!({ "id": e.id, "name": e.name }))
+                    .collect::<Vec<_>>()
+            ),
+            ("POST", "/api/send") => lib.send(&need(&b["root"])?, b)?,
+            ("POST", "/api/edited") => lib.set_edited_folder(b["path"].as_str().unwrap_or(""))?,
+            ("POST", "/api/edited/check") => json!({ "changed": lib.watch_edited()? }),
             ("POST", "/api/open") => {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;
                 ok

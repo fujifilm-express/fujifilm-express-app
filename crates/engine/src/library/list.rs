@@ -1,6 +1,6 @@
 //! Lo que ve la galería: fotos, recetas agrupadas, álbumes y posiciones.
 use super::{
-    Library, column, edit_tag, pairs,
+    Library, column, edit_tag, edited_folder, pairs,
     slots::{Slot, slot_list},
     under,
 };
@@ -36,6 +36,66 @@ struct Row {
     signature: Option<String>,
     rating: Option<i64>,
     exported: Option<i64>,
+    /// La ha dejado un editor en su carpeta.
+    edited: bool,
+}
+const COLUMNS: &str = "id, stem, raf IS NOT NULL, jpg IS NOT NULL, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, rating, exported";
+fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
+    Ok(Row {
+        id: r.get(0)?,
+        stem: r.get(1)?,
+        raf: r.get(2)?,
+        jpg: r.get(3)?,
+        size: r.get(4)?,
+        mtime: r.get(5)?,
+        taken: r.get(6)?,
+        camera: r.get(7)?,
+        lens: r.get(8)?,
+        iso: r.get(9)?,
+        aperture: r.get(10)?,
+        shutter: r.get(11)?,
+        focal: r.get(12)?,
+        warnings: r.get(13)?,
+        recipe: r.get(14)?,
+        signature: r.get(15)?,
+        rating: r.get(16)?,
+        exported: r.get(17)?,
+        edited: false,
+    })
+}
+
+/// Palabras clave de una foto para los editores: sus etiquetas y el nombre de su receta.
+/// Sin comas ni barras, que Lightroom y Capture One usan para separar.
+pub fn keywords(photo: &Value, recipes: &HashMap<&str, &str>) -> Vec<String> {
+    let mut out: Vec<String> = photo["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .chain(
+            photo["recipe"]
+                .as_str()
+                .and_then(|r| recipes.get(r).copied()),
+        )
+        .map(|w| {
+            w.replace([',', ';', '|'], " ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+pub fn recipe_names(list: &Value) -> HashMap<&str, &str> {
+    list["recipes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["id"].as_str()?, r["name"].as_str()?)))
+        .collect()
 }
 
 impl Library {
@@ -52,37 +112,29 @@ impl Library {
         let slots = slot_list(&db)?;
         let mut chosen: HashSet<String> = names.iter().map(|(s, _)| s.clone()).collect();
         chosen.extend(slots.iter().map(|s| s.signature.clone()));
-        let rows = match root {
+        let mut rows = match root {
             None => Vec::new(),
-            Some(r) => under(
-                &db,
-                r,
-                "id, stem, raf IS NOT NULL, jpg IS NOT NULL, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, rating, exported",
-                false,
-                |r| {
-                    Ok(Row {
-                        id: r.get(0)?,
-                        stem: r.get(1)?,
-                        raf: r.get(2)?,
-                        jpg: r.get(3)?,
-                        size: r.get(4)?,
-                        mtime: r.get(5)?,
-                        taken: r.get(6)?,
-                        camera: r.get(7)?,
-                        lens: r.get(8)?,
-                        iso: r.get(9)?,
-                        aperture: r.get(10)?,
-                        shutter: r.get(11)?,
-                        focal: r.get(12)?,
-                        warnings: r.get(13)?,
-                        recipe: r.get(14)?,
-                        signature: r.get(15)?,
-                        rating: r.get(16)?,
-                        exported: r.get(17)?,
-                    })
-                },
-            )?,
+            Some(r) => under(&db, r, COLUMNS, false, row)?,
         };
+        let edited = edited_folder(&db)?;
+        if let (Some(folder), Some(r)) = (&edited, root) {
+            if folder.starts_with(r) {
+                for p in &mut rows {
+                    p.edited = Path::new(&p.stem).starts_with(folder);
+                }
+            } else {
+                rows.extend(
+                    under(&db, folder, COLUMNS, false, row)?
+                        .into_iter()
+                        .map(|p| Row { edited: true, ..p }),
+                );
+            }
+        }
+        let written: HashMap<String, Vec<String>> =
+            pairs(&db, "SELECT photo, wanted FROM keywords")?
+                .into_iter()
+                .filter_map(|(p, w)| Some((p, serde_json::from_str(&w).ok()?)))
+                .collect();
         let mut albums: HashMap<String, Vec<i64>> = HashMap::new();
         for r in db
             .prepare("SELECT photo, album FROM album_photos")?
@@ -143,6 +195,9 @@ impl Library {
             group(&mut groups, sig)?;
         }
         let mut photos = Vec::with_capacity(rows.len());
+        // Los editores quitan los datos de Fuji: una editada toma la receta de su original.
+        let mut originals: HashMap<String, Vec<(String, String)>> = HashMap::new();
+        rows.sort_by_key(|p| p.edited);
         for p in rows {
             let own: Option<Recipe> = p
                 .recipe
@@ -153,6 +208,26 @@ impl Library {
                 (Some(o), _) => Some(recipe::intended_signature(o, p.iso, &known)),
                 _ => None,
             };
+            let base = Path::new(&p.stem)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let sig = sig.or_else(|| {
+                let taken = p.taken.as_ref().filter(|_| p.edited)?;
+                let (_, s) = originals
+                    .get(taken)?
+                    .iter()
+                    .filter(|(name, _)| base.starts_with(name.as_str()))
+                    .max_by_key(|(name, _)| name.len())?;
+                Some(s.clone())
+            });
+            if let (false, Some(t), Some(s)) = (p.edited, &p.taken, &sig) {
+                originals
+                    .entry(t.clone())
+                    .or_default()
+                    .push((base.clone(), s.clone()));
+            }
             let g = match &sig {
                 Some(s) => {
                     let i = group(&mut groups, s)?;
@@ -176,12 +251,12 @@ impl Library {
                 .map(|f| f.1)
                 .collect();
             photos.push(json!({
-                "id": p.id, "name": stem.file_name().unwrap_or_default().to_string_lossy(), "folder": folder,
+                "id": p.id, "name": base, "folder": folder, "edited": p.edited,
                 "version": format!("{}-{}{}", p.size, p.mtime.round() as i64, edit_tag(edit.map(String::as_str))), "formats": formats,
                 "taken": p.taken, "camera": p.camera, "lens": p.lens, "iso": p.iso, "aperture": p.aperture.map(recipe::num), "shutter": p.shutter, "focal": p.focal.map(recipe::num),
                 "warnings": serde_json::from_str::<Value>(&p.warnings).unwrap_or_else(|_| json!([])), "recipe": g.map(|g| &g.id),
                 "edit": edit.and_then(|e| serde_json::from_str::<Value>(e).ok()), "albums": albums.remove(&p.id).unwrap_or_default(), "tags": tags.remove(&p.id).unwrap_or_default(),
-                "reducedRange": reduced, "rating": p.rating.unwrap_or(0), "pending": p.raf && p.rating.is_some() && p.rating != p.exported,
+                "reducedRange": reduced, "rating": p.rating.unwrap_or(0), "ratingPending": p.raf && p.rating.is_some() && p.rating != p.exported,
             }));
         }
         groups.sort_by_key(|g| std::cmp::Reverse(g.count));
@@ -194,9 +269,26 @@ impl Library {
                 first.insert(g.name.clone(), g.settings.clone());
             }
         }
+        let names: HashMap<&str, &str> = groups
+            .iter()
+            .map(|g| (g.id.as_str(), g.name.as_str()))
+            .collect();
+        for p in &mut photos {
+            // Sin estrellas ni etiquetas no hay nada que guardar: la receta sola no cuenta como cambio.
+            let rating = p["ratingPending"] == true;
+            let old = p["id"].as_str().and_then(|id| written.get(id));
+            let touched = p["rating"] != 0
+                || p["tags"].as_array().is_some_and(|t| !t.is_empty())
+                || old.is_some();
+            let raf = p["formats"]
+                .as_array()
+                .is_some_and(|f| f.contains(&json!("RAF")));
+            let words = raf && touched && old.map_or(&[][..], Vec::as_slice) != keywords(p, &names);
+            p["pending"] = json!(rating || words);
+        }
         let recipes: Vec<Value> = groups.into_iter().map(|g| json!({ "id": g.id, "signature": g.sig, "name": g.name, "named": g.named, "settings": g.settings, "count": g.count, "manual": g.manual })).collect();
         Ok(
-            json!({ "root": root.map(paths::show), "photos": photos, "recipes": recipes, "slots": slots.iter().map(Slot::json).collect::<Vec<_>>(), "albums": collections }),
+            json!({ "root": root.map(paths::show), "edited": edited.as_deref().map(paths::show), "photos": photos, "recipes": recipes, "slots": slots.iter().map(Slot::json).collect::<Vec<_>>(), "albums": collections }),
         )
     }
 }

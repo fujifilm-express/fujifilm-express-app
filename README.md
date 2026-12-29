@@ -19,12 +19,14 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 - **Recetas:** agrupa las fotos por sus ajustes de cámara. Se pueden crear a mano o pegando el texto de una web en inglés, y las fotos hechas con ellos se asignan solas.
   - La receta sale de los datos propios de Fuji, que muchos editores eliminan al exportar.
   - Si solo cambia un rango dinámico que el ISO no permitía (DR200 pide ISO 320 y DR400, ISO 640), la foto se agrupa con su receta.
-- **Selección:** puntuación con el teclado (`1`–`5`, `0`, `X`). **Guardar en XMP** escribe la puntuación junto al RAF; si el XMP ya existe, solo cambia ese dato y queda una copia `.xmp_original`. Las fotos que solo tienen JPEG no se exportan a XMP.
+- **Selección:** puntuación con el teclado (`1`–`5`, `0`, `X`). **Guardar en XMP** escribe junto al RAF las estrellas y, como palabras clave, las etiquetas y la receta. Si el XMP ya existe, conserva lo demás y queda una copia `.xmp_original`. Las fotos que solo tienen JPEG no se exportan a XMP.
 - **Colección:** días, calendario, buscador, álbumes normales y automáticos, y etiquetas. Si mueves una foto dentro de la carpeta abierta, conserva sus datos.
 - **C1–C7:** reparte recetas entre las siete posiciones y genera una ficha para copiarlas a mano en la cámara.
 - **Estadísticas:** recetas, objetivos, apertura, velocidad, ISO, hora y mes.
 - **Retoque ligero:** luz, color, enderezar, girar y recortar, con exportación a JPEG. Trabaja sobre el JPEG que la cámara incrusta en el RAF, no sobre los datos RAW.
 - **Lienzos para redes:** coloca de una a cuatro fotos en el tamaño de un post o una historia de Instagram, con marco, separación y fondo blanco, negro, de color o con la propia foto difuminada. También prepara varios lienzos de una vez.
+- **Lightroom Classic y Capture One:** envía las fotos elegidas al editor, guardando antes el XMP si quieres. Si indicas la carpeta donde exporta el editor, sus JPEG aparecen solos en la galería con la receta de su original, listos para lienzos.
+  - Son complementarios: aquí se elige, se etiqueta y se resuelve lo rápido; el revelado serio se hace en el editor.
 - **Importar fotos:** desde un lector o con la cámara por cable, encendida y en modo **USB CARD READER**. Copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Relee y compara cada copia (SHA-256), no escribe en la tarjeta, no pisa archivos y no copia vídeos. Lo que borres después no se vuelve a importar.
 - **Móvil:** galería, puntuación, álbumes, lienzos para redes, C1–C7 y recetas desde el navegador del móvil, en tu wifi. Está apagado al arrancar y cada móvil se empareja con un código. La conexión no va cifrada: solo para redes de confianza.
 - **Probar en la cámara:** guarda tus recetas como perfiles de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 por USB. Necesita un perfil creado antes con ese programa y solo escribe archivos `FujifilmExpress_*.FP1`.

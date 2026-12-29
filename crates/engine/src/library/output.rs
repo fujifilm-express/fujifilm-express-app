@@ -1,8 +1,12 @@
 //! Todo lo que genera ficheros: vistas previas, retoques, JPEG exportados y puntuaciones en XMP.
-use super::{Library, edit_tag, under};
+use super::{
+    Library, edit_tag,
+    list::{keywords, recipe_names},
+};
 use crate::{
     canvas::Canvas,
     develop::{self, Edit},
+    editors,
     error::{Error, Result, err},
     exif, paths,
     util::{lock, write_atomic},
@@ -16,49 +20,86 @@ use std::{
 };
 
 impl Library {
-    /// Escribe puntuaciones pendientes en NOMBRE.xmp junto al RAF. El RAF no se toca.
-    pub fn export_xmp(&self, root: &Path) -> Result<Value> {
-        let rows = under(
-            &self.db(),
-            root,
-            "id, stem, rating, exported, raf",
-            false,
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Option<i64>>(2)?,
-                    r.get::<_, Option<i64>>(3)?,
-                    r.get::<_, Option<String>>(4)?,
-                ))
-            },
-        )?;
+    /// Escribe en NOMBRE.xmp, junto al RAF, las estrellas y las palabras clave (etiquetas y receta). El RAF no se toca.
+    /// Sin `only`, las fotos con cambios pendientes; con `only`, esas aunque no tengan estrellas.
+    pub fn export_xmp(&self, root: &Path, only: Option<&[String]>) -> Result<Value> {
+        let list = self.list(Some(root))?;
+        let names = recipe_names(&list);
         let (mut written, mut errors) = (0, Vec::new());
-        for (id, stem, rating, exported, raf) in rows {
-            let Some(rating) = rating.filter(|r| raf.is_some() && Some(*r) != exported) else {
+        for p in list["photos"].as_array().into_iter().flatten() {
+            let id = p["id"].as_str().unwrap_or("");
+            let chosen = only.map_or(p["pending"] == true, |o| o.iter().any(|x| x == id));
+            if !chosen {
                 continue;
-            };
-            let file = PathBuf::from(format!("{stem}.xmp"));
-            let one = || -> Result<bool> {
-                let write = rating != 0 || file.exists();
-                if write {
-                    xmp::write_rating(&file, rating)?;
-                }
-                self.db().execute(
-                    "UPDATE photos SET exported = ? WHERE id = ?",
-                    params![rating, id],
-                )?;
-                Ok(write)
-            };
-            match one() {
+            }
+            match self.write_xmp(id, &keywords(p, &names)) {
                 Ok(w) => written += w as i64,
-                Err(e) => errors.push(format!(
-                    "{}: {e}",
-                    file.file_name().unwrap_or_default().to_string_lossy()
-                )),
+                Err(e) => errors.push(format!("{}: {e}", p["name"].as_str().unwrap_or(""))),
             }
         }
         Ok(json!({ "written": written, "errors": errors }))
+    }
+    fn write_xmp(&self, id: &str, wanted: &[String]) -> Result<bool> {
+        let (stem, rating, raf): (String, Option<i64>, bool) = self.db().query_row(
+            "SELECT stem, rating, raf IS NOT NULL FROM photos WHERE id = ?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        if !raf {
+            return Ok(false);
+        }
+        let mine: Vec<String> = self
+            .db()
+            .query_row("SELECT added FROM keywords WHERE photo = ?", [id], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .and_then(|a| serde_json::from_str(&a).ok())
+            .unwrap_or_default();
+        // Solo se quitan palabras que puso la app; las del editor se respetan.
+        let (kept, remove): (Vec<_>, Vec<_>) = mine.into_iter().partition(|w| wanted.contains(w));
+        let file = PathBuf::from(format!("{stem}.xmp"));
+        let write = rating.unwrap_or(0) != 0 || !wanted.is_empty() || file.exists();
+        let mut added = Vec::new();
+        if write {
+            added = xmp::write(&file, rating, wanted, &remove)?;
+        }
+        for k in kept {
+            if !added.contains(&k) {
+                added.push(k);
+            }
+        }
+        let db = self.db();
+        db.execute(
+            "UPDATE photos SET exported = rating WHERE id = ? AND rating IS ?",
+            params![id, rating],
+        )?;
+        db.execute(
+            "INSERT INTO keywords VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET wanted = excluded.wanted, added = excluded.added",
+            params![id, json!(wanted).to_string(), json!(added).to_string()],
+        )?;
+        Ok(write)
+    }
+    /// Abre fotos en Lightroom o Capture One. Si se pide, antes guarda sus estrellas y palabras clave.
+    pub fn send(&self, root: &Path, b: &Value) -> Result<Value> {
+        let ids: Vec<String> = serde_json::from_value(b["photos"].clone())?;
+        let editor = editors::get(b["editor"].as_str().unwrap_or(""))?;
+        let files = ids
+            .iter()
+            .map(|id| self.file(id))
+            .collect::<Result<Vec<_>>>()?;
+        editors::check(&files)?;
+        let xmp = if b["xmp"] == true {
+            self.export_xmp(root, Some(&ids))?
+        } else {
+            json!({ "written": 0, "errors": [] })
+        };
+        // El editor lee el XMP al importar: si falta alguno, mejor que se decida antes de abrirlo.
+        if xmp["errors"].as_array().is_none_or(Vec::is_empty) {
+            editor.open(&files)?;
+            return Ok(json!({ "sent": files.len(), "written": xmp["written"], "errors": [] }));
+        }
+        Ok(json!({ "sent": 0, "written": xmp["written"], "errors": xmp["errors"] }))
     }
 
     fn edit_of(&self, id: &str) -> Result<Option<String>> {

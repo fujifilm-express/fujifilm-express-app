@@ -85,20 +85,20 @@ fn library_keeps_annotations_when_files_move() {
 fn sidecar_keeps_other_data() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("a.xmp");
-    xmp::write_rating(&f, 3).unwrap();
+    xmp::write(&f, Some(3), &[], &[]).unwrap();
     assert_eq!(xmp::read_rating(&f), Some(3));
     fs::write(&f, r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="r"><rdf:Description rdf:about="" xmlns:crs="c" crs:Exposure="+1"/></rdf:RDF></x:xmpmeta>"#).unwrap();
-    xmp::write_rating(&f, 5).unwrap();
+    xmp::write(&f, Some(5), &[], &[]).unwrap();
     let t = fs::read_to_string(&f).unwrap();
     assert!(
         t.contains(r#"crs:Exposure="+1""#)
             && xmp::read_rating(&f) == Some(5)
             && d.path().join("a.xmp_original").exists()
     );
-    xmp::write_rating(&f, -1).unwrap();
+    xmp::write(&f, Some(-1), &[], &[]).unwrap();
     assert_eq!(xmp::read_rating(&f), Some(-1));
     fs::write(&f, "otra cosa").unwrap();
-    assert!(xmp::write_rating(&f, 2).is_err());
+    assert!(xmp::write(&f, Some(2), &[], &[]).is_err());
     assert_eq!(fs::read_to_string(&f).unwrap(), "otra cosa");
 }
 #[test]

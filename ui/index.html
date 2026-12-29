@@ -23,11 +23,13 @@
       <button id="album-new">Nuevo álbum</button></section>
     <section><h2>Etiquetas</h2><div id="tags"></div></section>
     <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button> <button id="to-camera">Probar en la cámara</button></section>
+    <section><h2>Fotos editadas</h2><p id="ed-info" class="dim"></p><button id="ed-pick"></button> <button id="ed-clear" hidden>Quitar</button></section>
     <section><h2>Filtros</h2>
       <label>Simulación<select id="f-sim"></select></label>
       <label>Objetivo<select id="f-lens"></select></label>
       <label>ISO<select id="f-iso"><option value="">Todos</option><option value="0-400">Hasta 400</option><option value="401-1600">401 a 1600</option><option value="1601-6400">1601 a 6400</option><option value="6401-999999">Más de 6400</option></select></label>
       <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
+      <label>Origen<select id="f-edited"><option value="">Todas</option><option value="yes">Solo editadas</option><option value="no">Solo originales</option></select></label>
       <label>Desde<input type="date" id="f-from"></label>
       <label>Hasta<input type="date" id="f-to"></label>
       <label class="check"><input type="checkbox" id="f-warn"> Solo con aviso de la cámara</label>
@@ -47,6 +49,7 @@
       <select id="sel-album" aria-label="Añadir a un álbum"></select>
       <form id="sel-tag"><input id="sel-tag-name" list="tag-names" maxlength="80" aria-label="Etiqueta" placeholder="Etiqueta"><button>Etiquetar</button></form>
       <button id="sel-paste" hidden>Pegar retoque</button>
+      <button id="sel-send">Enviar al editor</button>
       <button id="sel-export">Exportar JPEG</button>
       <button id="sel-canvas">Lienzos para redes</button>
       <button id="sel-remove" hidden>Quitar de este álbum</button>
@@ -61,7 +64,7 @@
     <button id="close" aria-label="Cerrar">✕</button>
     <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
-    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-canvas">Lienzo para redes</button> <button id="l-open">Abrir en mi editor</button> <button id="l-camera">Probar otra receta</button> <button id="l-copy" hidden>Copiar retoque</button></div>
+    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-canvas">Lienzo para redes</button> <button id="l-send">Enviar al editor</button> <button id="l-open">Abrir con el programa de Windows</button> <button id="l-camera">Probar otra receta</button> <button id="l-copy" hidden>Copiar retoque</button></div>
     <p id="l-message" role="status"></p>
     <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
@@ -117,6 +120,17 @@
     <p id="x-status" role="status"></p>
     <button id="x-start">Exportar</button>
   </form>
+</dialog>
+<dialog id="sender">
+  <div class="bar"><h2 id="d-title"></h2><button id="d-close" aria-label="Cerrar">✕</button></div>
+  <p id="d-none" hidden>No encuentro Lightroom Classic ni Capture One en este ordenador.</p>
+  <form id="d-form">
+    <label>Editor<select id="d-editor"></select></label>
+    <label class="check"><input type="checkbox" id="d-xmp"> Guardar antes las estrellas, las etiquetas y la receta en un XMP junto al RAF</label>
+    <p class="dim">El editor recibe los originales, sin el retoque hecho aquí. Si las fotos ya estaban en su catálogo, pídele que vuelva a leer los metadatos.</p>
+    <button id="d-send">Enviar</button>
+  </form>
+  <p id="d-status" role="status"></p>
 </dialog>
 <dialog id="mobile">
   <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar">✕</button></div>
