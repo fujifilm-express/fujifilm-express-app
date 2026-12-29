@@ -9,9 +9,10 @@ const SELECTS = ['f-sim', 'f-lens', 'f-rating', 'f-edited'];
 export function drawActive(extra, redraw) {
   const on = SELECTS.filter((id) => $(id).value).map((id) => ({ text: $(id).selectedOptions[0].text, clear: () => { $(id).value = ''; } }));
   for (const [id, word] of [['f-from', 'Desde el'], ['f-to', 'Hasta el']]) if ($(id).value) on.push({ text: `${word} ${dayLabel($(id).value)}`, clear: () => { $(id).value = ''; } });
-  if ($('f-warn').checked) on.push({ text: 'Con aviso de la cámara', clear: () => { $('f-warn').checked = false; } });
+  if ($('f-warn').checked) on.push({ text: 'Con aviso', clear: () => { $('f-warn').checked = false; } });
   const n = on.length;
-  $('open-filters').textContent = n ? `Filtros (${n})` : 'Filtros';
+  $('open-filters').lastChild.textContent = n || '';
+  $('open-filters').setAttribute('aria-label', n ? `Filtros, ${n} puestos` : 'Filtros');
   $('active').replaceChildren(...[...extra, ...on].map((f) => {
     const c = el('span', 'chip', f.text), x = Object.assign(el('button', '', '✕'), { type: 'button', onclick: () => { f.clear(); redraw(); } });
     x.setAttribute('aria-label', `Quitar el filtro ${f.text}`);

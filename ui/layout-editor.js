@@ -145,12 +145,12 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       $('y-front').disabled = sel === doc.items.length - 1; $('y-back-one').disabled = sel === 0;
     }
     $('y-hint').textContent = finger
-      ? inside ? 'Arrastra la foto dentro de su marco y pellizca para acercarla o alejarla.'
-        : i ? has ? 'Arrastra el marco para moverlo y pellizca para cambiar su tamaño.' : 'Toca una foto para ponerla en este marco.'
-          : doc.items.length ? 'Toca un marco para elegirlo, o una foto para añadirla.' : 'Elige una plantilla en Página, o toca una foto para añadirla.'
-      : inside ? 'Arrastra la foto dentro de su marco; la rueda la acerca o la aleja. Esc para terminar.'
-        : i ? 'Arrastra para mover. Un borde compartido mueve también a su vecino; con Mayús, solo este marco. Doble clic para encuadrar la foto.'
-          : doc.items.length ? 'Pulsa un marco para elegirlo, o arrastra una foto desde abajo.' : 'Elige una plantilla, o arrastra una foto desde abajo a la página.';
+      ? inside ? 'Arrastra y pellizca la foto.'
+        : i ? has ? 'Arrastra para mover, pellizca para el tamaño.' : 'Toca una foto para ponerla aquí.'
+          : doc.items.length ? 'Toca un marco o una foto.' : 'Elige una plantilla en Página.'
+      : inside ? 'Arrastra la foto; la rueda la acerca. Esc para terminar.'
+        : i ? 'Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.'
+          : doc.items.length ? '' : 'Elige una plantilla o arrastra una foto.';
     const used = new Set(doc.items.map((x) => x.photo));
     for (const b of $('y-photos').children) b.classList.toggle('used', used.has(b.dataset.id));
   }
@@ -207,7 +207,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       b.onclick = (e) => { if (!mouse || e.detail === 0) safely(pick)(p); };
       return b;
     }));
-    if (!all.length) $('y-photos').append(el('p', 'dim', state.photos.length ? 'Ninguna foto coincide.' : 'Abre una carpeta en la pestaña Fotos para tener aquí tus fotos.'));
+    if (!all.length) $('y-photos').append(el('p', 'dim', state.photos.length ? 'Ninguna foto coincide.' : 'Abre antes una carpeta en Fotos.'));
     else if (all.length > TRAY) $('y-photos').append(el('p', 'dim', `Se ven ${TRAY} de ${all.length}. Busca para encontrar el resto.`));
     drawPanel();
   }

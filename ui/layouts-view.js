@@ -91,7 +91,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     $('n-format').onchange();
     $('n-pages').value = photos.length || 3;
     $('n-pages').parentElement.hidden = photos.length > 0;
-    $('n-photos').textContent = photos.length ? `${plural(photos.length, 'foto', 'fotos')}, una por página. Después puedes moverlas, juntarlas o añadir más.` : 'Podrás añadir y quitar páginas después.';
+    $('n-photos').textContent = photos.length ? `${plural(photos.length, 'foto', 'fotos')}, una por página.` : '';
     $('n-status').textContent = '';
     $('y-create').showModal();
     $('n-name').select();

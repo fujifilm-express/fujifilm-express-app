@@ -74,7 +74,7 @@ function sync() {
   $('c-gap').parentElement.hidden = !many;
   $('c-gap').value = settings.gap;
   $('c-gap-value').textContent = settings.gap ? `${settings.gap.toLocaleString('es')} %` : 'Juntas';
-  $('c-hint').textContent = many ? 'Arrastra una foto para moverla en su hueco, o suéltala sobre otra para cambiarlas de sitio.' : 'Arrastra la foto para moverla.';
+  $('c-hint').textContent = many ? 'Arrastra para mover o intercambiar.' : 'Arrastra para mover.';
   $('c-title').textContent = total === 1 ? name : `${name} · ${current + 1} de ${total}`;
   if ($('c-prev')) { // en el móvil, los lienzos van de uno en uno
     $('c-prev').hidden = $('c-next').hidden = total === 1;

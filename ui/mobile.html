@@ -13,7 +13,7 @@
 <div id="app" hidden>
   <p id="message" role="status" hidden></p>
   <section id="tab-photos">
-    <div id="search"><input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, sábado, acros…"><button id="open-filters">Filtros</button></div>
+    <div id="search"><input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar"><button id="open-filters">Filtros</button></div>
     <div id="tools"><p id="count"></p><button id="pick">Elegir fotos</button></div>
     <div id="grid"></div>
   </section>
@@ -21,7 +21,7 @@
   <section id="tab-recipes" hidden><h1>Recetas</h1><button id="new" class="main">Nueva receta</button><div id="recipes"></div></section>
   <section id="tab-layouts" hidden>
     <div id="y-list"><h1>Layouts</h1><button id="y-new" class="main">Nuevo layout</button><p id="y-message" class="warn" role="status"></p>
-      <p id="y-none" class="dim" hidden>Un layout es una tira de páginas para un carrusel o una historia. Pon marcos, llénalos con tus fotos y crea un JPEG de cada página. También aparecen en el ordenador.</p>
+      <p id="y-none" class="dim" hidden>Páginas para un carrusel o una historia, con tus fotos.</p>
       <div id="y-grid"></div></div>
     <div id="y-editor" hidden>
       <div id="y-bar"><button id="y-back" aria-label="Volver a los layouts">←</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false" enterkeyhint="done"><button id="y-undo" aria-label="Deshacer">↶</button><button id="y-redo" aria-label="Rehacer">↷</button><button id="y-play" aria-label="Vista previa">▷</button><button id="y-out" class="main" aria-label="Crear JPEG">JPEG</button></div>
@@ -32,13 +32,13 @@
         <div data-part="tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><select id="y-album" aria-label="Álbum"></select></div><div id="y-photos"></div></div>
         <div data-part="frame"><p id="y-no-frame" class="dim">Toca un marco para cambiarlo.</p>
           <section id="y-frame"><h2 id="y-frame-title"></h2>
-          <label>Tamaño de la foto <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="0.1" max="4" step="0.01"></label>
-          <div class="keys"><button id="y-inside">Encuadrar</button><button id="y-center">Centrar</button><button id="y-whole">Ver entera</button><button id="y-shape">Con la forma de la foto</button><button id="y-fill">Toda la página</button><button id="y-front">Adelante</button><button id="y-back-one">Atrás</button><button id="y-copy">Duplicar</button><button id="y-empty">Quitar foto</button><button id="y-delete">Borrar marco</button></div></section></div>
-        <div data-part="page"><h2 id="y-page-title"></h2><div id="y-templates"></div><div id="y-own"></div><button id="y-keep">Guardar esta página como plantilla</button><div class="keys"><button id="y-before">← Mover</button><button id="y-after">Mover →</button><button id="y-page-copy">Duplicar</button><button id="y-hole">+ Marco</button></div>
+          <label>Tamaño <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="0.1" max="4" step="0.01"></label>
+          <div class="keys"><button id="y-inside">Encuadrar</button><button id="y-center">Centrar</button><button id="y-whole">Ver entera</button><button id="y-shape">Forma de la foto</button><button id="y-fill">Toda la página</button><button id="y-front">Adelante</button><button id="y-back-one">Atrás</button><button id="y-copy">Duplicar</button><button id="y-empty">Quitar foto</button><button id="y-delete">Borrar marco</button></div></section></div>
+        <div data-part="page"><h2 id="y-page-title"></h2><div id="y-templates"></div><div id="y-own"></div><button id="y-keep">Guardar plantilla</button><div class="keys"><button id="y-before">← Mover</button><button id="y-after">Mover →</button><button id="y-page-copy">Duplicar</button><button id="y-hole">+ Marco</button></div>
           <label>Margen en todas las páginas <output id="y-margin-value"></output><input id="y-margin" type="range" min="0" max="20" step="0.5" value="5"></label>
           <label>Separación <output id="y-gap-value"></output><input id="y-gap" type="range" min="0" max="10" step="0.5" value="2"></label>
           <h3>Fondo</h3><div class="keys"><button id="y-white">Blanco</button><button id="y-black">Negro</button><input id="y-color" type="color" aria-label="Otro color de fondo"></div>
-          <label class="check"><input type="checkbox" id="y-safe" checked> Marcar las zonas que Instagram suele tapar</label></div>
+          <label class="check"><input type="checkbox" id="y-safe" checked> Zonas que tapa Instagram</label></div>
       </div>
     </div>
   </section>
@@ -51,13 +51,13 @@
   <div id="v-top"><button id="v-close" aria-label="Volver a la galería">←</button><span id="v-name"></span><button id="v-info">Info</button></div>
   <div id="v-stage"><img id="v-img" alt=""></div>
   <div id="v-details" hidden>
-    <button id="v-canvas" class="main">Lienzo para redes</button>
+    <button id="v-canvas" class="main">Lienzo</button>
     <p id="v-date"></p><p id="v-exif"></p><p id="v-warn"></p>
     <h3>Álbumes</h3><div id="v-albums" class="chips"></div><select id="v-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="v-tags" class="chips"></div>
-    <form id="v-tag"><input id="v-tag-name" maxlength="80" list="tag-names" aria-label="Nueva etiqueta" placeholder="Nueva etiqueta"><button>Añadir</button></form><datalist id="tag-names"></datalist>
+    <form id="v-tag"><input id="v-tag-name" maxlength="80" list="tag-names" aria-label="Nueva etiqueta" placeholder="Etiqueta…"><button aria-label="Añadir etiqueta">+</button></form><datalist id="tag-names"></datalist>
     <h3 id="v-recipe"></h3><dl id="v-settings"></dl>
-    <label class="check"><input type="checkbox" id="v-advance"> Pasar a la siguiente al puntuar</label>
+    <label class="check"><input type="checkbox" id="v-advance"> Pasar sola al puntuar</label>
   </div>
   <p id="v-message" role="status"></p>
   <div id="v-stars"></div>
@@ -68,7 +68,7 @@
   <label>Álbum<select id="f-album"></select></label>
   <label>Etiqueta<select id="f-tag"></select></label>
   <label>Receta<select id="f-recipe"></select></label>
-  <label>Orden<select id="sort"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select></label>
+  <label>Orden<select id="sort"><option value="">Recientes</option><option value="old">Antiguas</option></select></label>
   <button id="f-done" class="main">Ver fotos</button> <button id="f-clear">Quitar filtros</button>
 </dialog>
 <dialog id="calendar"><div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div><div id="c-months"></div></dialog>
@@ -79,9 +79,9 @@
     <p class="dim"><span id="c-hint"></span> <button type="button" id="c-center">Centrar</button></p>
     <label>Formato<select id="c-format"></select></label>
     <div id="c-own" hidden><label>Ancho<input id="c-w" type="number" inputmode="numeric" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" inputmode="numeric" min="320" max="4096"></label></div>
-    <label class="check"><input type="checkbox" id="c-safe" checked> Marcar las zonas que Instagram suele tapar</label>
+    <label class="check"><input type="checkbox" id="c-safe" checked> Zonas que tapa Instagram</label>
     <label>Disposición<select id="c-layout"></select></label>
-    <label>Encaje<select id="c-fit"><option value="whole">Foto entera, sin recortar</option><option value="cover">Llenar el hueco, recortando</option></select></label>
+    <label>Encaje<select id="c-fit"><option value="whole">Foto entera</option><option value="cover">Llenar el hueco</option></select></label>
     <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
     <label>Separación <output id="c-gap-value"></output><input id="c-gap" type="range" min="0" max="10" step="0.5"></label>
     <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
@@ -91,7 +91,7 @@
 </dialog>
 <dialog id="result">
   <div class="bar"><h2>Lienzo listo</h2><button id="k-close" aria-label="Volver al lienzo">✕</button></div>
-  <p>Mantén pulsada la imagen para guardarla en tus fotos, o descárgala.</p>
+  <p>Mantén pulsada la imagen para guardarla.</p>
   <img id="k-img" alt="Lienzo terminado"><a id="k-download" class="main">Descargar JPEG</a>
 </dialog>
 <dialog id="y-create"><form id="n-form">
@@ -105,7 +105,7 @@
 </form></dialog>
 <dialog id="ready">
   <div class="bar"><h2 id="g-title"></h2><button id="g-close" aria-label="Volver al layout">✕</button></div>
-  <p id="g-warn" class="warn"></p><p>Mantén pulsada cada imagen para guardarla en tus fotos, o descárgala. Súbelas en este orden.</p>
+  <p id="g-warn" class="warn"></p><p>Mantén pulsada cada imagen para guardarla. Súbelas en este orden.</p>
   <p id="g-status" role="status"></p><div id="g-pages"></div>
 </dialog>
 <dialog id="recipe">
@@ -114,9 +114,9 @@
 </dialog>
 <dialog id="editor"><form id="e-form">
   <div class="bar"><h2>Nueva receta</h2><button type="button" id="e-close" aria-label="Cerrar">✕</button></div>
-  <label>Pegar receta de una web (en inglés)<textarea id="e-text" rows="4"></textarea></label><button type="button" id="e-parse">Rellenar formulario</button>
+  <label>Pegar de una web (en inglés)<textarea id="e-text" rows="4"></textarea></label><button type="button" id="e-parse">Rellenar</button>
   <p id="e-status" role="status"></p>
-  <label>Nombre<input id="e-name" maxlength="80" required></label><div id="e-fields"></div><button class="main">Guardar receta</button>
+  <label>Nombre<input id="e-name" maxlength="80" required></label><div id="e-fields"></div><button class="main">Guardar</button>
 </form></dialog>
 <script type="module" src="/mobile.js"></script>
 </body>

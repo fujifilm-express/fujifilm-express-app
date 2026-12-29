@@ -1,47 +1,45 @@
 // Recetas en la barra lateral y la ficha de cada una, con sus versiones.
 import { alike, changes, describe, familyOf, suggestion } from './recipe-groups.js';
 import { settingRows } from './recipe-view.js';
+import { iconButton } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const button = (text, onclick) => Object.assign(el('button', '', text), { type: 'button', onclick });
 const plural = (n, one, many) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
 const day = (t) => new Date(`${t.slice(0, 10).replaceAll(':', '-')}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
-const open = new Set(); // nombres de las recetas desplegadas
 
-/** Una fila por receta; las versiones se despliegan. `choose({ recipe, version })` filtra la galería. */
+/** Nombre corto de una versión; la primera es la última que se ha usado. */
+export function versionLabel(family, id) {
+  const i = family.versions.findIndex((v) => v.id === id);
+  return i ? `Versión ${family.versions.length - i}` : 'Actual';
+}
+
+/** Una fila por receta. Al elegirla se ven sus versiones. `choose({ recipe, version })` filtra la galería. */
 export function drawRecipes(state, { choose, show }) {
-  const row = (cls, label, count, pressed, onclick) => {
-    const b = button('', onclick);
+  const row = (cls, label, versions, count, pressed, onclick, about) => {
+    const b = button('', onclick), at = state.slots.filter((s) => versions.some((v) => v.signature === s.signature)).map((s) => `C${s.slot}`);
     b.className = `recipe ${cls}`;
-    b.title = label;
+    b.title = about ? `${label}: ${about}` : versions.length > 1 ? `${label} · ${versions.length} versiones` : label;
     b.setAttribute('aria-pressed', pressed);
-    b.append(el('span', 'label', label), el('span', '', count));
+    b.append(el('span', 'label', label));
+    if (at.length) b.append(el('span', 'slot', at.join(' ')));
+    b.append(el('span', 'count', count || '–'));
     return b;
   };
   $('recipes').replaceChildren(...state.families.map((f) => {
-    const [main, ...older] = f.versions, box = el('div', 'family');
-    const chosen = f.versions.some((v) => v.id === state.recipe);
-    const top = row(f.named ? '' : 'unnamed', f.name, f.count, chosen && !state.version, () => (f.count ? choose({ recipe: chosen && !state.version ? null : main.id, version: null }) : show(f)));
-    for (const s of state.slots.filter((x) => f.versions.some((v) => v.signature === x.signature)).toReversed()) top.prepend(el('span', 'slot', `C${s.slot}`));
-    const more = button('⋯', () => show(f));
-    more.setAttribute('aria-label', `Ver y organizar ${f.name}`);
-    const line = el('div', 'line');
-    if (older.length) {
-      const fold = button(open.has(f.name) ? '▾' : '▸', () => { if (!open.delete(f.name)) open.add(f.name); drawRecipes(state, { choose, show }); });
-      fold.setAttribute('aria-expanded', open.has(f.name));
-      fold.setAttribute('aria-label', `${f.versions.length} versiones de ${f.name}`);
-      line.append(fold);
-    }
-    line.append(top, more);
+    const [main] = f.versions, many = f.versions.length > 1, box = el('div', 'family'), line = el('div', 'line');
+    const chosen = f.versions.some((v) => v.id === state.recipe), like = suggestion(state.families, f);
+    const label = like ? `${f.name}: parece una versión de ${like.name}` : `Ver y organizar ${f.name}`;
+    const more = iconButton('more', label, () => show(f));
+    if (like) more.classList.add('tip');
+    line.append(row(f.named ? '' : 'unnamed', f.name, f.versions, f.count, chosen && !state.version, () => (f.count ? choose({ recipe: chosen && !state.version ? null : main.id, version: null }) : show(f))), more);
     box.append(line);
-    if (older.length && open.has(f.name)) box.append(...f.versions.map((v) => row('version', v === main ? 'Versión actual' : describe(v, main), v.count, state.version === v.id,
-      () => choose(state.version === v.id ? { recipe: null, version: null } : { recipe: main.id, version: v.id }))));
-    const like = suggestion(state.families, f);
-    if (like) { const b = button(`¿Es una versión de ${like.name}?`, () => show(f)); b.className = 'hint'; box.append(b); }
+    if (many && chosen) box.append(...f.versions.map((v) => row('version', versionLabel(f, v.id), [v], v.count, state.version === v.id,
+      () => choose({ recipe: main.id, version: state.version === v.id ? null : v.id }), v === main ? '' : describe(v, main))));
     return box;
   }));
-  if (!state.families.length) $('recipes').append(el('p', 'dim', 'Abre una carpeta y aparecerán las recetas de tus fotos.'));
+  if (!state.families.length) $('recipes').append(el('p', 'dim', 'Saldrán de tus fotos.'));
 }
 
 /** Ficha de la receta. `edit(receta, nombre)` abre el editor; `choose` filtra; `reload` vuelve a leer la biblioteca. */

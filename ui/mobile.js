@@ -326,7 +326,7 @@ function drawSlots() {
     return b;
   }));
   const s = at(state.slot);
-  $('slot-name').textContent = s ? slotName(s, state.recipes) : 'Sin receta. Asígnala en el ordenador, en Planificar C1–C7.';
+  $('slot-name').textContent = s ? slotName(s, state.recipes) : 'Sin receta. Asígnala en el ordenador.';
   drawSettings($('slot-settings'), s?.settings);
 }
 
