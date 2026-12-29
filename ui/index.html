@@ -177,12 +177,12 @@
   </form>
 </dialog>
 <dialog id="loupe">
-  <div class="stage"><img id="big" alt=""></div>
+  <div class="stage"><img id="big" class="zoomable" alt=""></div>
   <div class="panel">
     <button id="close" aria-label="Cerrar">✕</button>
     <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
-    <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
+    <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
     <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-export">Exportar</button><button id="l-canvas">Lienzo</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>
     <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-camera">Probar otra receta</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button></div>
@@ -191,8 +191,12 @@
     <div id="l-add"><select id="l-album" aria-label="Añadir a un álbum"></select><form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Etiqueta…"></form></div>
     <form id="l-form"><label>Receta<input id="l-recipe" list="recipe-names" maxlength="80"></label><button>Guardar nombre</button><p id="l-version" class="dim"></p></form>
     <dl id="l-settings"></dl>
-    <details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta de la serie · <kbd>Z</kbd> o clic, ampliar · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer · <kbd>Esc</kbd> salir</p></details>
+    <details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta de la serie · <kbd>C</kbd> comparar la serie · <kbd>Z</kbd> o clic, ampliar · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer · <kbd>Esc</kbd> salir</p></details>
   </div>
+</dialog>
+<dialog id="compare">
+  <header><strong id="vs-count"></strong><span id="vs-message" role="status"></span><details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> elegir · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta · <kbd>Z</kbd> o clic, ampliar · <kbd>Mayús</kbd> y arrastrar, mover solo una · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer</p></details><button id="vs-close" aria-label="Cerrar">✕</button></header>
+  <div id="vs-grid" tabindex="-1" autofocus></div>
 </dialog>
 <dialog id="retouch">
   <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas>
