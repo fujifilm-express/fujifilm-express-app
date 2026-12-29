@@ -1,5 +1,6 @@
-//! Copia fotos de la tarjeta a DESTINO/AAAA/AAAA-MM-DD. Nunca escribe en la tarjeta ni pisa un fichero.
+//! Copia fotos de una tarjeta, o de la cámara por cable, a DESTINO/AAAA/AAAA-MM-DD. Nunca escribe en la tarjeta ni pisa un fichero.
 use crate::{
+    camera::{self, Cameras},
     error::{Error, Result, err},
     exif,
     library::Library,
@@ -26,7 +27,9 @@ const MAX_FAILS: usize = 3; // fallos seguidos: tarjeta desconectada o disco lle
 
 #[derive(Clone)]
 struct Item {
+    /// Ruta en la tarjeta o identificador en la cámara.
     source: PathBuf,
+    name: String,
     ext: String,
     size: u64,
     mtime: SystemTime,
@@ -40,7 +43,13 @@ struct Photo {
     day: String,
     files: Vec<Item>,
 }
+#[derive(Clone)]
+enum Source {
+    Folder(PathBuf),
+    Camera(String),
+}
 struct Plan {
+    source: Source,
     targets: Vec<PathBuf>,
     photos: Vec<Photo>,
 }
@@ -59,8 +68,8 @@ enum Phase {
     },
     Ended(Value),
 }
-#[derive(Default)]
 pub struct Importer {
+    cameras: Box<dyn Cameras>,
     phase: Mutex<Phase>,
     plan: Mutex<Option<Plan>>,
     cancelled: AtomicBool,
@@ -69,7 +78,29 @@ pub struct Importer {
     errors: Mutex<Vec<String>>,
 }
 
+impl Default for Importer {
+    fn default() -> Self {
+        Self::with(Box::new(camera::System))
+    }
+}
 impl Importer {
+    pub fn with(cameras: Box<dyn Cameras>) -> Self {
+        Self {
+            cameras,
+            phase: Mutex::default(),
+            plan: Mutex::default(),
+            cancelled: AtomicBool::default(),
+            done: AtomicUsize::default(),
+            bytes: AtomicU64::default(),
+            errors: Mutex::default(),
+        }
+    }
+    /// Tarjetas y cámaras conectadas.
+    pub fn sources(&self) -> Value {
+        let mut all = camera::json(&*self.cameras);
+        all.extend(paths::removable_drives());
+        json!(all)
+    }
     pub fn state(&self) -> Value {
         let done = self.done.load(Relaxed);
         match &*lock(&self.phase) {
@@ -111,15 +142,23 @@ impl Importer {
 
     pub fn read(self: &Arc<Self>, lib: &Arc<Library>, b: &Value) -> Result<Value> {
         let folder = |k: &str, label| paths::require_folder(b[k].as_str().unwrap_or(""), label);
-        let card = folder("source", "la tarjeta")?;
+        let source = match b["source"]
+            .as_str()
+            .and_then(|s| s.strip_prefix(camera::PREFIX))
+        {
+            Some(id) => Source::Camera(id.to_owned()),
+            None => Source::Folder(folder("source", "la tarjeta")?),
+        };
         let mut targets = vec![folder("dest", "la carpeta de destino")?];
         if b["backup"].as_str().is_some_and(|s| !s.trim().is_empty()) {
             targets.push(folder("backup", "la carpeta de la segunda copia")?);
         }
-        for t in &targets {
-            let (t, c) = (paths::lower(t), paths::lower(&card));
-            if t.starts_with(&c) || c.starts_with(&t) {
-                return err("La tarjeta y el destino no pueden estar uno dentro del otro");
+        if let Source::Folder(card) = &source {
+            for t in &targets {
+                let (t, c) = (paths::lower(t), paths::lower(card));
+                if t.starts_with(&c) || c.starts_with(&t) {
+                    return err("La tarjeta y el destino no pueden estar uno dentro del otro");
+                }
             }
         }
         if targets.len() == 2 && paths::lower(&targets[0]) == paths::lower(&targets[1]) {
@@ -136,25 +175,25 @@ impl Importer {
         self.done.store(0, Relaxed);
         *lock(&self.plan) = None;
         let lib = lib.clone();
-        self.spawn(move |me| me.run_read(&lib, &card, targets));
+        self.spawn(move |me| me.run_read(&lib, source, targets));
         Ok(self.state())
     }
 
-    fn run_read(&self, lib: &Library, card: &Path, targets: Vec<PathBuf>) -> Result<Phase> {
+    /// Fotos de una carpeta, con la fecha de su EXIF.
+    fn read_folder(&self, card: &Path, others: &mut BTreeMap<String, usize>) -> Result<Vec<Photo>> {
         let dcim = card.join("DCIM");
-        let (mut groups, mut others) = (BTreeMap::new(), BTreeMap::new());
+        let mut groups = BTreeMap::new();
         walk(
             if dcim.is_dir() { &dcim } else { card },
             &mut groups,
-            &mut others,
+            others,
         )
         .map_err(lost)?;
         *lock(&self.phase) = Phase::Reading {
             total: groups.len(),
         };
         let list: Vec<(String, Vec<PathBuf>)> = groups.into_iter().collect();
-        let mut photos = list
-            .par_iter()
+        list.par_iter()
             .map(|(stem, sources)| -> Result<Photo> {
                 if self.cancelled.load(Relaxed) {
                     return err("Cancelado");
@@ -164,6 +203,11 @@ impl Importer {
                     let m = fs::metadata(s).map_err(lost)?;
                     files.push(Item {
                         source: s.clone(),
+                        name: s
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
                         ext: format!(".{}", s.extension().unwrap_or_default().to_string_lossy()),
                         size: m.len(),
                         mtime: m.modified()?,
@@ -194,15 +238,7 @@ impl Importer {
                     (d.clone(), d)
                 });
                 for f in &mut files {
-                    f.key = format!(
-                        "{}|{}|{when}",
-                        f.source
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .to_uppercase(),
-                        f.size
-                    );
+                    f.key = key(&f.name, f.size, &when);
                 }
                 self.done.fetch_add(1, Relaxed);
                 Ok(Photo {
@@ -215,20 +251,85 @@ impl Importer {
                     files,
                 })
             })
-            .collect::<Result<Vec<_>>>();
+            .collect()
+    }
+
+    /// Fotos de la cámara. La fecha la da Windows, sin traer cada foto.
+    fn read_camera(&self, id: &str, others: &mut BTreeMap<String, usize>) -> Result<Vec<Photo>> {
+        let device = self.cameras.connect(id)?;
+        let mut seen = || {
+            self.done.fetch_add(1, Relaxed);
+            !self.cancelled.load(Relaxed)
+        };
+        let all = device.objects(&mut seen)?;
+        if all.is_empty() {
+            return err(
+                "La cámara no muestra ningún archivo. Comprueba que lleva la tarjeta y que está en modo USB CARD READER",
+            );
+        }
+        let (mut list, rest): (Vec<_>, Vec<_>) =
+            all.into_iter().partition(|o| is_photo(&extension(&o.name)));
+        for o in rest {
+            count_other(others, extension(&o.name));
+        }
+        *lock(&self.phase) = Phase::Reading { total: list.len() };
+        self.done.store(0, Relaxed);
+        camera::fix_dates(&mut list, &*device, &mut seen)?;
+        camera::shots(list)
+            .into_iter()
+            .map(|(stem, files)| {
+                let date = files
+                    .iter()
+                    .find_map(|o| o.date)
+                    .ok_or_else(|| Error::new(format!("No sé de qué día es {stem}")))?;
+                let when = date.format("%Y:%m:%d %H:%M:%S").to_string();
+                let mtime = date
+                    .and_local_timezone(chrono::Local)
+                    .earliest()
+                    .map_or_else(SystemTime::now, SystemTime::from);
+                Ok(Photo {
+                    stem,
+                    day: date.format("%Y-%m-%d").to_string(),
+                    files: files
+                        .into_iter()
+                        .map(|o| Item {
+                            ext: Path::new(&o.name)
+                                .extension()
+                                .map(|e| format!(".{}", e.to_string_lossy()))
+                                .unwrap_or_default(),
+                            key: key(&o.name, o.size, &when),
+                            source: o.id.into(),
+                            name: o.name,
+                            size: o.size,
+                            mtime,
+                            relative: PathBuf::new(),
+                            missing: vec![],
+                        })
+                        .collect(),
+                })
+            })
+            .collect()
+    }
+
+    fn run_read(&self, lib: &Library, source: Source, targets: Vec<PathBuf>) -> Result<Phase> {
+        let mut others = BTreeMap::new();
+        let photos = match &source {
+            Source::Folder(card) => self.read_folder(card, &mut others),
+            Source::Camera(id) => self.read_camera(id, &mut others),
+        };
         if self.cancelled.load(Relaxed) {
             return Ok(Phase::Idle);
         }
-        let photos = photos.as_mut().map_err(|e| e.clone())?;
+        let mut photos = photos?;
+        let by_cable = matches!(source, Source::Camera(_));
 
         let mut taken = HashSet::new(); // para dos fotos distintas con el mismo nombre
         for p in photos.iter_mut() {
             {
                 let db = lib.db();
-                let mut seen = db.prepare_cached("SELECT 1 FROM imports WHERE key = ?")?;
                 let mut e = Ok(());
                 p.files.retain(|f| {
-                    !seen.exists([&f.key]).unwrap_or_else(|x| {
+                    !known(&db, &f.key, by_cable).unwrap_or_else(|x| {
                         e = Err(x);
                         true
                     })
@@ -265,6 +366,7 @@ impl Importer {
             rows.push(json!({ "day": day, "fresh": d.fresh, "known": d.known, "bytes": d.bytes, "doubtful": d.fresh > 0 && !ours && targets[0].join(&day[..4]).join(day).exists() }));
         }
         *lock(&self.plan) = Some(Plan {
+            source,
             targets,
             photos: photos
                 .iter()
@@ -287,7 +389,7 @@ impl Importer {
         let mut phase = lock(&self.phase);
         let mut slot = lock(&self.plan);
         let Some(plan) = slot.as_ref().filter(|_| matches!(*phase, Phase::Ready(_))) else {
-            return err("Lee primero la tarjeta");
+            return err("Busca primero las fotos");
         };
         let photos: Vec<&Photo> = plan
             .photos
@@ -301,7 +403,7 @@ impl Importer {
         if files.is_empty() {
             return err("No hay nada que importar en esos días");
         }
-        let (count, targets) = (photos.len(), plan.targets.clone());
+        let (count, targets, source) = (photos.len(), plan.targets.clone(), plan.source.clone());
         *slot = None;
         drop(slot);
         self.cancelled.store(false, Relaxed);
@@ -318,13 +420,14 @@ impl Importer {
         };
         drop(phase);
         let lib = lib.clone();
-        self.spawn(move |me| me.copy_all(&lib, files, &targets));
+        self.spawn(move |me| me.copy_all(&lib, &source, files, &targets));
         Ok(self.state())
     }
 
     fn copy_all(
         &self,
         lib: &Library,
+        source: &Source,
         files: Vec<(Item, String)>,
         targets: &[PathBuf],
     ) -> Result<Phase> {
@@ -338,14 +441,34 @@ impl Importer {
                 return err(format!("No hay espacio suficiente en {}", paths::show(t)));
             }
         }
+        let device = match source {
+            Source::Camera(id) => Some(self.cameras.connect(id)?),
+            Source::Folder(_) => None,
+        };
         let (mut copied, mut fails) = (0, 0);
         for (f, day) in &files {
             if self.cancelled.load(Relaxed) || fails >= MAX_FAILS {
                 break;
             }
             let one = || -> Result<()> {
+                // La segunda copia sale de la primera, ya verificada, y debe dar la misma huella.
+                let mut first: Option<(PathBuf, String)> = None;
                 for t in &f.missing {
-                    self.copy(f, &t.join(&f.relative), read_back)?;
+                    let target = t.join(&f.relative);
+                    let mut from: Box<dyn Read> = match (&first, &device) {
+                        (Some((done, _)), _) => Box::new(File::open(done)?),
+                        (None, Some(d)) => d.open(&f.source.to_string_lossy())?,
+                        (None, None) => Box::new(File::open(&f.source)?),
+                    };
+                    let want = first.as_ref().map(|x| x.1.as_str());
+                    let sum = self.copy(f, &mut *from, &target, want, read_back)?;
+                    first.get_or_insert((target, sum));
+                }
+                // La fecha de Windows puede no ser exacta: se apunta también la del EXIF, la que se ve con un lector.
+                if let (Some(_), Some((done, _))) = (&device, &first)
+                    && let Some(when) = exif::read_tags(done).ok().and_then(|t| t.taken)
+                {
+                    remember(lib, &key(&f.name, f.size, &when), day)?;
                 }
                 remember(lib, &f.key, day)
             };
@@ -356,10 +479,7 @@ impl Importer {
                 }
                 Err(_) if self.cancelled.load(Relaxed) => break,
                 Err(e) => {
-                    lock(&self.errors).push(format!(
-                        "{}: {e}",
-                        f.source.file_name().unwrap_or_default().to_string_lossy()
-                    ));
+                    lock(&self.errors).push(format!("{}: {e}", f.name));
                     fails += 1;
                 }
             }
@@ -374,9 +494,11 @@ impl Importer {
     fn copy(
         &self,
         f: &Item,
+        from: &mut dyn Read,
         target: &Path,
+        want: Option<&str>,
         read_back: impl Fn(&Path) -> Result<String>,
-    ) -> Result<()> {
+    ) -> Result<String> {
         let dir = target
             .parent()
             .ok_or_else(|| Error::new("Destino no válido"))?;
@@ -385,26 +507,33 @@ impl Importer {
             ".{}.fujipart",
             target.file_name().unwrap_or_default().to_string_lossy()
         ));
-        let run = || -> Result<()> {
+        let mut run = || -> Result<String> {
             let mut out = File::create(&part)?;
-            let sent = hash(&mut File::open(&f.source)?, |chunk| {
+            let mut size = 0;
+            let sent = hash(from, |chunk| {
                 if self.cancelled.load(Relaxed) {
                     return err("Cancelado");
                 }
                 out.write_all(chunk)?;
+                size += chunk.len() as u64;
                 self.bytes.fetch_add(chunk.len() as u64, Relaxed);
                 Ok(())
             })?;
+            // Un cable suelto puede parecer el final del fichero.
+            if size != f.size {
+                return err("ha llegado incompleta");
+            }
             out.set_modified(f.mtime)?;
             out.sync_all()?;
             drop(out);
-            if read_back(&part)? != sent {
+            if read_back(&part)? != sent || want.is_some_and(|w| w != sent) {
                 return err("la copia no coincide con el original");
             }
             if target.exists() {
                 return err("ha aparecido otro fichero con ese nombre");
             }
-            Ok(fs::rename(&part, target)?)
+            fs::rename(&part, target)?;
+            Ok(sent)
         };
         run().inspect_err(|_| {
             let _ = fs::remove_file(&part);
@@ -417,7 +546,7 @@ fn lost(e: std::io::Error) -> Error {
         "Se ha perdido el acceso a la tarjeta o al destino ({e})"
     ))
 }
-fn hash(from: &mut File, mut each: impl FnMut(&[u8]) -> Result<()>) -> Result<String> {
+fn hash(from: &mut dyn Read, mut each: impl FnMut(&[u8]) -> Result<()>) -> Result<String> {
     let (mut h, mut buf) = (Sha256::new(), vec![0; 1 << 20]);
     loop {
         let n = match from.read(&mut buf) {
@@ -433,6 +562,49 @@ fn hash(from: &mut File, mut each: impl FnMut(&[u8]) -> Result<()>) -> Result<St
 /// Huella de lo que ha quedado escrito de verdad en el disco.
 fn read_back(file: &Path) -> Result<String> {
     hash(&mut File::open(file)?, |_| Ok(()))
+}
+fn key(name: &str, size: u64, when: &str) -> String {
+    format!("{}|{size}|{when}", name.to_uppercase())
+}
+/// Ya se importó. Por cable se admiten 2 segundos de diferencia, porque la fecha no viene del EXIF.
+fn known(db: &rusqlite::Connection, key: &str, by_cable: bool) -> rusqlite::Result<bool> {
+    let Some((file, when)) = key.rsplit_once('|').filter(|_| by_cable) else {
+        return db
+            .prepare_cached("SELECT 1 FROM imports WHERE key = ?")?
+            .exists([key]);
+    };
+    let when = camera::parse_date(when);
+    // '}' es el carácter que sigue a '|': todas las claves de ese nombre y tamaño.
+    let mut same = db.prepare_cached("SELECT key FROM imports WHERE key > ?1 AND key < ?2")?;
+    for k in same.query_map([format!("{file}|"), format!("{file}}}")], |r| {
+        r.get::<_, String>(0)
+    })? {
+        let k = k?;
+        let other = k.rsplit_once('|').and_then(|x| camera::parse_date(x.1));
+        if let (Some(a), Some(b)) = (when, other)
+            && (a - b).num_seconds().abs() <= 2
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+fn extension(name: &str) -> String {
+    Path::new(name)
+        .extension()
+        .map(|x| x.to_string_lossy().to_uppercase())
+        .unwrap_or_default()
+}
+fn is_photo(ext: &str) -> bool {
+    ["RAF", "JPG", "JPEG"].contains(&ext)
+}
+fn count_other(others: &mut BTreeMap<String, usize>, ext: String) {
+    let ext = if ext.is_empty() {
+        "sin extensión".into()
+    } else {
+        ext
+    };
+    *others.entry(ext).or_default() += 1;
 }
 fn total(files: &[Item]) -> u64 {
     files.iter().map(|f| f.size * f.missing.len() as u64).sum()
@@ -474,23 +646,14 @@ fn walk(
         if !kind.is_file() {
             continue;
         }
-        let ext = p
-            .extension()
-            .map(|x| x.to_string_lossy().to_uppercase())
-            .unwrap_or_default();
-        if ["RAF", "JPG", "JPEG"].contains(&ext.as_str()) {
+        let ext = extension(&name);
+        if is_photo(&ext) {
             groups
                 .entry(paths::show(&p.with_extension("")))
                 .or_default()
                 .push(p);
         } else {
-            *others
-                .entry(if ext.is_empty() {
-                    "sin extensión".into()
-                } else {
-                    ext
-                })
-                .or_default() += 1;
+            count_other(others, ext);
         }
     }
     Ok(())
@@ -548,7 +711,8 @@ mod tests {
         let source = d.path().join("DSCF1.RAF");
         fs::write(&source, "foto").unwrap();
         let item = Item {
-            source,
+            source: source.clone(),
+            name: "DSCF1.RAF".into(),
             ext: ".RAF".into(),
             size: 4,
             mtime: std::time::SystemTime::now(),
@@ -558,17 +722,21 @@ mod tests {
         };
         let (importer, folder) = (Importer::default(), d.path().join("destino"));
         let target = folder.join("DSCF1.RAF");
+        let copy = |data: &[u8], want, back: fn(&Path) -> Result<String>| {
+            importer.copy(&item, &mut &*data, &target, want, back)
+        };
+        assert!(copy(b"foto", None, |_| Ok("otra".into())).is_err());
+        assert!(copy(b"fot", None, read_back).is_err(), "incompleta");
         assert!(
-            importer
-                .copy(&item, &target, |_| Ok("otra".into()))
-                .is_err()
+            copy(b"foto", Some("otra"), read_back).is_err(),
+            "no es como la primera"
         );
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
-        importer.copy(&item, &target, read_back).unwrap();
+        copy(b"foto", None, read_back).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"foto");
         // Ya hay algo con ese nombre: no se pisa.
         fs::write(&target, "mía").unwrap();
-        assert!(importer.copy(&item, &target, read_back).is_err());
+        assert!(copy(b"foto", None, read_back).is_err());
         assert_eq!(fs::read_to_string(&target).unwrap(), "mía");
     }
 }

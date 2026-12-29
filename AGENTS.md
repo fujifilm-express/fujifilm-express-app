@@ -27,7 +27,7 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 7. Un archivo nuevo de `ui/` hay que añadirlo a `DESKTOP` o `PHONE` en `api.rs`: va dentro del ejecutable.
 8. El retoque se calcula dos veces: `ui/develop.js` para la vista previa y `develop.rs` para exportar. Si cambia uno, cambia el otro, y los casos de `ui/tests/fixtures`.
    Lo mismo vale para los lienzos: `ui/canvas.js` y `canvas.rs`.
-9. El código que no es de prueba no usa `unwrap`, `expect` ni `panic!`. `unsafe` solo para las llamadas a Windows de `paths.rs`.
+9. El código que no es de prueba no usa `unwrap`, `expect` ni `panic!`. `unsafe` solo para las llamadas a Windows de `paths.rs` y `wpd.rs`.
 10. Lo que falla o se omite se cuenta al usuario; nunca se presenta como hecho.
 11. Una dependencia nueva debe tener una licencia aceptada en `deny.toml`.
 12. Ni datos personales ni rutas de nadie en el código, las pruebas o los registros.

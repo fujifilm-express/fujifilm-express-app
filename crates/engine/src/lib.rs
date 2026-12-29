@@ -1,4 +1,5 @@
 pub mod api;
+pub mod camera;
 pub mod canvas;
 pub mod collection;
 pub mod develop;
@@ -11,5 +12,7 @@ pub mod paths;
 pub mod recipe;
 pub mod update;
 pub mod util;
+#[cfg(windows)]
+mod wpd;
 pub mod xmp;
 pub mod xraw;

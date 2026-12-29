@@ -269,6 +269,17 @@ pub fn parse(jpeg: &[u8]) -> Tags {
 pub fn read_tags(file: &Path) -> Result<Tags> {
     Ok(parse(&read_head(file)?))
 }
+/// Lo mismo a partir de los primeros bytes del fichero, para no traer entera una foto que está en la cámara.
+pub fn parse_start(start: &[u8], raf: bool) -> Option<Tags> {
+    if !raf {
+        return Some(parse(start));
+    }
+    if !start.starts_with(b"FUJIFILMCCD-RAW") {
+        return None;
+    }
+    let at: [u8; 4] = start.get(84..88)?.try_into().ok()?;
+    Some(parse(start.get(u32::from_be_bytes(at) as usize..)?))
+}
 /// Orientación EXIF (1-8).
 pub fn orientation(jpeg: &[u8]) -> u8 {
     let v = exif_range(jpeg)

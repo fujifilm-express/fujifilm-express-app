@@ -1,6 +1,18 @@
 use crate::support::*;
-use serde_json::json;
-use std::{fs, path::Path, time::Duration};
+use fuji_engine::{
+    camera::{self, Cameras, Device, Object},
+    error::{Result, err},
+    importer::Importer,
+};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Read,
+    path::Path,
+    sync::{Arc, Mutex},
+    thread::sleep,
+    time::Duration,
+};
 
 #[test]
 fn importer_verifies_skips_and_renames() {
@@ -137,4 +149,219 @@ fn raf_and_jpeg_share_the_suffix() {
         names,
         ["DSCF1.JPG", "DSCF1_2.JPG", "DSCF1_2.RAF", "DSCF2.RAF"]
     );
+}
+
+/// Cámara de mentira. Las fechas van con el desfase que se pida, como si Windows las diera en otra zona horaria.
+#[derive(Clone, Default)]
+struct Fake(Arc<Mutex<State>>);
+#[derive(Default)]
+struct State {
+    /// Carpeta, nombre, hora del 2 de noviembre de 2026 y contenido.
+    files: Vec<(&'static str, &'static str, u32, Vec<u8>)>,
+    shift: i64,
+    dates: bool,
+    /// Bytes que llegan antes de que se suelte el cable.
+    cut: Option<usize>,
+    opened: usize,
+}
+impl Cameras for Fake {
+    fn list(&self) -> Vec<(String, String)> {
+        vec![("X-T4".into(), "usb".into())]
+    }
+    fn connect(&self, id: &str) -> Result<Box<dyn Device>> {
+        assert_eq!(id, "usb");
+        Ok(Box::new(self.clone()))
+    }
+}
+impl Device for Fake {
+    fn objects(&self, seen: &mut dyn FnMut() -> bool) -> Result<Vec<Object>> {
+        let s = self.0.lock().unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+        let list = s.files.iter().enumerate().map(|(i, f)| {
+            assert!(seen());
+            let date = day.and_hms_opt(f.2, 0, 0).unwrap() + chrono::TimeDelta::seconds(s.shift);
+            Object {
+                id: i.to_string(),
+                name: f.1.into(),
+                folder: f.0.into(),
+                size: f.3.len() as u64,
+                date: s.dates.then_some(date),
+            }
+        });
+        Ok(list.collect())
+    }
+    fn open(&self, id: &str) -> Result<Box<dyn Read>> {
+        let mut s = self.0.lock().unwrap();
+        s.opened += 1;
+        let mut data = s.files[id.parse::<usize>().unwrap()].3.clone();
+        match s.cut {
+            Some(0) => return err("sin cámara"),
+            Some(n) => data.truncate(n),
+            None => {}
+        }
+        Ok(Box::new(std::io::Cursor::new(data)))
+    }
+}
+fn shot(hour: u32, iso: u16) -> Vec<u8> {
+    let taken = format!("2026:11:02 {hour:02}:00:00");
+    quadrants(Some(&exif(&taken, iso, 1, &vec![])))
+}
+fn wait(i: &Importer) -> Value {
+    for _ in 0..500 {
+        if !i.busy() {
+            return i.state();
+        }
+        sleep(Duration::from_millis(10));
+    }
+    panic!("no termina")
+}
+fn names(dir: &Path) -> Vec<String> {
+    let list = fs::read_dir(dir).unwrap();
+    let mut out: Vec<_> = list
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn photos_come_from_the_camera_with_the_same_guarantees() {
+    let (d, app) = setup();
+    let (dest, backup, card) = (
+        d.path().join("dst"),
+        d.path().join("bak"),
+        d.path().join("sd"),
+    );
+    for p in [&dest, &backup] {
+        fs::create_dir(p).unwrap();
+    }
+    let (raw, jpeg) = (raf(&shot(10, 640)), shot(10, 640));
+    let fake = Fake::default();
+    *fake.0.lock().unwrap() = State {
+        files: vec![
+            // El RAF en una tarjeta y el JPEG en la otra, con copia de seguridad del JPEG.
+            ("100_FUJI", "DSCF1.RAF", 10, raw.clone()),
+            ("100_FUJI", "DSCF1.JPG", 10, jpeg.clone()),
+            ("100_FUJI", "DSCF1.JPG", 10, jpeg.clone()),
+            ("101_FUJI", "DSCF1.JPG", 12, shot(12, 800)), // otra foto con el mismo nombre
+            ("100_FUJI", "V.MOV", 10, vec![1]),
+        ],
+        // Windows las da con una hora de diferencia.
+        shift: 3600,
+        dates: true,
+        ..State::default()
+    };
+    let importer = Arc::new(Importer::with(Box::new(fake.clone())));
+    assert_eq!(
+        importer.sources()[0],
+        json!({ "path": "camara:usb", "name": "X-T4", "camera": true })
+    );
+    let read = || {
+        let b = json!({ "source": "camara:usb", "dest": dest, "backup": backup });
+        importer.read(&app.lib, &b).unwrap();
+        wait(&importer)
+    };
+    let s = read();
+    assert_eq!(
+        (
+            &s["phase"],
+            &s["days"][0]["day"],
+            &s["days"][0]["fresh"],
+            &s["others"]
+        ),
+        (
+            &json!("ready"),
+            &json!("2026-11-02"),
+            &json!(2),
+            &json!({ "MOV": 1 })
+        ),
+        "{s}"
+    );
+    assert_eq!(
+        fake.0.lock().unwrap().opened,
+        1,
+        "solo lee una para las fechas"
+    );
+    importer.start(&app.lib, &json!(["2026-11-02"])).unwrap();
+    let s = wait(&importer);
+    assert_eq!((&s["copied"], &s["errors"]), (&json!(3), &json!([])));
+    assert_eq!(
+        fake.0.lock().unwrap().opened,
+        4,
+        "la segunda copia no vuelve a la cámara"
+    );
+    let day = "2026/2026-11-02";
+    for folder in [&dest, &backup] {
+        let folder = folder.join(day);
+        assert_eq!(names(&folder), ["DSCF1.JPG", "DSCF1.RAF", "DSCF1_2.JPG"]);
+        assert_eq!(fs::read(folder.join("DSCF1.RAF")).unwrap(), raw);
+        assert_eq!(fs::read(folder.join("DSCF1.JPG")).unwrap(), jpeg);
+    }
+    // Lo borrado no vuelve, ni por cable ni con un lector.
+    fs::remove_file(dest.join(day).join("DSCF1.RAF")).unwrap();
+    let s = read();
+    assert_eq!(
+        (&s["days"][0]["fresh"], &s["days"][0]["known"]),
+        (&json!(0), &json!(2))
+    );
+    put(&card.join("DCIM/100_FUJI/DSCF1.RAF"), &raw);
+    let b = json!({ "source": card, "dest": dest });
+    importer.read(&app.lib, &b).unwrap();
+    assert_eq!(wait(&importer)["days"][0]["known"], 1);
+}
+
+#[test]
+fn a_loose_cable_never_leaves_half_a_photo() {
+    let (d, app) = setup();
+    let dest = d.path().join("dst");
+    fs::create_dir(&dest).unwrap();
+    let fake = Fake::default();
+    let files = ["A1.JPG", "A2.JPG", "A3.JPG", "A4.JPG"];
+    fake.0.lock().unwrap().files = files
+        .iter()
+        .zip(10..)
+        .map(|(n, h)| ("100_FUJI", *n, h, shot(h, 640)))
+        .collect();
+    let importer = Arc::new(Importer::with(Box::new(fake.clone())));
+    let b = json!({ "source": "camara:usb", "dest": dest });
+    importer.read(&app.lib, &b).unwrap();
+    // Sin fechas de Windows, el día sale del EXIF.
+    assert_eq!(wait(&importer)["days"][0]["day"], "2026-11-02");
+    fake.0.lock().unwrap().cut = Some(100);
+    importer.start(&app.lib, &json!(["2026-11-02"])).unwrap();
+    let s = wait(&importer);
+    assert_eq!(
+        (&s["copied"], &s["pending"], &s["aborted"]),
+        (&json!(0), &json!(4), &json!(true))
+    );
+    assert!(
+        s["errors"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("A1.JPG: ha llegado incompleta")
+    );
+    assert!(names(&dest.join("2026/2026-11-02")).is_empty());
+    // Al volver a conectarla, sigue donde lo dejó.
+    fake.0.lock().unwrap().cut = None;
+    importer.read(&app.lib, &b).unwrap();
+    assert_eq!(wait(&importer)["days"][0]["fresh"], 4);
+    fake.0.lock().unwrap().files.clear();
+    importer.read(&app.lib, &b).unwrap();
+    assert!(
+        wait(&importer)["error"]
+            .as_str()
+            .unwrap()
+            .contains("USB CARD READER")
+    );
+}
+
+#[test]
+fn windows_dates_are_read_to_the_second() {
+    let show = |d: f64| camera::ole_date(d).map(|t| t.to_string());
+    assert_eq!(show(46_328.5).as_deref(), Some("2026-11-02 12:00:00"));
+    assert_eq!(
+        show(46_328. + 37_845.0 / 86_400.).as_deref(),
+        Some("2026-11-02 10:30:45")
+    );
+    assert_eq!((show(0.), show(f64::NAN)), (None, None));
 }
