@@ -3,7 +3,8 @@
 /** Dónde poner una foto de `size` en un hueco de `room` para que `at` (0 a 1) quede en el centro, sin dejar bordes vacíos. */
 export const place = (room, size, at) => (size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, room / 2 - at * size)));
 
-export function setupZoom(stage, img) {
+/** `link` avisa a otras vistas: `toggled(ampliada, punto)` y `moved(cuánto, solo esta)`. */
+export function setupZoom(stage, img, link = {}) {
   let urls = null, on = false, at = [0.5, 0.5], size = null, turn = 0;
   const room = () => [stage.clientWidth, stage.clientHeight];
   function draw() {
@@ -24,14 +25,16 @@ export function setupZoom(stage, img) {
     if (keep) at = at.map((v, i) => v + (room()[i] / 2 - keep[i]) / size[i]);
     img.src = urls.full;
     draw();
+    if (keep) link.toggled?.(true, at);
   }
   function off() { on = false; size = null; turn++; stage.classList.remove('loading'); if (urls && img.src !== new URL(urls.large, location).href) img.src = urls.large; draw(); }
   function toggle(e) {
-    if (on) return off();
+    if (on) { off(); link.toggled?.(false, at); return; }
     const p = img.getBoundingClientRect(), s = stage.getBoundingClientRect();
     on = true;
     at = e ? [(e.clientX - p.left) / p.width, (e.clientY - p.top) / p.height] : [0.5, 0.5];
     enlarge(e && [e.clientX - s.left, e.clientY - s.top]);
+    link.toggled?.(true, at);
   }
   let drag = null;
   img.draggable = false;
@@ -41,8 +44,10 @@ export function setupZoom(stage, img) {
     const d = [e.clientX - drag.x, e.clientY - drag.y];
     if (Math.hypot(...d) > 4) drag.moved = true;
     if (!drag.moved || !on || !size) return;
+    const was = at;
     at = drag.at.map((v, i) => v - d[i] / size[i]);
     draw();
+    link.moved?.(at.map((v, i) => v - was[i]), e.shiftKey);
   };
   img.onpointerup = (e) => { const was = drag; drag = null; if (was && !was.moved) toggle(e); };
   img.onpointercancel = () => { drag = null; };
@@ -58,6 +63,14 @@ export function setupZoom(stage, img) {
     },
     toggle: () => toggle(),
     off,
+    /** Hace lo mismo que otra vista, sin avisar. */
+    follow(now, to) {
+      if (!now) return on ? off() : undefined;
+      at = to;
+      if (on) draw(); else { on = true; enlarge(); }
+    },
+    nudge(by) { at = at.map((v, i) => v + by[i]); draw(); },
+    get at() { return at; },
     get on() { return on; },
   };
 }

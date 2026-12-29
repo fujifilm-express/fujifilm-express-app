@@ -18,6 +18,7 @@ import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
 import { setupBackup } from './backup-view.js';
 import { setupZoom } from './loupe-zoom.js';
+import { setupCompare } from './compare-view.js';
 import { setupLayoutExport } from './layout-export.js';
 
 const $ = (id) => document.getElementById(id);
@@ -269,6 +270,7 @@ function drawLoupe() {
 }
 
 const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
+const tell = (text) => { $('l-message').textContent = text; compare.say(text); };
 const rated = []; // lo puntuado, para deshacerlo; cada paso puede ser de varias fotos
 let saving = Promise.resolve(); // en orden, aunque se puntúe más rápido de lo que se guarda
 /** Puntúa `changes`, [foto, puntuación]. Se enseña al momento y la que no se pueda guardar vuelve atrás, con un aviso. */
@@ -280,13 +282,14 @@ function apply(changes) {
     }
     summary();
     if ($('loupe').open) drawLoupe();
+    compare.draw();
   };
   const before = new Map(changes.map(([p]) => [p, { rating: p.rating, pending: p.pending }]));
   show(changes.map(([p, rating]) => [p, { rating, pending: p.formats.includes('RAF') }]));
   for (const [p, rating] of changes) {
     saving = saving.then(() => api('/api/rate', { id: p.id, rating })).catch((e) => {
       show([[p, before.get(p)]]);
-      $('l-message').textContent = `${p.name} se queda como estaba: ${e.message}`;
+      tell(`${p.name} se queda como estaba: ${e.message}`);
     });
   }
   return saving;
@@ -298,14 +301,15 @@ function rate(rating) {
   return apply([[p, rating]]);
 }
 /** Descarta el resto de la serie, menos lo que ya tenga estrellas, y pasa a la foto siguiente a la serie. */
-function keepThis() {
-  const p = state.shown[state.current], series = state.series.get(p.id);
+function keepThis(p = state.shown[state.current]) {
+  const series = state.series.get(p.id);
   if (!series) return;
   const changes = series.filter((x) => x !== p && x.rating === 0).map((x) => [x, -1]);
   if (p.rating < 0) changes.unshift([p, 0]);
   if (changes.length) rated.push([p, ...changes.map(([x]) => x).filter((x) => x !== p)].map((x) => ({ id: x.id, rating: x.rating })));
   const after = Math.max(...series.map((x) => state.shown.indexOf(x))) + 1;
-  if (state.shown[after]) state.current = after;
+  if (compare.isOpen) compare.close();
+  state.current = state.shown[after] ? after : state.shown.indexOf(p);
   const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
   const saved = apply(changes);
   drawLoupe();
@@ -318,9 +322,16 @@ async function undoRating() {
   const [p, rating] = back[0], i = state.shown.indexOf(p);
   if (i >= 0) state.current = i;
   const saved = apply(back);
-  $('l-message').textContent = `Deshecho: ${back.length > 1 ? `serie de ${p.name}` : `${p.name}, ${stars(rating) || 'sin puntuar'}`}`;
+  tell(`Deshecho: ${back.length > 1 ? `serie de ${p.name}` : `${p.name}, ${stars(rating) || 'sin puntuar'}`}`);
   await saved;
 }
+const compare = setupCompare({
+  src, stars, undo: () => undoRating(), keep: (p) => keepThis(p),
+  rate(p, rating) { rated.push([{ id: p.id, rating: p.rating }]); compare.say(''); apply([[p, rating]]); },
+  closed(p) { state.current = state.shown.indexOf(p); drawLoupe(); },
+});
+const compareThis = () => { const p = state.shown[state.current], s = state.series.get(p.id); if (s) { zoom.off(); compare.open(s, p); } };
+$('l-compare').onclick = () => { $('l-compare').blur(); compareThis(); };
 $('l-keep').onclick = () => { $('l-keep').blur(); keepThis(); };
 $('series').setAttribute('aria-pressed', String(localStorage.getItem('series') !== 'no'));
 $('series').onclick = () => {
@@ -595,13 +606,14 @@ $('loupe').onclose = () => {
   cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
+  if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));
   else if (e.key.toLowerCase() === 'x') rate(-1);
   else if (e.key.toLowerCase() === 'q') keepThis();
+  else if (e.key.toLowerCase() === 'c') compareThis();
   else if (e.key.toLowerCase() === 'z') zoom.toggle();
   else if (e.key === 'Escape' && zoom.on) zoom.off();
   else return;
