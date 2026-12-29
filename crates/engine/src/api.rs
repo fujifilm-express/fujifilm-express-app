@@ -76,6 +76,8 @@ const DESKTOP: &[(&str, &str)] = files![
     "recipe-view.js",
     "phone-view.js",
     "update-view.js",
+    "canvas.js",
+    "canvas-view.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -85,7 +87,9 @@ const PHONE: &[(&str, &str)] = files![
     "filter.js",
     "options.js",
     "collection-view.js",
-    "recipe-view.js"
+    "recipe-view.js",
+    "canvas.js",
+    "canvas-view.js"
 ];
 fn file(set: &[(&str, &'static str)], path: &str) -> Option<Response> {
     let name = if path == "/" { set[0].0 } else { &path[1..] };
@@ -168,6 +172,13 @@ impl App {
                 Err(e) => Response::error(e.status, &e.message),
             };
         }
+        if r.method == "GET"
+            && let Some(id) = r.path.strip_prefix("/canvas/")
+        {
+            return self
+                .phone_canvas(id, &query(&r.query, "canvas"))
+                .unwrap_or_else(|e| Response::error(e.status, &e.message));
+        }
         self.answer(r, PHONE, |b| self.phone(r, b))
     }
 
@@ -216,6 +227,18 @@ impl App {
             ))
         };
         run().unwrap_or_else(|e| Response::error(e.status, &e.message))
+    }
+
+    /// Un lienzo para el móvil: se le envía el JPEG y en el ordenador no se guarda nada.
+    fn phone_canvas(&self, id: &str, canvas: &str) -> Result<Response> {
+        let (_, body) = self.lib.canvas_jpeg(id, &serde_json::from_str(canvas)?)?;
+        Ok(Response {
+            status: 200,
+            kind: "image/jpeg",
+            cache: "private, max-age=600", // la imagen que se ve y la que se descarga son la misma
+            cookie: None,
+            body,
+        })
     }
 
     /// Lo único que puede hacer un móvil emparejado: ni carpetas, ni exportar, ni abrir programas.
@@ -301,6 +324,7 @@ impl App {
             ("POST", "/api/edit") => lib.save_edit(b["id"].as_str().unwrap_or(""), &b["edit"])?,
             ("POST", "/api/edit/paste") => lib.paste_tone(b)?,
             ("POST", "/api/export-jpeg") => lib.export_photo(b)?,
+            ("POST", "/api/export-canvas") => lib.export_canvas(b)?,
             ("POST", "/api/export") => lib.export_xmp(&need(&b["root"])?)?,
             ("POST", "/api/open") => {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;

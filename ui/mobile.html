@@ -27,6 +27,7 @@
   <div id="v-top"><button id="v-close" aria-label="Volver a la galería">←</button><span id="v-name"></span><button id="v-info">Info</button></div>
   <div id="v-stage"><img id="v-img" alt=""></div>
   <div id="v-details" hidden>
+    <button id="v-canvas" class="main">Lienzo para redes</button>
     <p id="v-date"></p><p id="v-exif"></p><p id="v-warn"></p>
     <h3>Álbumes</h3><div id="v-albums" class="chips"></div><select id="v-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="v-tags" class="chips"></div>
@@ -46,7 +47,27 @@
   <label>Orden<select id="sort"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select></label>
   <button id="f-done" class="main">Ver fotos</button> <button id="f-clear">Quitar filtros</button>
 </dialog>
-<dialog id="calendar"><div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div><div id="c-months"></div></dialog>
+<dialog id="calendar"><div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div><div id="c-months"></div></dialog>
+<dialog id="canvas">
+  <div class="bar"><h2 id="c-title"></h2><button id="c-close" aria-label="Cerrar">✕</button></div>
+  <div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>
+  <form id="c-form">
+    <p class="dim">Arrastra la foto para moverla. <button type="button" id="c-center">Centrar</button></p>
+    <label>Formato<select id="c-format"></select></label>
+    <div id="c-own" hidden><label>Ancho<input id="c-w" type="number" inputmode="numeric" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" inputmode="numeric" min="320" max="4096"></label></div>
+    <label class="check"><input type="checkbox" id="c-safe" checked> Marcar las zonas que Instagram suele tapar</label>
+    <label>Foto<select id="c-fit"><option value="whole">Entera, sin recortar</option><option value="cover">Llenar el lienzo, recortando</option></select></label>
+    <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
+    <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
+    <input id="c-color" type="color" aria-label="Color de fondo" hidden>
+    <div id="c-end"><p id="c-status" role="status"></p><button id="c-save" class="main"></button></div>
+  </form>
+</dialog>
+<dialog id="result">
+  <div class="bar"><h2>Lienzo listo</h2><button id="k-close" aria-label="Volver al lienzo">✕</button></div>
+  <p>Mantén pulsada la imagen para guardarla en tus fotos, o descárgala.</p>
+  <img id="k-img" alt="Lienzo terminado"><a id="k-download" class="main">Descargar JPEG</a>
+</dialog>
 <dialog id="recipe">
   <div class="bar"><h2 id="r-name"></h2><button id="r-close" aria-label="Cerrar">✕</button></div>
   <button id="r-photos" class="main"></button><dl id="r-settings"></dl><button id="r-base">Usar como base</button>

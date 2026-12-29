@@ -48,6 +48,7 @@
       <form id="sel-tag"><input id="sel-tag-name" list="tag-names" maxlength="80" aria-label="Etiqueta" placeholder="Etiqueta"><button>Etiquetar</button></form>
       <button id="sel-paste" hidden>Pegar retoque</button>
       <button id="sel-export">Exportar JPEG</button>
+      <button id="sel-canvas">Lienzos para redes</button>
       <button id="sel-remove" hidden>Quitar de este álbum</button>
       <button id="sel-clear">Cancelar selección</button>
     </div>
@@ -60,7 +61,7 @@
     <button id="close" aria-label="Cerrar">✕</button>
     <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
-    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-open">Abrir en mi editor</button> <button id="l-camera">Probar otra receta</button> <button id="l-copy" hidden>Copiar retoque</button></div>
+    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-canvas">Lienzo para redes</button> <button id="l-open">Abrir en mi editor</button> <button id="l-camera">Probar otra receta</button> <button id="l-copy" hidden>Copiar retoque</button></div>
     <p id="l-message" role="status"></p>
     <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
@@ -86,6 +87,25 @@
     <div class="row"><button id="r-save">Guardar</button><button id="r-before">Ver antes</button><button id="r-reset">Restablecer</button></div>
   </div>
 </dialog>
+<dialog id="canvas">
+  <div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>
+  <form id="c-form" class="panel">
+    <button type="button" id="c-close" aria-label="Cerrar">✕</button>
+    <h2 id="c-title"></h2>
+    <p><button type="button" id="c-prev">← Anterior</button> <button type="button" id="c-next">Siguiente →</button></p>
+    <label>Formato<select id="c-format"></select></label>
+    <div id="c-own" hidden><label>Ancho<input id="c-w" type="number" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" min="320" max="4096"></label></div>
+    <label class="check"><input type="checkbox" id="c-safe" checked> Marcar las zonas que Instagram suele tapar</label>
+    <label>Foto<select id="c-fit"><option value="whole">Entera, sin recortar</option><option value="cover">Llenar el lienzo, recortando</option></select></label>
+    <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
+    <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
+    <input id="c-color" type="color" aria-label="Color de fondo" hidden>
+    <p class="dim">Arrastra la foto para moverla. <button type="button" id="c-center">Centrar</button></p>
+    <label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir carpeta…</button>
+    <p><button id="c-save"></button></p>
+    <p id="c-status" role="status"></p>
+  </form>
+</dialog>
 <dialog id="exporter">
   <form id="x-form">
     <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar">✕</button></div>
@@ -98,7 +118,7 @@
 </dialog>
 <dialog id="mobile">
   <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar">✕</button></div>
-  <p>Con el móvil en la misma wifi puedes ver y puntuar tus fotos, consultar C1–C7 y crear recetas. Este ordenador tiene que seguir encendido y con la app abierta.</p>
+  <p>Con el móvil en la misma wifi puedes ver y puntuar tus fotos, crear lienzos para redes, consultar C1–C7 y crear recetas. Este ordenador tiene que seguir encendido y con la app abierta.</p>
   <button id="m-toggle">Activar acceso</button>
   <div id="m-on" hidden>
     <p>1. Abre en el móvil: <strong id="m-url"></strong></p>
@@ -134,7 +154,7 @@
   </form>
 </dialog>
 <dialog id="calendar">
-  <div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div>
+  <div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div>
   <div id="c-months"></div>
 </dialog>
 <dialog id="updater">

@@ -60,6 +60,7 @@ fn phone_needs_pairing_and_has_few_routes() {
         "/api/open",
         "/api/export",
         "/api/export-jpeg",
+        "/api/export-canvas",
         "/api/import/start",
         "/api/xraw/send",
         "/api/mobile/code",
