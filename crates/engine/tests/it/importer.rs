@@ -282,7 +282,9 @@ fn photos_come_from_the_camera_with_the_same_guarantees() {
         1,
         "solo lee una para las fechas"
     );
-    importer.start(&app.lib, &json!(["2026-11-02"])).unwrap();
+    importer
+        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .unwrap();
     let s = wait(&importer);
     assert_eq!((&s["copied"], &s["errors"]), (&json!(3), &json!([])));
     assert_eq!(
@@ -328,7 +330,9 @@ fn a_loose_cable_never_leaves_half_a_photo() {
     // Sin fechas de Windows, el día sale del EXIF.
     assert_eq!(wait(&importer)["days"][0]["day"], "2026-11-02");
     fake.0.lock().unwrap().cut = Some(100);
-    importer.start(&app.lib, &json!(["2026-11-02"])).unwrap();
+    importer
+        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .unwrap();
     let s = wait(&importer);
     assert_eq!(
         (&s["copied"], &s["pending"], &s["aborted"]),
@@ -364,4 +368,50 @@ fn windows_dates_are_read_to_the_second() {
         Some("2026-11-02 10:30:45")
     );
     assert_eq!((show(0.), show(f64::NAN)), (None, None));
+}
+
+/// Lo que le pasó a un usuario: las fotos ya estaban en su colección y quiso traerlas de la cámara a otra carpeta.
+#[test]
+fn photos_already_imported_can_go_to_another_folder() {
+    let (d, app) = setup();
+    let (dest, other) = (d.path().join("dst"), d.path().join("otra"));
+    fs::create_dir(&other).unwrap();
+    let day = "2026/2026-11-02";
+    let fake = Fake::default();
+    fake.0.lock().unwrap().files = vec![
+        ("100_FUJI", "A1.JPG", 10, shot(10, 640)),
+        ("100_FUJI", "A2.JPG", 11, shot(11, 640)),
+    ];
+    for f in &fake.0.lock().unwrap().files {
+        put(&dest.join(day).join(f.1), &f.3);
+    }
+    let importer = Arc::new(Importer::with(Box::new(fake.clone())));
+    let read = |to: &Path| {
+        let b = json!({ "source": "camara:usb", "dest": to });
+        importer.read(&app.lib, &b).unwrap();
+        wait(&importer)["days"][0].clone()
+    };
+    // Al buscar en su colección se apuntan como importadas.
+    read(&dest);
+    let s = read(&dest);
+    assert_eq!((&s["fresh"], &s["again"]), (&json!(0), &json!(0)));
+    // Una foto nueva se copia sin arrastrar las otras.
+    let new = ("100_FUJI", "A3.JPG", 12, shot(12, 640));
+    fake.0.lock().unwrap().files.push(new);
+    let s = read(&other);
+    assert_eq!(
+        (&s["fresh"], &s["known"], &s["again"]),
+        (&json!(1), &json!(2), &json!(2))
+    );
+    let days = json!(["2026-11-02"]);
+    importer.start(&app.lib, &days, false).unwrap();
+    assert_eq!(wait(&importer)["copied"], 1);
+    assert_eq!(names(&other.join(day)), ["A3.JPG"]);
+    // Sin pedirlo no se repiten; al pedirlo, sí.
+    read(&other);
+    assert!(importer.start(&app.lib, &days, false).is_err());
+    importer.start(&app.lib, &days, true).unwrap();
+    assert_eq!(wait(&importer)["copied"], 2);
+    assert_eq!(names(&other.join(day)), ["A1.JPG", "A2.JPG", "A3.JPG"]);
+    assert_eq!(read(&other)["again"], 0);
 }
