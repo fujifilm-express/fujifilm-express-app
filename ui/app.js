@@ -1,3 +1,4 @@
+import { setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
 import { defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
@@ -11,7 +12,7 @@ import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
 import { setupCamera } from './camera-view.js';
 import { families, familyOf, versionName, describe } from './recipe-groups.js';
-import { drawRecipes, setupRecipe } from './recipes-side.js';
+import { drawRecipes, setupRecipe, versionLabel } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
@@ -19,6 +20,8 @@ import { setupLayoutExport } from './layout-export.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
+setupIcons();
+setupMenus();
 const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1 };
 
 async function api(url, body) {
@@ -36,6 +39,8 @@ const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
 async function openFolder(path) {
   const { root } = await api('/api/scan', { path });
   state.root = root;
+  $('folder').lastChild.textContent = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
+  $('folder').title = root;
   state.recipe = state.version = state.album = state.tag = null;
   state.scanning = true;
   localStorage.setItem('folder', path);
@@ -92,16 +97,17 @@ function render() {
   for (const id of state.selected) if (!visible.has(id)) state.selected.delete(id); // nunca actuar sobre fotos ocultas
 
   sideList($('albums'), state.albums.map((a) => ({ name: a.name, auto: !!a.rule, active: state.album === a.id, onclick: toggle('album', a.id),
-    count: state.photos.filter((p) => matches(p, { album: a.id }, ctx)).length })), 'Selecciona fotos en la galería para crear el primero.');
+    count: state.photos.filter((p) => matches(p, { album: a.id }, ctx)).length })), 'Ninguno todavía.');
   $('album-tools').hidden = !state.album;
   const names = [...tags].sort(([a], [b]) => a.localeCompare(b, 'es'));
-  sideList($('tags'), names.map(([name, count]) => ({ name, count, active: state.tag === name, onclick: toggle('tag', name) })), 'Sin etiquetas todavía.');
+  sideList($('tags'), names.map(([name, count]) => ({ name, count, active: state.tag === name, onclick: toggle('tag', name) })), '');
+  $('s-tags').hidden = !names.length;
   $('tag-names').replaceChildren(...names.map(([name]) => new Option(name)));
   $('save-rule').hidden = !!state.album || !isActive(c);
   drawRecipes(state, { choose, show: showRecipe });
   const recipe = familyOf(state.families, state.recipe);
   drawActive([
-    recipe && { text: state.version ? versionName(state.families, state.recipes.find((r) => r.id === state.version)) : recipe.name, clear: () => { state.recipe = state.version = null; } },
+    recipe && { text: state.version ? `${recipe.name} · ${versionLabel(recipe, state.version)}` : recipe.name, clear: () => { state.recipe = state.version = null; } },
     state.album && { text: ctx.albums.get(state.album).name, clear: () => { state.album = null; } },
     state.tag && { text: state.tag, clear: () => { state.tag = null; } },
   ].filter(Boolean), render);
@@ -115,7 +121,11 @@ function render() {
     cells.push(card(p, i));
   });
   $('grid').replaceChildren(...cells);
-  if (!state.shown.length) $('grid').append(el('p', 'empty', state.photos.length ? 'Ninguna foto coincide con los filtros.' : 'Abre una carpeta con RAF o JPEG de tu cámara. Los originales no se modifican.'));
+  if (!state.shown.length) {
+    const none = el('div', 'empty', state.photos.length ? 'Ninguna foto coincide.' : state.root ? 'Aquí no hay RAF ni JPEG.' : 'Los originales no se modifican.');
+    if (!state.root) none.prepend(Object.assign(el('button', 'main', 'Abrir carpeta'), { type: 'button', onclick: () => $('folder').click() }));
+    $('grid').append(none);
+  }
   $('grid').scrollTop = scroll;
   drawSelection();
   summary();
@@ -125,7 +135,7 @@ function dayHeader(day, photos) {
   const h = el('div', 'day-head');
   if (day) h.dataset.day = day;
   const all = photos.every((p) => state.selected.has(p.id));
-  const pick = el('button', '', all ? 'Quitar selección' : 'Seleccionar día');
+  const pick = el('button', '', all ? 'Quitar' : 'Seleccionar');
   pick.onclick = () => { for (const p of photos) state.selected[all ? 'delete' : 'add'](p.id); render(); };
   h.append(el('h2', '', day ? dayLabel(day) : 'Sin fecha'), el('span', '', `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`), pick);
   return h;
@@ -170,7 +180,7 @@ function drawSelection() {
   $('selection').hidden = !n;
   if (!n) return;
   $('sel-count').textContent = `${n} ${n === 1 ? 'seleccionada' : 'seleccionadas'}`;
-  albumOptions($('sel-album'), 'Añadir a un álbum…');
+  albumOptions($('sel-album'), 'Álbum…');
   $('sel-paste').hidden = !state.tone;
   $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
 }
@@ -195,7 +205,7 @@ function summary() {
   if (!state.scanning) say(state.shown.length === state.photos.length ? `${state.photos.length} fotos` : `${state.shown.length} de ${state.photos.length} fotos`);
   const n = state.photos.filter((p) => p.pending).length;
   $('export').hidden = !n;
-  $('export').textContent = `Guardar ${n} en XMP`;
+  $('export').textContent = `Guardar XMP (${n})`;
 }
 
 function drawLoupe() {
@@ -219,11 +229,11 @@ function drawLoupe() {
   $('l-copy').hidden = !Object.keys(toneOnly(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
   chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
-  albumOptions($('l-album'), 'Añadir a un álbum…', p.albums);
+  albumOptions($('l-album'), 'Álbum…', p.albums);
   chips($('l-tags'), p.tags, 'la etiqueta', guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
-  $('l-form').hidden = !r;
+  $('l-form').hidden = $('l-base').hidden = !r;
   const family = r && familyOf(state.families, r.id), main = family?.versions[0];
-  $('l-version').textContent = !family || family.versions.length < 2 ? '' : r.id === main.id ? `La versión actual, de ${family.versions.length}` : `Versión anterior: ${describe(r, main)}`;
+  $('l-version').textContent = !family || family.versions.length < 2 ? '' : r.id === main.id ? 'Versión actual' : `Versión anterior: ${describe(r, main)}`;
   $('l-recipe').value = r?.named ? r.name : '';
   $('l-recipe').placeholder = r?.name ?? '';
   drawSettings($('l-settings'), r?.settings);

@@ -62,7 +62,7 @@ export function setupEditors({ api, state, pick, reload, say }) {
     $('ed-use').hidden = !path;
     $('ed-use').value = path ?? '';
     $('ed-use').title = path ?? '';
-    $('ed-use').textContent = 'Usar la de Capture One';
+    $('ed-use').textContent = 'Capture One';
   };
   setInterval(() => check().catch(() => {}), EVERY);
   api('/api/editors').then((list) => { editors = list; }).catch(() => {});
@@ -72,8 +72,9 @@ export function setupEditors({ api, state, pick, reload, say }) {
 /** Lo que cambia en la barra lateral con cada carga. */
 export function drawEdited(state) {
   const n = state.photos.filter((p) => p.edited).length;
-  $('ed-info').textContent = state.edited ? `${state.edited} (${plural(n, 'foto', 'fotos')})` : 'Elige la carpeta donde exporta tu editor y sus JPEG aparecerán aquí, listos para lienzos.';
-  $('ed-pick').textContent = state.edited ? 'Cambiar carpeta' : 'Elegir carpeta…';
+  $('ed-info').textContent = state.edited ? `${state.edited.split(/[\\/]/).filter(Boolean).at(-1)} · ${plural(n, 'foto', 'fotos')}` : 'Los JPEG que exporta tu editor.';
+  $('ed-info').title = state.edited || '';
+  $('ed-pick').textContent = state.edited ? 'Cambiar' : 'Elegir…';
   $('ed-clear').hidden = !state.edited;
   $('f-edited').parentElement.hidden = !state.edited;
 }

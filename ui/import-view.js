@@ -41,7 +41,7 @@ async function findCards() {
 
 // El botón de importar dice qué hay conectado.
 function notice(cards) {
-  $('import').textContent = cards.length === 1 ? `Importar de ${cards[0].camera ? cards[0].name : cards[0].path}` : 'Importar tarjeta';
+  $('import').textContent = cards.length === 1 ? `Importar de ${cards[0].camera ? cards[0].name : cards[0].path}` : 'Importar';
   $('import').classList.toggle('ready', cards.length > 0);
 }
 async function watch() {

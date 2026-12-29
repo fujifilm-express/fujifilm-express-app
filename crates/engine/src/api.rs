@@ -84,6 +84,7 @@ const DESKTOP: &[(&str, &str)] = files![
     "recipe-groups.js",
     "recipes-side.js",
     "filter-bar.js",
+    "icons.js",
     "layout.js",
     "layouts-view.js",
     "layout-editor.js",

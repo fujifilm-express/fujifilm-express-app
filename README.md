@@ -19,7 +19,7 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 - **Recetas:** agrupa las fotos por sus ajustes de cámara. Se pueden crear a mano o pegando el texto de una web en inglés, y las fotos hechas con ellos se asignan solas.
   - La receta sale de los datos propios de Fuji, que muchos editores eliminan al exportar.
   - Si solo cambia un rango dinámico que el ISO no permitía (DR200 pide ISO 320 y DR400, ISO 640), la foto se agrupa con su receta.
-- **Selección:** puntuación con el teclado (`1`–`5`, `0`, `X`). **Guardar en XMP** escribe junto al RAF las estrellas y, como palabras clave, las etiquetas y la receta. Si el XMP ya existe, conserva lo demás y queda una copia `.xmp_original`. Las fotos que solo tienen JPEG no se exportan a XMP.
+- **Selección:** puntuación con el teclado (`1`–`5`, `0`, `X`). **Guardar XMP** escribe junto al RAF las estrellas y, como palabras clave, las etiquetas y la receta. Si el XMP ya existe, conserva lo demás y queda una copia `.xmp_original`. Las fotos que solo tienen JPEG no se exportan a XMP.
 - **Colección:** días, calendario, buscador, álbumes normales y automáticos, y etiquetas. Si mueves una foto dentro de la carpeta abierta, conserva sus datos.
 - **Versiones de una receta:** las que comparten nombre cuentan como una sola en la galería, los filtros y las estadísticas. La ficha de cada receta enseña qué ajustes cambian entre versiones y permite unirlas o separarlas.
 - **C1–C7:** reparte recetas entre las siete posiciones y genera una ficha para copiarlas a mano, o las escribe en la cámara por USB.
@@ -32,7 +32,7 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 - **Recetas en la cámara:** lee C1–C7 por USB, trae a la biblioteca las recetas que no tengas, las compara con el planificador y escribe las que elijas. Solo escribe en una X-T4 con firmware 2.12, el único comprobado. Antes guarda una copia de las siete posiciones, después relee todo y, si algo no coincide, intenta deshacerlo y lo avisa. El protocolo no es oficial: los códigos salen de la documentación de [FujiKit](https://github.com/maam00/fujikit) (MIT). Necesita el modo **USB RAW CONV./BACKUP RESTORE**.
 - **Importar fotos:** desde un lector o con la cámara por cable, encendida y en modo **USB CARD READER**. Copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Relee y compara cada copia (SHA-256), no escribe en la tarjeta, no pisa archivos y no copia vídeos. Lo que ya importaste no se vuelve a copiar, aunque lo borres o cambies de destino, salvo que lo pidas.
 - **Móvil:** galería, puntuación, álbumes, lienzos para redes, layouts, C1–C7 y recetas desde el navegador del móvil, en tu wifi. Está apagado al arrancar y cada móvil se empareja con un código. La conexión no va cifrada: solo para redes de confianza.
-- **Probar en la cámara:** guarda tus recetas como perfiles de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 por USB. Necesita un perfil creado antes con ese programa y solo escribe archivos `FujifilmExpress_*.FP1`.
+- **Probar en X RAW Studio:** guarda tus recetas como perfiles de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 por USB. Necesita un perfil creado antes con ese programa y solo escribe archivos `FujifilmExpress_*.FP1`.
 
 ## Desarrollo
 
