@@ -90,9 +90,7 @@ export function openStats(photos, recipes) {
   fill('s-lens', 'Todos los objetivos', [...new Set(photos.map((p) => p.lens).filter(Boolean))].sort().map((l) => [l, l]));
   fill('s-recipe', 'Todas las recetas', data.families.filter((f) => f.count).map((f) => [f.versions[0].id, f.name]));
   $('s-tip').hidden = true;
-  $('stats').showModal();
   draw();
 }
 for (const id of ['s-month', 's-lens', 's-recipe', 's-kept']) $(id).onchange = draw;
-$('s-close').onclick = () => $('stats').close();
 $('stats').onscroll = () => { $('s-tip').hidden = true; };

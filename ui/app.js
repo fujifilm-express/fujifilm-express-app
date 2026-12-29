@@ -12,7 +12,7 @@ import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
 import { setupCamera } from './camera-view.js';
 import { families, familyOf, versionName, describe } from './recipe-groups.js';
-import { drawRecipes, setupRecipe, versionLabel } from './recipes-side.js';
+import { drawBook, drawRecipes, setupRecipe, versionLabel } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
@@ -67,6 +67,7 @@ async function load() {
   options('f-sim', state.recipes.map((r) => r.settings.simulation));
   options('f-lens', state.photos.map((p) => p.lens));
   render();
+  refresh();
   if ($('loupe').open) { state.current = state.shown.findIndex((p) => p.id === currentId); drawLoupe(); }
 }
 
@@ -202,7 +203,7 @@ async function addToAlbum(select, photos) {
 
 function summary() {
   if (!state.root) return;
-  if (!state.scanning) say(state.shown.length === state.photos.length ? `${state.photos.length} fotos` : `${state.shown.length} de ${state.photos.length} fotos`);
+  if (!state.scanning && document.body.dataset.tab === 'photos') say(state.shown.length === state.photos.length ? `${state.photos.length} fotos` : `${state.shown.length} de ${state.photos.length} fotos`);
   const n = state.photos.filter((p) => p.pending).length;
   $('export').hidden = !n;
   $('export').textContent = `Guardar XMP (${n})`;
@@ -311,19 +312,18 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
-$('from-camera').onclick = guard(() => camera.open());
+$('from-camera').onclick = () => showTab('camera', 'camera');
 setupPhone({ api });
 const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt('Carpeta'));
 const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });
 $('l-send').onclick = inLoupe((p) => editors.open([p]));
 $('sel-send').onclick = () => editors.open(state.shown.filter((p) => state.selected.has(p.id)));
 // Al volver a esta ventana, recoge lo que se haya hecho desde el móvil.
-window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) { await load(); if (!$('layouts').hidden) await layouts.sync(); } }));
+window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && document.body.dataset.tab !== 'camera' && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) { await load(); if (!$('layouts').hidden) await layouts.sync(); } }));
 const choose = (o) => { Object.assign(state, o); render(); };
-const showRecipe = setupRecipe({ api, state, choose, edit: openEditor, reload: load });
+const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
-$('to-camera').onclick = () => openXraw(null);
-$('l-camera').onclick = inLoupe((p) => openXraw(p));
+$('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
 $('l-copy').onclick = inLoupe((p) => { state.tone = toneOnly(p.edit); $('l-message').textContent = 'Retoque copiado. Selecciona fotos en la galería y pulsa «Pegar retoque».'; });
 $('sel-paste').onclick = guard(async () => {
   const { changed } = await api('/api/edit/paste', { photos: [...state.selected], edit: state.tone });
@@ -347,13 +347,38 @@ const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
 const layouts = setupLayouts({ api, state, src, context, exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
-async function showTab(name) {
-  if (name === 'photos' && layouts.editing() && !await layouts.leave()) return;
-  document.body.classList.toggle('in-layouts', name === 'layouts');
-  $('layouts').hidden = name !== 'layouts';
-  for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false');
-  if (name === 'layouts') await layouts.sync();
+const SECTIONS = { photos: document.querySelector('main'), recipes: $('book'), camera: $('cam'), layouts: $('layouts'), stats: $('stats') };
+const PANES = {
+  importer: () => importing.open(),
+  planner: async () => drawPlanner(await api('/api/slots')),
+  camera: () => camera.open(),
+  xraw: (photo) => openXraw(photo),
+};
+let pane = 'importer';
+/** Lo que enseñan las secciones que salen de la biblioteca, cuando esta cambia. */
+function refresh() {
+  const { tab } = document.body.dataset;
+  if (tab === 'recipes') drawBook(state, { show: showRecipe, src });
+  if (tab === 'stats') openStats(state.photos.filter((p) => !p.edited), state.recipes);
 }
+/** Cambia de sección. En Cámara, `part` elige el apartado; si no, sigue en el último. */
+async function showTab(name, part, photo = null) {
+  if (name !== 'layouts' && layouts.editing() && !await layouts.leave()) return;
+  document.body.dataset.tab = name;
+  for (const [k, box] of Object.entries(SECTIONS)) box.hidden = k !== name;
+  for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false');
+  if (name === 'photos') render(); // por si C1–C7 ha cambiado
+  else if (!state.scanning) say('');
+  refresh();
+  if (name === 'layouts') await layouts.sync();
+  if (name !== 'camera') return;
+  pane = part ?? pane;
+  for (const b of $('cam-nav').children) { $(b.dataset.pane).hidden = b.dataset.pane !== pane; b.setAttribute('aria-current', b.dataset.pane === pane ? 'page' : 'false'); }
+  await guard(PANES[pane])(photo);
+}
+for (const b of $('cam-nav').children) b.onclick = () => showTab('camera', b.dataset.pane);
+$('import-now').onclick = () => showTab('camera', 'importer');
+$('i-see').onclick = () => showTab('photos');
 for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
 $('sel-layout').onclick = async () => { const photos = state.shown.filter((p) => state.selected.has(p.id)); await showTab('layouts'); layouts.create(photos); };
 $('x-close').onclick = () => $('exporter').close();
@@ -373,9 +398,7 @@ $('x-form').onsubmit = async (e) => {
   $('x-start').disabled = false;
   $('x-status').textContent = errors.length ? `${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? `Guardada como ${last.name} (${last.width} × ${last.height})` : `${done} fotos exportadas`;
 };
-setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
-$('show-stats').onclick = () => openStats(state.photos.filter((p) => !p.edited), state.recipes);
-$('plan').onclick = guard(async () => { drawPlanner(await api('/api/slots')); $('planner').showModal(); });
+const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
 $('p-fill').onclick = plannerAction(async () => drawPlanner(await api('/api/slots/fill', { root: state.root })));
 $('p-copy').onclick = plannerAction(async () => {
   await navigator.clipboard.writeText(state.slots.map((s) => [`C${s.slot} · ${slotName(s)}`,
@@ -383,9 +406,7 @@ $('p-copy').onclick = plannerAction(async () => {
   $('p-status').textContent = 'Copiado';
 });
 $('p-print').onclick = () => window.print();
-$('p-camera').onclick = plannerAction(() => camera.open());
-$('p-close').onclick = () => $('planner').close();
-$('planner').onclose = render;
+$('p-camera').onclick = () => showTab('camera', 'camera');
 let editing = null; // firma de la receta sin fotos que se modifica, o null si es nueva
 
 /** Con `change` modifica esa receta, que aún no tiene fotos; si no, parte de sus ajustes para crear otra. */
@@ -489,7 +510,7 @@ $('loupe').onclose = () => {
   document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || $('xraw').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));

@@ -9,7 +9,8 @@ const names = (slots) => slots.map((n) => `C${n}`).join(', ');
 /** `changed` se llama cuando la biblioteca o el planificador cambian. */
 export function setupCamera({ api, changed }) {
   let first = true, busy = false, seen = null;
-  const buttons = () => [$('k-read'), $('k-close'), $('k-write'), $('k-restore'), $('k-take')];
+  const buttons = () => [$('k-read'), $('k-write'), $('k-restore'), $('k-take')];
+  const away = (inert) => { document.querySelector('header').inert = $('cam-nav').inert = inert; };
   const chosen = () => [...$('k-table').querySelectorAll('input:checked')].map((i) => Number(i.value));
 
   const refresh = () => {
@@ -23,16 +24,18 @@ export function setupCamera({ api, changed }) {
     $('k-take').disabled = busy || !slots.length;
     $('k-take').textContent = slots.length ? `Traer ${names(slots)}` : 'Traer';
   };
-  // Mientras se habla con la cámara no se puede cerrar ni empezar otra cosa.
+  // Mientras se habla con la cámara no se puede cambiar de sección ni empezar otra cosa.
   const working = async (text, fn) => {
     if (busy) return;
     busy = true;
+    away(true);
     for (const b of buttons()) b.disabled = true;
     $('k-table').inert = $('k-in').inert = true;
     $('k-status').textContent = text;
     $('k-note').textContent = '';
     try { await fn(); } catch (e) { $('k-status').textContent = ''; $('k-note').textContent = e.message; }
     busy = false;
+    away(false);
     for (const b of buttons()) b.disabled = false;
     $('k-table').inert = $('k-in').inert = false;
     $('k-restore').disabled = !$('k-backup').value;
@@ -159,8 +162,6 @@ export function setupCamera({ api, changed }) {
       await finish(await api('/api/camera/restore', { backup }), (n) => `${n}: restaurado y comprobado`);
     });
   };
-  $('k-close').onclick = () => $('camera').close();
-  $('camera').oncancel = (e) => { if (busy) e.preventDefault(); };
 
   return {
     async open() {
@@ -169,7 +170,6 @@ export function setupCamera({ api, changed }) {
       $('k-status').textContent = $('k-note').textContent = '';
       await backups();
       $('k-restore').disabled = !$('k-backup').value;
-      $('camera').showModal();
     },
   };
 }

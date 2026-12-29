@@ -23,7 +23,6 @@ async function refresh() {
 
 export function setupXraw(options) {
   ({ api, state } = options);
-  $('w-close').onclick = () => $('xraw').close();
   $('w-recipes').onchange = count;
   $('w-check').onclick = action(async () => { message(''); await refresh(); if (!$('w-setup').hidden) message('Todavía no encuentro ningún perfil de tu X-T4.', true); });
   $('w-launch').onclick = action(async () => { await api('/api/xraw/launch', {}); message('Abriendo X RAW Studio…'); });
@@ -49,6 +48,5 @@ export async function openXraw(photo) {
     return label;
   }));
   if (!state.recipes.length) $('w-recipes').append(el('p', 'dim', 'Abre una carpeta o crea una receta.'));
-  $('xraw').showModal();
   await action(refresh)();
 }

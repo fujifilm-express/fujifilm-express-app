@@ -1,4 +1,4 @@
-// Recetas en la barra lateral y la ficha de cada una, con sus versiones.
+// Recetas en la barra lateral, su sección y la ficha de cada una, con sus versiones.
 import { alike, changes, describe, familyOf, suggestion } from './recipe-groups.js';
 import { settingRows } from './recipe-view.js';
 import { iconButton } from './icons.js';
@@ -27,19 +27,37 @@ export function drawRecipes(state, { choose, show }) {
     b.append(el('span', 'count', count || '–'));
     return b;
   };
-  $('recipes').replaceChildren(...state.families.map((f) => {
+  const used = state.families.filter((f) => f.count);
+  $('recipes').replaceChildren(...used.map((f) => {
     const [main] = f.versions, many = f.versions.length > 1, box = el('div', 'family'), line = el('div', 'line');
     const chosen = f.versions.some((v) => v.id === state.recipe), like = suggestion(state.families, f);
     const label = like ? `${f.name}: parece una versión de ${like.name}` : `Ver y organizar ${f.name}`;
     const more = iconButton('more', label, () => show(f));
     if (like) more.classList.add('tip');
-    line.append(row(f.named ? '' : 'unnamed', f.name, f.versions, f.count, chosen && !state.version, () => (f.count ? choose({ recipe: chosen && !state.version ? null : main.id, version: null }) : show(f))), more);
+    line.append(row(f.named ? '' : 'unnamed', f.name, f.versions, f.count, chosen && !state.version, () => choose({ recipe: chosen && !state.version ? null : main.id, version: null })), more);
     box.append(line);
     if (many && chosen) box.append(...f.versions.map((v) => row('version', versionLabel(f, v.id), [v], v.count, state.version === v.id,
       () => choose({ recipe: main.id, version: state.version === v.id ? null : v.id }), v === main ? '' : describe(v, main))));
     return box;
   }));
-  if (!state.families.length) $('recipes').append(el('p', 'dim', 'Saldrán de tus fotos.'));
+  if (!used.length) $('recipes').append(el('p', 'dim', 'Saldrán de tus fotos.'));
+}
+
+/** Sección Recetas: todas, también las que aún no tienen fotos, cada una con su mejor foto. */
+export function drawBook(state, { show, src }) {
+  $('cards').replaceChildren(...state.families.map((f) => {
+    const ids = new Set(f.versions.map((v) => v.id)), slots = state.slots.filter((s) => f.versions.some((v) => v.signature === s.signature)).map((s) => `C${s.slot}`);
+    const best = state.photos.reduce((a, p) => (ids.has(p.recipe) && p.rating >= 0 && !p.edited && (!a || p.rating > a.rating) ? p : a), null);
+    const card = button('', () => show(f)), like = suggestion(state.families, f), look = el('span', 'look');
+    card.className = 'recipe-card';
+    if (best) look.append(Object.assign(new Image(), { src: src(best, 'thumb'), alt: '', loading: 'lazy' }));
+    card.append(look, el('strong', '', f.name));
+    if (slots.length) card.append(el('span', 'slot', slots.join(' ')));
+    card.append(el('span', 'dim', [f.count ? plural(f.count, 'foto', 'fotos') : 'Sin fotos', f.versions.length > 1 && `${f.versions.length} versiones`].filter(Boolean).join(' · ')));
+    if (like) card.append(el('span', 'tip', `¿Versión de ${like.name}?`));
+    return card;
+  }));
+  if (!state.families.length) $('cards').append(el('p', 'dim', 'Saldrán de tus fotos. También puedes crear una o traerlas de la cámara.'));
 }
 
 /** Ficha de la receta. `edit(receta, nombre)` abre el editor; `choose` filtra; `reload` vuelve a leer la biblioteca. */
