@@ -43,7 +43,7 @@ impl Port for System {
     }
     #[cfg(not(windows))]
     fn open(&self) -> Result<Option<Box<dyn Link>>> {
-        err("Escribir en la cámara solo funciona en Windows")
+        err("Solo puedo hablar con la cámara en Windows")
     }
 }
 
@@ -291,6 +291,21 @@ pub fn camera_name(name: &str, r: &Recipe) -> String {
     if plain.is_empty() { auto() } else { plain }
 }
 
+/// Nombre para guardar en la app una receta de la cámara. Los que puso la app vuelven a su forma completa, que en la
+/// cámara no cabe; así una receta retocada allí queda como otra versión de la que ya había.
+fn title(name: &str, r: &Recipe, known: &[(String, String)]) -> String {
+    let name = name.trim();
+    let auto = recipe::default_name(r);
+    if name.is_empty() || name == camera_name(&auto, r) {
+        return auto;
+    }
+    known
+        .iter()
+        .filter_map(|(sig, full)| Some((recipe::from_signature(sig).ok()?, full)))
+        .find(|(k, full)| **full != recipe::default_name(k) && camera_name(full, k) == name)
+        .map_or_else(|| name.to_owned(), |(_, full)| full.clone())
+}
+
 /// Una posición tal como la da la cámara.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Snapshot {
@@ -313,6 +328,11 @@ impl Snapshot {
     pub fn recipe(&self) -> Option<Recipe> {
         let v = |p| self.value(p);
         let ten = |p| v(p).map(|x| x as i16 as f64 / 10.);
+        // Sin tinte hay cámaras que dan FFFF.
+        let tint = |p| {
+            v(p).filter(|x| *x != 0xFFFF)
+                .map_or(0., |x| x as i16 as f64 / 10.)
+        };
         let film = FILMS.iter().find(|f| Some(f.1) == v(FILM))?.0;
         let white = match v(WB)? {
             BY_KELVIN => format!("{}K", v(KELVIN)?),
@@ -336,7 +356,7 @@ impl Snapshot {
             "colorChrome": word(&LEVELS, v(CHROME)?)?, "colorChromeBlue": word(&LEVELS, v(CHROME_BLUE)?)?,
             "highlight": ten(HIGHLIGHT), "shadow": ten(SHADOW), "color": ten(COLOR),
             "sharpness": ten(SHARPNESS), "clarity": ten(CLARITY), "noiseReduction": noise,
-            "monoWarmCool": ten(TINT_WARM).unwrap_or(0.), "monoMagentaGreen": ten(TINT_GREEN).unwrap_or(0.),
+            "monoWarmCool": tint(TINT_WARM), "monoMagentaGreen": tint(TINT_GREEN),
         }))
         .ok()
     }
@@ -644,6 +664,7 @@ impl Presets {
         let mut s = self.session()?;
         let now = s.read_all()?;
         let plan = planned(lib)?;
+        let names = lib.recipe_names()?;
         let slots: Vec<Value> = now
             .iter()
             .map(|c| {
@@ -654,12 +675,22 @@ impl Presets {
                     };
                     json!({ "name": p.name, "recipe": p.title, "same": same, "reason": reason })
                 });
-                json!({ "slot": c.slot, "name": c.name(), "settings": c.recipe(), "risky": c.hard_to_restore(), "plan": want })
+                let settings = c.recipe();
+                let known = settings.as_ref().and_then(|r| {
+                    let sig = recipe::signature(r);
+                    names.iter().find(|n| n.0 == sig).map(|n| &n.1)
+                });
+                let title = settings.as_ref().map(|r| title(&c.name(), r, &names));
+                json!({
+                    "slot": c.slot, "name": c.name(), "settings": settings, "risky": c.hard_to_restore(), "plan": want,
+                    "known": known, "title": title
+                })
             })
             .collect();
         Ok(json!({
             "model": s.info.model, "firmware": s.info.firmware, "refusal": Self::refusal(&s.info),
-            "first": lib.setting(PROVEN)?.as_deref() != Some(&s.info.firmware), "slots": slots
+            "first": lib.setting(PROVEN)?.as_deref() != Some(&s.info.firmware), "slots": slots,
+            "names": names.iter().map(|n| &n.1).collect::<Vec<_>>()
         }))
     }
     /// Escribe las posiciones elegidas del planificador.

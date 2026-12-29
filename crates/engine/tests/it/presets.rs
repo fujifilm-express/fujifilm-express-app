@@ -447,3 +447,88 @@ fn a_leftover_tint_blocks_a_monochrome_recipe() {
     assert!(p.write(&lib, &json!([7])).is_err());
     assert!(cam.0.lock().unwrap().writes.is_empty());
 }
+
+#[test]
+fn recipes_come_from_the_camera_to_the_library() {
+    let (d, cam) = (tempfile::tempdir().unwrap(), camera());
+    let (lib, p) = desk(
+        d.path(),
+        &cam,
+        &[
+            (1, "Otoño en la montaña", json!({})),
+            (2, "Calle", json!({ "color": 0 })),
+        ],
+    );
+    p.write(&lib, &json!([1])).unwrap();
+    {
+        let mut b = cam.0.lock().unwrap();
+        b.slots[2] = b.slots[0].clone();
+        b.slots[2].insert(0xD1A0, vec![0, 0]); // C3: la de C1, retocada en la cámara
+        b.slots[3] = b.slots[2].clone(); // C4: igual que C3
+        b.slots[4].insert(0xD18D, text("")); // C5: sin nombre, y sin tinte de la otra forma
+        b.slots[4].insert(0xD193, vec![0xFF, 0xFF]);
+        b.slots[5].insert(0xD192, vec![99, 0]); // C6: simulación desconocida
+        // Aunque la cámara no sea la comprobada, leer no la cambia.
+        b.firmware = "9.99";
+        b.writes.clear();
+    }
+    let seen = p.read(&lib).unwrap();
+    let s = |n: usize| &seen["slots"][n - 1];
+    assert_eq!(s(1)["known"], "Otoño en la montaña");
+    assert_eq!(
+        (&s(3)["known"], &s(3)["title"]),
+        (&Value::Null, &json!("Otoño en la montaña"))
+    );
+    assert_eq!(
+        (&s(5)["name"], &s(5)["title"]),
+        (&json!(""), &json!("Provia · R+5 B0"))
+    );
+    assert_eq!(s(7)["title"], "Vieja 7");
+    assert!(s(6)["settings"].is_null() && s(6)["title"].is_null());
+
+    let take = |n: usize| json!({ "slot": n, "name": s(n)["title"], "settings": s(n)["settings"] });
+    let got = lib
+        .take_recipes(&json!({ "recipes": [take(3), take(7)], "plan": false }))
+        .unwrap();
+    assert_eq!(got["saved"], json!([3, 7]));
+    assert_eq!(lib.recipe_names().unwrap().len(), 4);
+    assert_eq!(
+        lib.slots().unwrap().as_array().unwrap().len(),
+        2,
+        "el planificador no se toca"
+    );
+
+    // Con el planificador: lo que ya se tiene no cambia de nombre y una repetida ocupa un solo sitio.
+    let mut one = take(1);
+    one["name"] = json!("Otro nombre");
+    let got = lib
+        .take_recipes(&json!({ "recipes": [one, take(3), take(4)], "plan": true }))
+        .unwrap();
+    assert_eq!(got, json!({ "saved": [], "repeated": [4] }));
+    let plan = lib.slots().unwrap();
+    let at: Vec<_> = plan
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (&s["slot"], &s["name"]))
+        .collect();
+    assert_eq!(at[0], (&json!(1), &json!("Otoño en la montaña")));
+    assert!(
+        at.contains(&(&json!(3), &json!("Otoño en la montaña"))),
+        "{plan}"
+    );
+
+    // O todas o ninguna.
+    let bad = json!({ "slot": 6, "name": "Rara", "settings": s(6)["settings"] });
+    assert!(
+        lib.take_recipes(&json!({ "recipes": [take(5), bad], "plan": true }))
+            .is_err()
+    );
+    assert_eq!(lib.recipe_names().unwrap().len(), 4);
+    assert_eq!(lib.slots().unwrap(), plan);
+    assert!(lib.take_recipes(&json!({ "recipes": [] })).is_err());
+    assert!(
+        cam.0.lock().unwrap().writes.is_empty(),
+        "traer no escribe en la cámara"
+    );
+}

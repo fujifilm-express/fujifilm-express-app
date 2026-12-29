@@ -53,6 +53,55 @@ impl Library {
         tx.commit()?;
         Ok(json!({ "signature": sig }))
     }
+    /// Firma y nombre de las recetas con nombre.
+    pub fn recipe_names(&self) -> Result<Vec<(String, String)>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT signature, name FROM recipes ORDER BY name")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+    /// Guarda recetas leídas de la cámara, todas o ninguna. Las que ya tienen nombre lo conservan. Con `plan`, además
+    /// ocupan en el planificador la posición que tienen en la cámara.
+    pub fn take_recipes(&self, b: &Value) -> Result<Value> {
+        let list = b["recipes"]
+            .as_array()
+            .filter(|l| (1..=7).contains(&l.len()))
+            .ok_or_else(|| Error::new("Elige alguna receta"))?;
+        let (mut saved, mut repeated, mut placed) = (vec![], vec![], vec![]);
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        for r in list {
+            let slot = r["slot"]
+                .as_i64()
+                .filter(|s| (1..=7).contains(s))
+                .ok_or_else(|| Error::new("Posición no válida"))?;
+            let settings =
+                recipe::build(&r["settings"]).map_err(|e| Error::new(format!("C{slot}: {e}")))?;
+            let sig = recipe::signature(&settings);
+            let known = tx
+                .prepare("SELECT 1 FROM recipes WHERE signature = ?")?
+                .exists([&sig])?;
+            if !known {
+                let name = r["name"]
+                    .as_str()
+                    .filter(|n| !n.trim().is_empty())
+                    .ok_or_else(|| Error::new(format!("Ponle un nombre a la receta de C{slot}")))?;
+                name_recipe(&tx, &sig, name)?;
+                saved.push(slot);
+            }
+            if b["plan"] == true {
+                // En el planificador cada receta ocupa una sola posición.
+                if placed.contains(&sig) {
+                    repeated.push(slot);
+                } else {
+                    place(&tx, slot, Some(&sig))?;
+                    placed.push(sig);
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(json!({ "saved": saved, "repeated": repeated }))
+    }
     pub fn name_recipe(&self, b: &Value) -> Result<Value> {
         let (Some(sig), Some(name)) = (b["signature"].as_str(), b["name"].as_str()) else {
             return err("Datos no válidos");
@@ -171,6 +220,12 @@ fn slots_json(db: &Connection) -> Result<Value> {
 }
 /// Asigna o vacía (None) una posición. Si la receta ya estaba en otra, se intercambian.
 fn set_slot(db: &mut Connection, slot: i64, sig: Option<&str>) -> Result<()> {
+    let tx = db.transaction()?;
+    place(&tx, slot, sig)?;
+    Ok(tx.commit()?)
+}
+/// Lo mismo, dentro de una transacción de quien llama.
+fn place(db: &Connection, slot: i64, sig: Option<&str>) -> Result<()> {
     let at: Option<String> = db
         .query_row("SELECT signature FROM slots WHERE slot = ?", [slot], |r| {
             r.get(0)
@@ -196,17 +251,15 @@ fn set_slot(db: &mut Connection, slot: i64, sig: Option<&str>) -> Result<()> {
     {
         return err("Receta desconocida");
     }
-    let tx = db.transaction()?;
-    tx.execute(
+    db.execute(
         "DELETE FROM slots WHERE slot IN (?, ?)",
         [slot, from.unwrap_or(slot)],
     )?;
     if let Some(s) = sig {
-        tx.execute("INSERT INTO slots VALUES (?, ?)", params![slot, s])?;
+        db.execute("INSERT INTO slots VALUES (?, ?)", params![slot, s])?;
     }
     if let (Some(f), Some(a)) = (from, at) {
-        tx.execute("INSERT INTO slots VALUES (?, ?)", params![f, a])?;
+        db.execute("INSERT INTO slots VALUES (?, ?)", params![f, a])?;
     }
-    tx.commit()?;
     Ok(())
 }
