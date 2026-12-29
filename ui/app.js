@@ -16,6 +16,7 @@ import { drawBook, drawRecipes, setupRecipe, versionLabel } from './recipes-side
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
+import { setupBackup } from './backup-view.js';
 import { setupZoom } from './loupe-zoom.js';
 import { setupLayoutExport } from './layout-export.js';
 
@@ -338,6 +339,7 @@ const camera = setupCamera({ api, changed: async () => { await load(); drawPlann
 $('from-camera').onclick = () => showTab('camera', 'camera');
 setupPhone({ api });
 const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt('Carpeta'));
+const backupNews = setupBackup({ api, pick: pickFolder });
 const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });
 $('l-send').onclick = inLoupe((p) => editors.open([p]));
 $('sel-send').onclick = () => editors.open(state.shown.filter((p) => state.selected.has(p.id)));
@@ -563,4 +565,5 @@ for (const b of document.querySelectorAll('[data-pick]')) {
 }
 $('path').value = localStorage.getItem('folder') ?? '';
 await guard(load)(); // recetas guardadas, aunque aún no haya carpeta
-if ($('path').value) guard(openFolder)($('path').value);
+if ($('path').value) await guard(openFolder)($('path').value);
+await guard(async () => { const problem = await backupNews(); if (problem) say(problem); })();
