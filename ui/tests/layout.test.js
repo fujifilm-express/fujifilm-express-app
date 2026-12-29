@@ -151,3 +151,12 @@ test('una plantilla propia conserva las fotos, añade páginas y trae su margen 
   assert.throws(() => applyOwn(doc(20), 19, own), /20 páginas/);
   assert.throws(() => toTemplate(doc(2), 0), /no tiene marcos/);
 });
+test('quitar una de las dos páginas de una foto deja su parte en la otra, sin tapar a nadie', () => {
+  const start = doc(4, [frame(0, 0, 1080, 100, 'a'), frame(1080, 0, 2160, 100, 'b'), frame(3240, 0, 1080, 100, 'c')]);
+  for (const page of [1, 2]) assert.deepEqual(removePage(start, page).items.map((i) => [i.photo, i.x, i.w]), [['a', 0, 1080], ['b', 1080, 1080], ['c', 2160, 1080]]);
+  assert.deepEqual(removePage(start, 3).items.map((i) => i.photo), ['a', 'b']);
+});
+test('quitar la única página solo la vacía', () => {
+  const d = removePage(doc(1, [frame(0, 0, 100, 100, 'a')]), 0);
+  assert.deepEqual([d.pages, d.items], [1, []]);
+});
