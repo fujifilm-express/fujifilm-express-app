@@ -10,6 +10,7 @@
   <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button>Abrir</button></form>
   <span id="status" role="status"></span>
   <button id="import">Importar tarjeta</button>
+  <button id="phone">Móvil</button>
   <button id="show-stats">Estadísticas</button>
   <button id="plan">Planificar C1–C7</button>
   <button id="export" hidden></button>
@@ -93,6 +94,22 @@
     <p id="x-status" role="status"></p>
     <button id="x-start">Exportar</button>
   </form>
+</dialog>
+<dialog id="mobile">
+  <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar">✕</button></div>
+  <p>Con el móvil en la misma wifi puedes ver y puntuar tus fotos, consultar C1–C7 y crear recetas. Este ordenador tiene que seguir encendido y con la app abierta.</p>
+  <button id="m-toggle">Activar acceso</button>
+  <div id="m-on" hidden>
+    <p>1. Abre en el móvil: <strong id="m-url"></strong></p>
+    <p>2. Escribe este código: <strong id="m-code"></strong> <button id="m-new">Código nuevo</button> <span id="m-code-note" class="dim"></span></p>
+    <details id="m-setup" hidden><summary id="m-setup-title"></summary>
+      <p>Abre PowerShell <strong>como administrador</strong> y pega esto. Abre un puerto solo para los dispositivos de tu red.</p>
+      <pre id="m-commands"></pre><button id="m-copy">Copiar</button> <button id="m-check">Ya está, comprobar</button>
+      <p>Para deshacerlo:</p><pre id="m-undo"></pre></details>
+  </div>
+  <div id="m-paired" hidden><h3>Dispositivos emparejados</h3><ul id="m-devices"></ul></div>
+  <p class="dim">La conexión no va cifrada: úsala en tu wifi de casa, no en redes públicas. Se desactiva al cerrar la app.</p>
+  <p id="m-message" role="status"></p>
 </dialog>
 <dialog id="xraw">
   <div class="bar"><h2>Probar recetas con la cámara</h2><button id="w-close" aria-label="Cerrar">✕</button></div>

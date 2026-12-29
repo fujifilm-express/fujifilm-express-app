@@ -1,4 +1,6 @@
-import { FIELDS, applies, defaults, parseRecipeText } from './options.js';
+import { defaults, parseRecipeText } from './options.js';
+import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
+import { setupPhone } from './phone-view.js';
 import { openStats } from './stats-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
@@ -19,20 +21,8 @@ async function api(url, body) {
 const say = (t) => { $('status').textContent = t; };
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
 const recipeOf = (p) => state.recipes.find((r) => r.id === p.recipe);
-const signed = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
 const stars = (n) => (n > 0 ? '★'.repeat(n) : n < 0 ? '✕' : '');
 const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
-
-const WORDS = { Off: 'No', Weak: 'Débil', Strong: 'Fuerte', Small: 'Pequeño', Large: 'Grande' };
-const show = (v) => (v === null || v === undefined ? null : typeof v === 'number' ? signed(v) : v);
-const translate = (v) => v?.split(' ').map((w) => WORDS[w] ?? w).join(' ') ?? null;
-
-/** Ajustes en el orden del menú de calidad de imagen de la X-T4. */
-const settingRows = (s) => [['Simulación', s.simulation], ['Mono: cálido/frío', show(s.monoWarmCool)], ['Mono: magenta/verde', show(s.monoMagentaGreen)],
-  ['Grano', translate(s.grain)], ['Color Chrome', translate(s.colorChrome)], ['Color Chrome azul', translate(s.colorChromeBlue)],
-  ['Balance de blancos', s.whiteBalance], ['Ajuste WB', `R${signed(s.wbRed)} B${signed(s.wbBlue)}`], ['Rango dinámico', s.dynamicRange],
-  ['Altas luces', show(s.highlight)], ['Sombras', show(s.shadow)], ['Color', show(s.color)], ['Nitidez', show(s.sharpness)],
-  ['Reducción de ruido', show(s.noiseReduction)], ['Claridad', show(s.clarity)]];
 
 async function openFolder(path) {
   const { root } = await api('/api/scan', { path });
@@ -221,8 +211,7 @@ function drawLoupe() {
   $('l-form').hidden = !r;
   $('l-recipe').value = r?.named ? r.name : '';
   $('l-recipe').placeholder = r?.name ?? '';
-  const s = r?.settings;
-  $('l-settings').replaceChildren(...(s ? settingRows(s) : []).filter(([, v]) => v !== null).flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+  drawSettings($('l-settings'), r?.settings);
 }
 
 const rate = guard(async (rating) => {
@@ -247,7 +236,7 @@ $('l-form').onsubmit = guard(async (e) => {
   $('l-recipe').blur();
   await load();
 });
-const slotName = (s) => state.recipes.find((r) => r.signature === s.signature)?.name ?? s.name;
+const slotName = (s) => nameOfSlot(s, state.recipes);
 
 function drawPlanner(slots) {
   state.slots = slots;
@@ -295,6 +284,9 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
 }));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
+setupPhone({ api });
+// Al volver a esta ventana, recoge lo que se haya hecho desde el móvil.
+window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) await load(); }));
 $('to-camera').onclick = () => openXraw(null);
 $('l-camera').onclick = inLoupe((p) => openXraw(p));
 $('l-copy').onclick = inLoupe((p) => { state.tone = toneOnly(p.edit); $('l-message').textContent = 'Retoque copiado. Selecciona fotos en la galería y pulsa «Pegar retoque».'; });
@@ -355,58 +347,24 @@ function openEditor(recipe) {
   $('e-import').open = false;
   $('e-delete').hidden = !editing;
   $('e-status').textContent = '';
-  fillEditor(recipe ? recipe.settings : defaults());
+  fillForm($('e-fields'), recipe ? recipe.settings : defaults());
   $('editor').showModal();
   $('e-name').focus();
-}
-
-function fillEditor(settings) {
-  const kelvin = /^\d+K$/.test(settings.whiteBalance);
-  $('e-fields').replaceChildren(...FIELDS.flatMap((f) => {
-    const label = el('label', '', f.label);
-    const input = el('select');
-    input.name = f.key;
-    if (f.options) input.append(...f.options.map(([v, text]) => new Option(text, v)));
-    else for (let v = f.range[1]; v >= f.range[0]; v -= f.range[2]) input.append(new Option(signed(v), v));
-    input.value = f.key === 'whiteBalance' && kelvin ? 'Kelvin' : settings[f.key] ?? 0;
-    label.append(input);
-    if (f.key !== 'whiteBalance') return [label];
-    const temp = el('label', '', 'Temperatura (K)');
-    const n = Object.assign(el('input'), { type: 'number', name: 'kelvin', min: 2500, max: 10000, step: 10, required: true, value: kelvin ? parseInt(settings.whiteBalance, 10) : 5500 });
-    temp.append(n);
-    return [label, temp];
-  }));
-  syncEditor();
-}
-
-function readEditor() {
-  const at = (key) => $('e-fields').querySelector(`[name="${key}"]`).value;
-  const s = Object.fromEntries(FIELDS.map((f) => [f.key, f.range ? Number(at(f.key)) : at(f.key)]));
-  if (s.whiteBalance === 'Kelvin') s.whiteBalance = `${at('kelvin')}K`;
-  return s;
-}
-
-/** Muestra solo los ajustes que la cámara permite con esa combinación. */
-function syncEditor() {
-  const s = readEditor();
-  const toggle = (key, on) => { const i = $('e-fields').querySelector(`[name="${key}"]`); i.disabled = !on; i.parentElement.hidden = !on; };
-  for (const f of FIELDS) toggle(f.key, applies(f, s));
-  toggle('kelvin', /K$/.test(s.whiteBalance));
 }
 
 const editorAction = (fn) => async (e) => { e?.preventDefault(); try { await fn(); } catch (err) { $('e-status').textContent = err.message; } };
 $('new').onclick = () => openEditor(null);
 $('l-base').onclick = () => openEditor({ ...recipeOf(state.shown[state.current]), manual: false });
-$('e-fields').onchange = syncEditor;
+$('e-fields').onchange = () => syncForm($('e-fields'));
 $('e-close').onclick = () => $('editor').close();
 $('e-parse').onclick = () => {
   const { settings, recognized, missing } = parseRecipeText($('e-text').value);
   if (!recognized) { $('e-status').textContent = 'No reconozco ningún ajuste en ese texto.'; return; }
-  fillEditor(settings);
+  fillForm($('e-fields'), settings);
   $('e-status').textContent = missing.length ? `Revisa lo que no venía en el texto: ${missing.join(', ')}` : 'Todo reconocido. Revísalo y ponle nombre.';
 };
 $('e-form').onsubmit = editorAction(async () => {
-  const { signature } = await api('/api/recipes', { name: $('e-name').value, settings: readEditor(), replaces: editing });
+  const { signature } = await api('/api/recipes', { name: $('e-name').value, settings: readForm($('e-fields')), replaces: editing });
   $('editor').close();
   await load();
   const r = state.recipes.find((x) => x.signature === signature);

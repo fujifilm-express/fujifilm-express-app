@@ -1,0 +1,282 @@
+import { defaults, parseRecipeText } from './options.js';
+import { dayOf, timeOf, dayLabel, matches, sortByDate } from './filter.js';
+import { chips, openCalendar } from './collection-view.js';
+import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
+const state = { photos: [], recipes: [], slots: [], albums: [], shown: [], current: -1, tab: 'photos', slot: null };
+const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
+const plural = (n, one, many) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
+
+async function api(url, body) {
+  let res;
+  try { res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch { throw new Error('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.'); }
+  const data = await res.json();
+  if (res.status === 401) showPair();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+let hiding;
+function say(text) {
+  clearTimeout(hiding);
+  $('message').textContent = $('v-message').textContent = text;
+  $('message').hidden = !text;
+  if (text) hiding = setTimeout(() => say(''), 5000);
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say($('pair').hidden ? e.message : ''); } };
+
+function showPair() {
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('viewer').hidden = $('app').hidden = $('nav').hidden = true;
+  $('pair').hidden = false;
+}
+$('pair').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/pair', { code: $('pair-code').value });
+    $('pair').hidden = true;
+    $('pair-code').value = $('pair-message').textContent = '';
+    await guard(load)();
+  } catch (err) { $('pair-message').textContent = err.message; }
+};
+
+async function load() {
+  const id = state.shown[state.current]?.id;
+  Object.assign(state, await api('/api/photos'));
+  $('app').hidden = $('nav').hidden = false;
+  choices('f-album', 'Todos', state.albums.map((a) => [a.name, a.id]));
+  const tags = [...new Set(state.photos.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, 'es'));
+  choices('f-tag', 'Todas', tags.map((t) => [t, t]));
+  choices('f-recipe', 'Todas', state.recipes.filter((r) => r.count).map((r) => [r.name, r.id]));
+  $('tag-names').replaceChildren(...tags.map((t) => new Option(t)));
+  drawSlots();
+  drawRecipes();
+  if ($('viewer').hidden) return drawGrid();
+  // Con el visor abierto no se vuelve a filtrar: la foto que se mira no debe desaparecer.
+  const fresh = new Map(state.photos.map((p) => [p.id, p]));
+  state.shown = state.shown.map((p) => fresh.get(p.id)).filter(Boolean);
+  state.current = state.shown.findIndex((p) => p.id === id);
+  if (state.current < 0) history.back(); else drawViewer();
+}
+
+function choices(id, all, rows) {
+  const keep = $(id).value;
+  $(id).replaceChildren(new Option(all, ''), ...rows.map(([name, value]) => new Option(name, value)));
+  $(id).value = keep;
+  if ($(id).selectedIndex < 0) $(id).value = '';
+}
+
+const FILTERS = ['f-text', 'f-rating', 'f-album', 'f-tag', 'f-recipe'];
+function drawGrid() {
+  const c = Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()]));
+  c.album = Number(c.album) || null;
+  const ctx = { recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) };
+  state.shown = sortByDate(state.photos.filter((p) => matches(p, c, ctx)), $('sort').value === 'old');
+  const active = FILTERS.slice(1).filter((id) => $(id).value).length;
+  $('open-filters').textContent = active ? `Filtros (${active})` : 'Filtros';
+  $('open-filters').className = active ? 'on' : '';
+  $('count').textContent = state.shown.length === state.photos.length ? plural(state.photos.length, 'foto', 'fotos') : `${state.shown.length} de ${state.photos.length} fotos`;
+  const cells = [];
+  let last;
+  state.shown.forEach((p, i) => {
+    const day = dayOf(p);
+    if (day !== last || !i) { const h = el('h2', 'day', day ? dayLabel(day) : 'Sin fecha'); if (day) h.dataset.day = day; cells.push(h); last = day; }
+    const b = el('button', 'cell' + (p.rating < 0 ? ' rejected' : ''));
+    b.dataset.id = p.id;
+    b.setAttribute('aria-label', `${p.name}${p.rating > 0 ? `, ${plural(p.rating, 'estrella', 'estrellas')}` : p.rating < 0 ? ', descartada' : ''}`);
+    b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
+    if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
+    b.onclick = () => openViewer(i);
+    cells.push(b);
+  });
+  if (!cells.length) cells.push(el('p', 'empty', !state.open ? 'Abre una carpeta de fotos en el ordenador y vuelve a esta pantalla.' : state.photos.length ? 'Ninguna foto coincide con los filtros.' : 'La carpeta abierta en el ordenador no tiene fotos.'));
+  $('grid').replaceChildren(...cells);
+}
+
+function showTab(tab) {
+  state.tab = tab;
+  for (const t of ['photos', 'slots', 'recipes']) $(`tab-${t}`).hidden = t !== tab;
+  for (const b of document.querySelectorAll('[data-tab]')) if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  scrollTo(0, 0);
+}
+
+// Visor
+function openViewer(i) {
+  state.current = i;
+  $('viewer').hidden = false;
+  document.body.style.overflow = 'hidden';
+  history.pushState({ viewer: true }, ''); // el gesto de «atrás» del móvil vuelve a la galería
+  drawViewer();
+}
+addEventListener('popstate', () => {
+  if ($('viewer').hidden) return;
+  const id = state.shown[state.current]?.id;
+  $('viewer').hidden = true;
+  document.body.style.overflow = '';
+  say('');
+  drawGrid();
+  document.querySelector(`.cell[data-id="${id}"]`)?.scrollIntoView({ block: 'center' });
+});
+
+function zoom(on, x = 0.5, y = 0.5) {
+  const s = $('v-stage');
+  s.classList.toggle('zoom', on);
+  if (on) s.scrollTo(x * s.scrollWidth - s.clientWidth / 2, y * s.scrollHeight - s.clientHeight / 2);
+}
+
+function drawViewer() {
+  const p = state.shown[state.current], r = state.recipes.find((x) => x.id === p.recipe);
+  if ($('viewer').dataset.id !== p.id) { zoom(false); $('viewer').dataset.id = p.id; $('v-details').scrollTop = 0; }
+  if ($('v-img').getAttribute('src') !== src(p, 'large')) $('v-img').src = src(p, 'large');
+  $('v-img').alt = p.name;
+  for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
+  $('v-name').textContent = `${p.name} · ${state.current + 1} de ${state.shown.length}`;
+  $('v-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
+  $('v-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
+  $('v-warn').textContent = p.warnings.join(' · ');
+  $('v-recipe').textContent = r?.name ?? 'Sin datos de receta';
+  drawSettings($('v-settings'), r?.settings);
+  const mine = state.albums.filter((a) => p.albums.includes(a.id));
+  chips($('v-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
+  $('v-album').replaceChildren(new Option('Añadir a un álbum…', ''), ...state.albums.filter((a) => !a.rule && !p.albums.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option('Nuevo álbum…', 'new'));
+  chips($('v-tags'), p.tags, 'la etiqueta', guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
+  $('v-stars').replaceChildren(...[-1, 1, 2, 3, 4, 5].map((n) => {
+    const on = n > 0 ? p.rating >= n : p.rating === -1;
+    const b = el('button', (n < 0 ? 'no' : '') + (on ? ' on' : ''), n > 0 ? '★' : '✕');
+    b.setAttribute('aria-label', n > 0 ? plural(n, 'estrella', 'estrellas') : 'Descartar');
+    b.setAttribute('aria-pressed', on);
+    b.onclick = guard(async () => {
+      const rating = p.rating === n ? 0 : n;
+      await api('/api/rate', { id: p.id, rating });
+      p.rating = rating;
+      if (state.shown[state.current] !== p || $('viewer').hidden) return;
+      if (rating && $('v-advance').checked && state.shown[state.current + 1]) state.current++;
+      drawViewer();
+    });
+    return b;
+  }));
+}
+
+function step(n) {
+  if (!state.shown[state.current + n]) return say(n > 0 ? 'Es la última foto' : 'Es la primera foto');
+  state.current += n;
+  drawViewer();
+}
+
+// Deslizar cambia de foto; dos toques amplían y, ampliada, el dedo la desplaza.
+let start = null, lastTap = null;
+const stage = $('v-stage');
+$('v-img').draggable = false;
+stage.onpointerdown = (e) => { start = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; };
+// Sin esto, Chrome puede ignorar el primer toque después de deslizar. Ampliada, el movimiento es del navegador.
+stage.addEventListener('touchmove', (e) => { if (!stage.classList.contains('zoom')) e.preventDefault(); }, { passive: false });
+stage.onpointercancel = () => { start = null; };
+stage.onpointerup = (e) => {
+  if (!start || !e.isPrimary) return;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  start = null;
+  if (Math.hypot(dx, dy) < 12) {
+    const near = lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
+    lastTap = near ? null : { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (near) { const b = stage.getBoundingClientRect(); zoom(!stage.classList.contains('zoom'), (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height); }
+  } else if (!stage.classList.contains('zoom') && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) step(dx < 0 ? 1 : -1);
+};
+$('v-close').onclick = () => history.back();
+$('v-info').onclick = () => { $('v-details').hidden = !$('v-details').hidden; $('v-info').setAttribute('aria-expanded', !$('v-details').hidden); };
+$('v-advance').checked = localStorage.getItem('advance') === '1';
+$('v-advance').onchange = () => localStorage.setItem('advance', $('v-advance').checked ? '1' : '');
+$('v-album').onchange = guard(async () => {
+  const p = state.shown[state.current];
+  let id = $('v-album').value;
+  $('v-album').value = '';
+  if (id === 'new') {
+    const name = prompt('Nombre del álbum');
+    if (!name?.trim()) return;
+    ({ id } = await api('/api/albums', { name }));
+  }
+  if (!id) return;
+  await api('/api/albums/photos', { id: Number(id), photos: [p.id], add: true });
+  await load();
+});
+$('v-tag').onsubmit = guard(async (e) => {
+  e.preventDefault();
+  await api('/api/tags', { photos: [state.shown[state.current].id], tag: $('v-tag-name').value, add: true });
+  $('v-tag-name').value = '';
+  await load();
+});
+
+// C1–C7 y recetas
+function drawSlots() {
+  const at = (n) => state.slots.find((s) => s.slot === n);
+  state.slot ??= state.slots[0]?.slot ?? 1;
+  $('slot-tabs').replaceChildren(...[1, 2, 3, 4, 5, 6, 7].map((n) => {
+    const b = el('button', at(n) ? '' : 'none', `C${n}`);
+    b.setAttribute('aria-pressed', n === state.slot);
+    b.onclick = () => { state.slot = n; drawSlots(); };
+    return b;
+  }));
+  const s = at(state.slot);
+  $('slot-name').textContent = s ? slotName(s, state.recipes) : 'Sin receta. Asígnala en el ordenador, en Planificar C1–C7.';
+  drawSettings($('slot-settings'), s?.settings);
+}
+
+function drawRecipes() {
+  $('recipes').replaceChildren(...state.recipes.map((r) => {
+    const b = el('button', 'row');
+    b.append(el('span', '', r.name), el('span', '', r.count ? plural(r.count, 'foto', 'fotos') : 'sin fotos'));
+    b.onclick = () => {
+      $('r-name').textContent = r.name;
+      drawSettings($('r-settings'), r.settings);
+      $('r-photos').hidden = !r.count;
+      $('r-photos').textContent = `Ver ${plural(r.count, 'foto', 'fotos')}`;
+      $('r-photos').onclick = () => { clearFilters(); $('f-recipe').value = r.id; $('recipe').close(); drawGrid(); showTab('photos'); };
+      $('r-base').onclick = () => { $('recipe').close(); openEditor(r.settings); };
+      $('recipe').showModal();
+    };
+    return b;
+  }));
+}
+
+function openEditor(settings) {
+  $('e-form').reset();
+  $('e-status').textContent = '';
+  fillForm($('e-fields'), settings);
+  $('editor').showModal();
+}
+$('new').onclick = () => openEditor(defaults());
+$('e-fields').onchange = () => syncForm($('e-fields'));
+$('e-parse').onclick = () => {
+  const { settings, recognized, missing } = parseRecipeText($('e-text').value);
+  if (recognized) fillForm($('e-fields'), settings);
+  $('e-status').textContent = !recognized ? 'No reconozco ningún ajuste en ese texto.' : missing.length ? `Revisa lo que no venía en el texto: ${missing.join(', ')}` : 'Todo reconocido. Revísalo y ponle nombre.';
+};
+$('e-form').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/recipes', { name: $('e-name').value, settings: readForm($('e-fields')) });
+    $('editor').close();
+    await load();
+    say('Receta guardada');
+  } catch (err) { $('e-status').textContent = err.message; $('e-status').scrollIntoView({ block: 'center' }); }
+};
+
+function clearFilters() { for (const id of FILTERS) $(id).value = ''; }
+for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
+$('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => { showTab('photos'); document.querySelector(`.day[data-day="${day}"]`)?.scrollIntoView(); });
+$('open-filters').onclick = () => $('filters').showModal();
+$('f-close').onclick = $('f-done').onclick = () => $('filters').close();
+$('f-clear').onclick = () => { clearFilters(); drawGrid(); $('filters').close(); };
+for (const id of [...FILTERS.slice(1), 'sort']) $(id).onchange = drawGrid;
+let typing;
+$('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(drawGrid, 250); };
+$('r-close').onclick = () => $('recipe').close();
+$('e-close').onclick = () => $('editor').close();
+// Al volver a la página, recoge lo que se haya cambiado en el ordenador.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('pair').hidden && !document.querySelector('dialog[open]')) guard(load)(); });
+
+showTab('photos');
+if (history.state?.viewer) history.replaceState(null, '');
+await guard(load)();

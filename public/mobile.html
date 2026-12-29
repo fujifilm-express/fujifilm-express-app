@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#161616">
+<title>Fuji Companion</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/mobile.css">
+</head>
+<body>
+<form id="pair" hidden>
+  <h1>Fuji Companion</h1>
+  <label>Código que muestra el ordenador<input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+  <button class="main">Emparejar</button><p id="pair-message" role="status"></p>
+</form>
+<div id="app" hidden>
+  <p id="message" role="status" hidden></p>
+  <section id="tab-photos">
+    <div id="search"><input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, sábado, acros…"><button id="open-filters">Filtros</button></div>
+    <p id="count"></p>
+    <div id="grid"></div>
+  </section>
+  <section id="tab-slots" hidden><h1>C1–C7</h1><div id="slot-tabs"></div><h2 id="slot-name"></h2><dl id="slot-settings"></dl></section>
+  <section id="tab-recipes" hidden><h1>Recetas</h1><button id="new" class="main">Nueva receta</button><div id="recipes"></div></section>
+</div>
+<nav id="nav" hidden>
+  <button data-tab="photos">Fotos</button><button id="open-calendar">Calendario</button><button data-tab="slots">C1–C7</button><button data-tab="recipes">Recetas</button>
+</nav>
+<div id="viewer" hidden>
+  <div id="v-top"><button id="v-close" aria-label="Volver a la galería">←</button><span id="v-name"></span><button id="v-info">Info</button></div>
+  <div id="v-stage"><img id="v-img" alt=""></div>
+  <div id="v-details" hidden>
+    <p id="v-date"></p><p id="v-exif"></p><p id="v-warn"></p>
+    <h3>Álbumes</h3><div id="v-albums" class="chips"></div><select id="v-album" aria-label="Añadir a un álbum"></select>
+    <h3>Etiquetas</h3><div id="v-tags" class="chips"></div>
+    <form id="v-tag"><input id="v-tag-name" maxlength="80" list="tag-names" aria-label="Nueva etiqueta" placeholder="Nueva etiqueta"><button>Añadir</button></form><datalist id="tag-names"></datalist>
+    <h3 id="v-recipe"></h3><dl id="v-settings"></dl>
+    <label class="check"><input type="checkbox" id="v-advance"> Pasar a la siguiente al puntuar</label>
+  </div>
+  <p id="v-message" role="status"></p>
+  <div id="v-stars"></div>
+</div>
+<dialog id="filters">
+  <div class="bar"><h2>Filtros</h2><button id="f-close" aria-label="Cerrar">✕</button></div>
+  <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
+  <label>Álbum<select id="f-album"></select></label>
+  <label>Etiqueta<select id="f-tag"></select></label>
+  <label>Receta<select id="f-recipe"></select></label>
+  <label>Orden<select id="sort"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select></label>
+  <button id="f-done" class="main">Ver fotos</button> <button id="f-clear">Quitar filtros</button>
+</dialog>
+<dialog id="calendar"><div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div><div id="c-months"></div></dialog>
+<dialog id="recipe">
+  <div class="bar"><h2 id="r-name"></h2><button id="r-close" aria-label="Cerrar">✕</button></div>
+  <button id="r-photos" class="main"></button><dl id="r-settings"></dl><button id="r-base">Usar como base</button>
+</dialog>
+<dialog id="editor"><form id="e-form">
+  <div class="bar"><h2>Nueva receta</h2><button type="button" id="e-close" aria-label="Cerrar">✕</button></div>
+  <label>Pegar receta de una web (en inglés)<textarea id="e-text" rows="4"></textarea></label><button type="button" id="e-parse">Rellenar formulario</button>
+  <p id="e-status" role="status"></p>
+  <label>Nombre<input id="e-name" maxlength="80" required></label><div id="e-fields"></div><button class="main">Guardar receta</button>
+</form></dialog>
+<script type="module" src="/mobile.js"></script>
+</body>
+</html>

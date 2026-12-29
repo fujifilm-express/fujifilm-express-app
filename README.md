@@ -17,6 +17,10 @@ Galería web local para fotos de Fujifilm: lee la receta de cada foto, agrupa po
   - Álbumes y etiquetas viven en la base de datos: los archivos no se mueven. Si mueves una foto dentro de la carpeta abierta, conserva sus datos.
 - **Retocar:** luz, color, enderezar, girar y recortar. Son ajustes guardados en la base de datos; el original no cambia. **Exportar JPEG** crea una copia con el retoque y los datos de la toma.
   - Trabaja sobre el JPEG que la cámara incrusta en el RAF (con tu receta aplicada), no sobre los datos RAW.
+- **Móvil** abre una versión para el móvil dentro de tu wifi: galería, calendario, puntuación, etiquetas, álbumes, C1–C7 y recetas.
+  - Está apagado al arrancar. Cada móvil se empareja con un código de un solo uso y se puede olvidar desde el ordenador.
+  - Usa un puerto aparte (`PORT` + 1) que solo ofrece esas funciones. En WSL, Windows lo reenvía desde `PORT` + 2; la app muestra los comandos.
+  - La conexión es HTTP sin cifrar: solo para redes de confianza.
 - **Probar en la cámara** escribe tus recetas como perfiles `.FP1` de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 conectada por USB. Necesita un perfil creado antes con ese programa, del que toma los datos de la cámara. La app no se comunica con la cámara.
   - Solo escribe archivos `FujiCompanion_*.FP1`. La carpeta se puede fijar con `FUJI_XRAW`.
 - **Importar tarjeta** copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Cada copia se relee y se compara (SHA-256) antes de darle su nombre. No escribe en la tarjeta, no pisa archivos y no copia vídeos.
