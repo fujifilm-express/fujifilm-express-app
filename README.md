@@ -15,6 +15,8 @@ Galería web local para fotos de Fujifilm: lee la receta de cada foto, agrupa po
 - **Estadísticas** resume la carpeta abierta: recetas, objetivos, apertura, velocidad, ISO, hora y mes. Tiene sus propios filtros, aparte de los de la galería.
 - **Colección:** la galería se agrupa por día, con calendario, buscador, álbumes y etiquetas. Un álbum automático guarda un filtro y se actualiza solo.
   - Álbumes y etiquetas viven en la base de datos: los archivos no se mueven. Si mueves una foto dentro de la carpeta abierta, conserva sus datos.
+- **Retocar:** luz, color, enderezar, girar y recortar. Son ajustes guardados en la base de datos; el original no cambia. **Exportar JPEG** crea una copia con el retoque y los datos de la toma.
+  - Trabaja sobre el JPEG que la cámara incrusta en el RAF (con tu receta aplicada), no sobre los datos RAW.
 - **Importar tarjeta** copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Cada copia se relee y se compara (SHA-256) antes de darle su nombre. No escribe en la tarjeta, no pisa archivos y no copia vídeos.
   - Recuerda lo importado: lo que borres después no se vuelve a copiar.
   - En WSL hay que montar la tarjeta: `sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e`. La cámara conectada por USB no aparece como unidad: hace falta un lector.

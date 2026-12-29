@@ -1,12 +1,15 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { readdir, stat, writeFile, rename, access } from 'node:fs/promises';
+import { readdir, readFile, stat, unlink, writeFile, rename, access } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { ExifTool } from 'exiftool-vendored';
 import { parseRecipe, signature, defaultName, difference, almostEqual, intendedSignature } from './recipe.js';
 import { buildRecipe } from '../public/options.js';
+import { cleanEdit, toneOnly, geometryOnly } from '../public/develop.js';
+import { develop } from './develop.js';
+import { exportJpeg } from './exporter.js';
 import { embeddedJpeg } from './raf.js';
 import { normalizePath } from './paths.js';
 import { Collection } from './collection.js';
@@ -14,7 +17,8 @@ import { Importer } from './importer.js';
 import { readSidecarRating, writeSidecarRating } from './xmp.js';
 
 const WORKERS = 4;
-const SIZES = { thumb: 480, large: 2400 };
+const SIZES = { thumb: 480, large: 2400, base: 2400 }; // base: sin retoque, para el editor
+const editTag = (json) => (json ? `-e${createHash('sha1').update(json).digest('hex').slice(0, 10)}` : '');
 
 const photoId = (stem) => createHash('sha1').update(stem).digest('hex').slice(0, 20);
 
@@ -61,6 +65,7 @@ export class Library {
     // Bibliotecas creadas antes de esta columna. missing = 1: tiene estrellas, álbumes o etiquetas, pero el fichero ya no está.
     if (!this.db.prepare('PRAGMA table_info(photos)').all().some((c) => c.name === 'missing')) this.db.exec('ALTER TABLE photos ADD COLUMN missing INTEGER NOT NULL DEFAULT 0');
     this.collection = new Collection(this.db);
+    this.db.exec('CREATE TABLE IF NOT EXISTS edits (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, settings TEXT NOT NULL)');
     this.exiftool = new ExifTool({ maxProcs: WORKERS });
     this.importer = new Importer(this.db, this.exiftool);
     this.scan = { running: false, total: 0, done: 0, errors: [], root: null };
@@ -108,7 +113,7 @@ export class Library {
     const alive = new Set(found.map((p) => p.stem));
     const mark = this.db.prepare('UPDATE photos SET missing = ? WHERE stem = ? AND missing <> ?');
     const forget = this.db.prepare(`DELETE FROM photos WHERE stem = ? AND rating IS NULL
-      AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags)`);
+      AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags) AND id NOT IN (SELECT photo FROM edits)`);
     for (const { stem } of this.#under(root, 'stem', true)) {
       const gone = alive.has(stem) ? 0 : 1;
       if (!gone || !forget.run(stem).changes) mark.run(gone, stem, gone);
@@ -158,6 +163,7 @@ export class Library {
     const chosen = new Set([...names.keys(), ...slots.map((s) => s.signature)]);
     const rows = root ? this.#under(root, '*') : [];
     const member = this.collection.membership();
+    const edits = new Map(this.db.prepare('SELECT * FROM edits').all().map((e) => [e.photo, e.settings]));
     const values = (map, id) => (map.get(id) ?? []).map((r) => r.v);
     const known = new Set([...chosen, ...rows.map((p) => p.signature)]);
     const recipes = new Map();
@@ -178,9 +184,10 @@ export class Library {
       const g = sig ? group(sig) : null;
       if (g) g.count++;
       return {
-        id: p.id, name: path.basename(p.stem), folder: path.relative(root, path.dirname(p.stem)), version: `${p.size}-${Math.round(p.mtime)}`,
+        id: p.id, name: path.basename(p.stem), folder: path.relative(root, path.dirname(p.stem)), version: `${p.size}-${Math.round(p.mtime)}${editTag(edits.get(p.id))}`,
         formats: [p.raf && 'RAF', p.jpg && 'JPG'].filter(Boolean), taken: p.taken, camera: p.camera, lens: p.lens, iso: p.iso,
         aperture: p.aperture, shutter: p.shutter, focal: p.focal, warnings: JSON.parse(p.warnings), recipe: g?.id ?? null,
+        edit: edits.has(p.id) ? JSON.parse(edits.get(p.id)) : null,
         albums: values(member.albums, p.id), tags: values(member.tags, p.id),
         reducedRange: g && sig !== p.signature ? own.dynamicRange : null,
         rating: p.rating ?? 0, pending: !!p.raf && p.rating !== null && p.rating !== p.exported,
@@ -294,23 +301,64 @@ export class Library {
     return result;
   }
 
+  /** Guarda el retoque de una foto (null lo quita). El original no cambia: son solo ajustes. */
+  async saveEdit(id, input) {
+    if (!this.db.prepare('SELECT 1 FROM photos WHERE id = ?').get(String(id))) throw new Error('Foto desconocida');
+    const edit = cleanEdit(input);
+    if (edit) this.db.prepare('INSERT INTO edits VALUES (?, ?) ON CONFLICT DO UPDATE SET settings = excluded.settings').run(id, JSON.stringify(edit));
+    else this.db.prepare('DELETE FROM edits WHERE photo = ?').run(id);
+    // Las vistas de retoques anteriores ya no sirven.
+    const keep = edit ? editTag(JSON.stringify(edit)) : null;
+    for (const f of await readdir(this.cache)) if (f.startsWith(`${id}-`) && /-e[0-9a-f]{10}-/.test(f) && !(keep && f.includes(`${keep}-`))) await unlink(path.join(this.cache, f)).catch(() => {});
+    return { edit };
+  }
+
+  /** Aplica la luz y el color de un retoque a varias fotos, respetando el encuadre de cada una. */
+  async pasteTone(photos, input) {
+    if (!Array.isArray(photos) || !photos.length) throw new Error('Elige alguna foto');
+    const tone = toneOnly(cleanEdit(input));
+    for (const id of photos) {
+      const own = this.db.prepare('SELECT settings FROM edits WHERE photo = ?').get(String(id));
+      await this.saveEdit(id, { ...geometryOnly(own && JSON.parse(own.settings)), ...tone });
+    }
+    return { changed: photos.length };
+  }
+
+  filePath(id) {
+    const p = this.db.prepare('SELECT file FROM photos WHERE id = ?').get(String(id));
+    if (!p) throw new Error('Foto desconocida');
+    return p.file;
+  }
+
+  async exportPhoto({ id, dest, root, quality, maxSize }) {
+    const file = this.filePath(id);
+    const own = this.db.prepare('SELECT settings FROM edits WHERE photo = ?').get(id);
+    return exportJpeg({
+      jpeg: /\.raf$/i.test(file) ? await embeddedJpeg(file) : await readFile(file), original: file, stem: path.basename(file, path.extname(file)),
+      edit: own ? JSON.parse(own.settings) : null, dest, root: root ? normalizePath(root) : null, quality, maxSize,
+    }, this.exiftool);
+  }
+
   /** Miniatura o vista grande, generada una vez y guardada en la caché propia. */
   async preview(id, kind) {
-    const p = this.db.prepare('SELECT file, size, mtime FROM photos WHERE id = ?').get(id);
+    const p = this.db.prepare('SELECT p.file, p.size, p.mtime, e.settings FROM photos p LEFT JOIN edits e ON e.photo = p.id WHERE p.id = ?').get(id);
     if (!p || !Object.hasOwn(SIZES, kind)) return null;
-    const out = path.join(this.cache, `${id}-${p.size}-${Math.round(p.mtime)}-${kind}.jpg`);
-    if (!this.jobs.has(out)) this.jobs.set(out, this.#render(p.file, out, SIZES[kind]).finally(() => this.jobs.delete(out)));
+    const edit = kind === 'base' ? '' : editTag(p.settings);
+    const out = path.join(this.cache, `${id}-${p.size}-${Math.round(p.mtime)}${edit}-${kind}.jpg`);
+    if (!this.jobs.has(out)) this.jobs.set(out, this.#render(p.file, out, kind, edit && JSON.parse(p.settings)).finally(() => this.jobs.delete(out)));
     await this.jobs.get(out);
     return out;
   }
 
-  async #render(file, out, size) {
+  async #render(file, out, kind, edit) {
+    const size = SIZES[kind];
     if (await access(out).then(() => true, () => false)) return;
     if (this.slots > 0) this.slots--;
     else await new Promise((r) => this.waiting.push(r));
     try {
       const input = /\.raf$/i.test(file) ? await embeddedJpeg(file) : file;
-      const data = await sharp(input).rotate().resize(size, size, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+      const image = edit ? await develop(input, edit, size) : sharp(input).rotate().resize(size, size, { fit: 'inside', withoutEnlargement: true });
+      const data = await image.jpeg({ quality: kind === 'base' ? 92 : 82 }).toBuffer();
       await writeFile(out + '.tmp', data);
       await rename(out + '.tmp', out);
     } finally {

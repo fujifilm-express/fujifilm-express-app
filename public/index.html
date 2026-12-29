@@ -44,6 +44,8 @@
       <strong id="sel-count"></strong>
       <select id="sel-album" aria-label="Añadir a un álbum"></select>
       <form id="sel-tag"><input id="sel-tag-name" list="tag-names" maxlength="80" aria-label="Etiqueta" placeholder="Etiqueta"><button>Etiquetar</button></form>
+      <button id="sel-paste" hidden>Pegar retoque</button>
+      <button id="sel-export">Exportar JPEG</button>
       <button id="sel-remove" hidden>Quitar de este álbum</button>
       <button id="sel-clear">Cancelar selección</button>
     </div>
@@ -56,6 +58,8 @@
     <button id="close" aria-label="Cerrar">✕</button>
     <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
+    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-open">Abrir en mi editor</button> <button id="l-copy" hidden>Copiar retoque</button></div>
+    <p id="l-message" role="status"></p>
     <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
     <form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Nueva etiqueta"><button>Añadir</button></form>
@@ -63,6 +67,32 @@
     <dl id="l-settings"></dl>
     <p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Esc</kbd> salir</p>
   </div>
+</dialog>
+<dialog id="retouch">
+  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas>
+    <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div></div>
+  <div class="panel">
+    <button id="r-close" aria-label="Cerrar">✕</button>
+    <h2 id="r-title"></h2><p id="r-status" role="status"></p>
+    <h3>Luz</h3><div id="r-luz"></div>
+    <h3>Color</h3><div id="r-color"></div>
+    <h3>Encuadre</h3><div id="r-encuadre"></div>
+    <div class="row"><button id="r-crop-toggle">Recortar</button>
+      <select id="r-ratio" aria-label="Proporción"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select>
+      <button id="r-turn">Girar 90°</button></div>
+    <p class="keys">Doble clic en un control para ponerlo a 0.</p>
+    <div class="row"><button id="r-save">Guardar</button><button id="r-before">Ver antes</button><button id="r-reset">Restablecer</button></div>
+  </div>
+</dialog>
+<dialog id="exporter">
+  <form id="x-form">
+    <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar">✕</button></div>
+    <label>Carpeta<input id="x-dest" spellcheck="false" required></label>
+    <label>Tamaño<select id="x-size"><option value="">Completo</option><option value="2048">2048 px de lado largo</option><option value="1350">1350 px de lado largo</option></select></label>
+    <label>Calidad<select id="x-quality"><option value="98">Máxima</option><option value="92" selected>Alta</option><option value="82">Ligera</option></select></label>
+    <p id="x-status" role="status"></p>
+    <button id="x-start">Exportar</button>
+  </form>
 </dialog>
 <dialog id="editor">
   <form id="e-form">

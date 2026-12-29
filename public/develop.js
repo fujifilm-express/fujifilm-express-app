@@ -1,0 +1,111 @@
+// Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
+export const SLIDERS = [
+  { key: 'exposure', label: 'Exposición', min: -2, max: 2, step: 0.05, group: 'Luz' },
+  { key: 'contrast', label: 'Contraste', min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'highlights', label: 'Altas luces', min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'shadows', label: 'Sombras', min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'temperature', label: 'Temperatura', min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'tint', label: 'Matiz (verde / magenta)', min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'saturation', label: 'Saturación', min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
+];
+const TONE = SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const MIN_CROP = 0.05;
+
+/** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
+export function cleanEdit(input) {
+  const out = {};
+  for (const { key, min, max, step } of SLIDERS) {
+    const v = input?.[key];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('Retoque no válido');
+    const r = Number((Math.round(clamp(v, min, max) / step) * step).toFixed(2));
+    if (r) out[key] = r;
+  }
+  const turns = input?.turns ?? 0;
+  if (!Number.isInteger(turns)) throw new Error('Retoque no válido');
+  if (((turns % 4) + 4) % 4) out.turns = ((turns % 4) + 4) % 4;
+  if (input?.crop) {
+    const c = ['x', 'y', 'w', 'h'].map((k) => input.crop[k]);
+    if (c.some((v) => typeof v !== 'number' || !Number.isFinite(v))) throw new Error('Recorte no válido');
+    const w = clamp(c[2], MIN_CROP, 1), h = clamp(c[3], MIN_CROP, 1);
+    const round = (v) => Number(v.toFixed(5));
+    const crop = { x: round(clamp(c[0], 0, 1 - w)), y: round(clamp(c[1], 0, 1 - h)), w: round(w), h: round(h) };
+    if (crop.w < 0.9995 || crop.h < 0.9995) out.crop = crop;
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** Solo luz y color: lo que tiene sentido copiar de una foto a otra. */
+export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
+export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k)));
+
+/** Mayor marco con la proporción original que cabe en la imagen girada, sin esquinas vacías. */
+export function frameSize(width, height, edit) {
+  const [w, h] = (edit?.turns ?? 0) % 2 ? [height, width] : [width, height];
+  const a = Math.abs((edit?.angle ?? 0) * Math.PI) / 180;
+  const zoom = Math.cos(a) + Math.sin(a) * Math.max(w / h, h / w);
+  return { w: Math.max(1, Math.floor(w / zoom)), h: Math.max(1, Math.floor(h / zoom)) };
+}
+export function cropPixels(frame, crop) {
+  if (!crop) return { x: 0, y: 0, w: frame.w, h: frame.h };
+  const x = Math.min(frame.w - 1, Math.round(crop.x * frame.w)), y = Math.min(frame.h - 1, Math.round(crop.y * frame.h));
+  return { x, y, w: clamp(Math.round(crop.w * frame.w), 1, frame.w - x), h: clamp(Math.round(crop.h * frame.h), 1, frame.h - y) };
+}
+
+/** Recorte de un tirador: esquina fija (ax, ay), puntero (px, py). ratio = ancho/alto normalizado, o null si es libre. */
+export function dragCrop(ax, ay, px, py, ratio) {
+  const right = px >= ax, down = py >= ay;
+  const maxW = right ? 1 - ax : ax, maxH = down ? 1 - ay : ay;
+  let w = clamp(Math.abs(px - ax), Math.min(MIN_CROP, maxW), maxW), h = clamp(Math.abs(py - ay), Math.min(MIN_CROP, maxH), maxH);
+  if (ratio) { w = Math.min(Math.max(w, h * ratio), maxW, maxH * ratio); h = w / ratio; }
+  return { x: right ? ax : ax - w, y: down ? ay : ay - h, w, h };
+}
+export function centeredCrop(ratio) {
+  const w = Math.min(1, ratio), h = w / ratio;
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+}
+/** El recorte acompaña a la foto al girarla 90° a la derecha. */
+export const turnCrop = (c) => c && { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w };
+
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/** Aclara en lineal; al subir, comprime las luces hacia el blanco en vez de cortarlas. */
+function gain(x, g) {
+  if (g <= 1) return x * g;
+  const k = 1 - 0.5 * (1 - 1 / g), v = x * g;
+  if (v <= k) return v;
+  const t = (v - k) / (g - k), m = (g - k) / (1 - k);
+  return k + ((1 - k) * m * t) / (1 + (m - 1) * t);
+}
+/** Curvas siempre crecientes: no pueden invertir tonos ni con los controles al máximo. */
+function curve(v, e) {
+  const s = (e.shadows ?? 0) / 100, h = (e.highlights ?? 0) / 100, c = (e.contrast ?? 0) / 100;
+  v += s * (s > 0 ? 2.2 : 0.9) * v * (1 - v) ** 3;
+  v += h * (h > 0 ? 0.9 : 2.2) * (1 - v) * v ** 3;
+  return v + c * (c > 0 ? 0.9 : 1.2) * v * (1 - v) * (2 * v - 1);
+}
+
+export function toneTables(edit) {
+  const e = edit ?? {}, t = (e.temperature ?? 0) / 100, n = (e.tint ?? 0) / 100;
+  let g = [2 ** (0.35 * t), 2 ** (-0.25 * n), 2 ** (-0.35 * t)];
+  const luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2]; // cambiar el color no debe cambiar la luz
+  g = g.map((v) => (v / luma) * 2 ** (e.exposure ?? 0));
+  return g.map((k) => Float32Array.from({ length: 256 }, (_, i) => clamp(curve(toGamma(gain(toLinear(i / 255), k)), e), 0, 1) * 255));
+}
+
+/** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. */
+export function applyTone(data, channels, edit) {
+  if (!Object.keys(toneOnly(edit)).length) return data;
+  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100;
+  for (let i = 0; i < data.length; i += channels) {
+    let R = r[data[i]], G = g[data[i + 1]], B = b[data[i + 2]];
+    if (sat !== 1) {
+      const L = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+      R = L + (R - L) * sat; G = L + (G - L) * sat; B = L + (B - L) * sat;
+    }
+    data[i] = R < 0 ? 0 : R > 255 ? 255 : R + 0.5; data[i + 1] = G < 0 ? 0 : G > 255 ? 255 : G + 0.5; data[i + 2] = B < 0 ? 0 : B > 255 ? 255 : B + 0.5;
+  }
+  return data;
+}

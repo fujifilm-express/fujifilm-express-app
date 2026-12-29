@@ -2,6 +2,7 @@ import { FIELDS, applies, defaults, parseRecipeText } from './options.js';
 import { openStats } from './stats-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
+import { openRetouch, toneOnly } from './retouch-view.js';
 import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -135,6 +136,7 @@ function card(p, i) {
   const img = el('img');
   img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
   const top = el('div', 'top');
+  if (p.edit) c.classList.add('edited');
   top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
   const look = el('div', 'look', recipeOf(p)?.name ?? 'Sin datos de receta');
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
@@ -165,6 +167,7 @@ function drawSelection() {
   if (!n) return;
   $('sel-count').textContent = `${n} ${n === 1 ? 'seleccionada' : 'seleccionadas'}`;
   albumOptions($('sel-album'), 'Añadir a un álbum…');
+  $('sel-paste').hidden = !state.tone;
   $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
 }
 
@@ -197,6 +200,7 @@ function drawLoupe() {
   const r = recipeOf(p);
   $('big').src = src(p, 'large'); $('big').alt = p.name;
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
+  if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
   $('l-name').textContent = `${p.name} (${p.formats.join(' + ')})`;
   $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
   $('l-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
@@ -207,6 +211,7 @@ function drawLoupe() {
     b.onclick = () => rate(p.rating === n ? 0 : n);
     return b;
   }));
+  $('l-copy').hidden = !Object.keys(toneOnly(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
   chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
   albumOptions($('l-album'), 'Añadir a un álbum…', p.albums);
@@ -281,6 +286,48 @@ function drawPlanner(slots) {
 }
 const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p-status').textContent = e.message; } };
 
+const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { await fn(state.shown[state.current]); } catch (e) { $('l-message').textContent = e.message; } };
+$('l-retouch').onclick = inLoupe((p) => openRetouch({
+  name: p.name, url: src(p, 'base'), current: p.edit,
+  save: async (edit) => { await api('/api/edit', { id: p.id, edit }); await load(); },
+}));
+$('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
+$('l-copy').onclick = inLoupe((p) => { state.tone = toneOnly(p.edit); $('l-message').textContent = 'Retoque copiado. Selecciona fotos en la galería y pulsa «Pegar retoque».'; });
+$('sel-paste').onclick = guard(async () => {
+  const { changed } = await api('/api/edit/paste', { photos: [...state.selected], edit: state.tone });
+  await load();
+  say(`Retoque aplicado a ${changed} ${changed === 1 ? 'foto' : 'fotos'}`);
+});
+
+let exporting = null; // fotos por exportar mientras el diálogo está abierto
+function openExport(photos) {
+  exporting = photos;
+  const root = $('path').value.replace(/[\\/]+$/, '');
+  $('x-dest').value = localStorage.getItem('export-dest') ?? root.replace(/[^\\/]+$/, 'Exportadas');
+  $('x-title').textContent = photos.length === 1 ? `Exportar ${photos[0].name}` : `Exportar ${photos.length} fotos`;
+  $('x-status').textContent = '';
+  $('x-start').disabled = false;
+  $('exporter').showModal();
+}
+$('l-export').onclick = inLoupe((p) => openExport([p]));
+$('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
+$('x-close').onclick = () => $('exporter').close();
+$('exporter').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la foto en curso
+$('x-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const list = exporting, dest = $('x-dest').value, errors = [];
+  localStorage.setItem('export-dest', dest);
+  $('x-start').disabled = true;
+  let done = 0, last;
+  for (const p of list) {
+    if (exporting !== list) return say(`Exportación detenida: ${done} de ${list.length}`);
+    $('x-status').textContent = `Exportando ${done + errors.length + 1} de ${list.length}…`;
+    try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, quality: Number($('x-quality').value), maxSize: Number($('x-size').value) || null }); done++; }
+    catch (err) { errors.push(`${p.name}: ${err.message}`); if (!done) break; }
+  }
+  $('x-start').disabled = false;
+  $('x-status').textContent = errors.length ? `${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? `Guardada como ${last.name} (${last.width} × ${last.height})` : `${done} fotos exportadas`;
+};
 setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
 $('show-stats').onclick = () => openStats(state.photos, state.recipes);
 $('plan').onclick = guard(async () => { drawPlanner(await api('/api/slots')); $('planner').showModal(); });
@@ -429,7 +476,7 @@ $('loupe').onclose = () => {
   document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));

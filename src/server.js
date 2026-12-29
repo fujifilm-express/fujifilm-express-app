@@ -4,11 +4,12 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Library } from './library.js';
-import { normalizePath, removableDrives } from './paths.js';
+import { normalizePath, openFile, removableDrives } from './paths.js';
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/options.js': ['options.js', 'text/javascript'], '/stats.js': ['stats.js', 'text/javascript'],
   '/filter.js': ['filter.js', 'text/javascript'], '/collection-view.js': ['collection-view.js', 'text/javascript'],
+  '/develop.js': ['develop.js', 'text/javascript'], '/retouch-view.js': ['retouch-view.js', 'text/javascript'],
   '/import-view.js': ['import-view.js', 'text/javascript'], '/stats-view.js': ['stats-view.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 
 export function createServer(lib) {
@@ -26,6 +27,10 @@ export function createServer(lib) {
     'POST /api/albums/delete': (b) => lib.collection.deleteAlbum(b.id),
     'POST /api/albums/photos': (b) => lib.collection.setAlbum(b),
     'POST /api/tags': (b) => lib.collection.setTag(b),
+    'POST /api/edit': (b) => lib.saveEdit(b.id, b.edit),
+    'POST /api/edit/paste': (b) => lib.pasteTone(b.photos, b.edit),
+    'POST /api/export-jpeg': (b) => lib.exportPhoto(b),
+    'POST /api/open': (b) => openFile(lib.filePath(b.id)),
     'GET /api/cards': () => removableDrives(),
     'GET /api/import': () => lib.importer.state,
     'POST /api/import/read': (b) => lib.importer.read(b),
@@ -48,7 +53,7 @@ export function createServer(lib) {
         const [file, type] = STATIC[url.pathname];
         return send(200, `${type}; charset=utf-8`, await readFile(path.join(PUBLIC, file)));
       }
-      const img = url.pathname.match(/^\/img\/(thumb|large)\/([0-9a-f]{20})$/);
+      const img = url.pathname.match(/^\/img\/(thumb|large|base)\/([0-9a-f]{20})$/);
       if (req.method === 'GET' && img) {
         const file = await lib.preview(img[2], img[1]);
         if (!file) return json(404, { error: 'No existe' });

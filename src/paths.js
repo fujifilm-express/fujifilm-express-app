@@ -50,3 +50,22 @@ export async function removableDrives() {
     return { path: `${d.DeviceID}\\`, name: d.VolumeName || 'Sin nombre', size: Number(d.Size), mount: isMounted(letter) ? null : mountCommand(letter) };
   });
 }
+
+/** Orden para abrir un fichero con el programa que el sistema le tiene asignado. */
+export function openCommand(file, platform = isWsl() ? 'wsl' : process.platform) {
+  if (platform === 'wsl') {
+    const m = file.match(/^\/mnt\/([a-z])\/(.*)$/);
+    if (!m) throw new Error('Solo se pueden abrir fotos que estén en una unidad de Windows');
+    return ['explorer.exe', [`${m[1].toUpperCase()}:\\${m[2].replaceAll('/', '\\')}`]];
+  }
+  if (platform === 'win32') return ['explorer.exe', [file]];
+  return [platform === 'darwin' ? 'open' : 'xdg-open', [file]];
+}
+export async function openFile(file) {
+  await stat(file);
+  const [cmd, args] = openCommand(file);
+  return new Promise((resolve, reject) => {
+    // explorer.exe devuelve 1 aunque funcione: solo importa que se haya podido lanzar.
+    execFile(cmd, args, (e) => (e?.code === 'ENOENT' ? reject(new Error(`No encuentro ${cmd}`)) : resolve({ ok: true })));
+  });
+}
