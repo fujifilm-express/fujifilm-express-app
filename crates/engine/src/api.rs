@@ -352,7 +352,7 @@ impl App {
                     .collect();
                 xraw::send(&chosen)?
             }
-            ("GET", "/api/cards") => json!(paths::removable_drives()),
+            ("GET", "/api/cards") => self.importer.sources(),
             ("GET", "/api/import") => self.importer.state(),
             ("POST", "/api/import/read") => self.importer.read(lib, b)?,
             ("POST", "/api/import/start") => self.importer.start(lib, &b["days"])?,

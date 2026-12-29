@@ -6,7 +6,7 @@ default-members = ["crates/engine"]
 
 [workspace.package]
 # Único sitio donde vive la versión: la usan el ejecutable, el instalador y la release.
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.90"
 publish = false
@@ -34,6 +34,7 @@ tauri-build = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
+windows = "0.62"
 windows-sys = "0.61"
 zune-jpeg = "0.5"
 
