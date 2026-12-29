@@ -382,7 +382,9 @@ impl App {
             ("GET", "/api/cards") => self.importer.sources(),
             ("GET", "/api/import") => self.importer.state(),
             ("POST", "/api/import/read") => self.importer.read(lib, b)?,
-            ("POST", "/api/import/start") => self.importer.start(lib, &b["days"])?,
+            ("POST", "/api/import/start") => {
+                self.importer.start(lib, &b["days"], b["again"] == true)?
+            }
             ("POST", "/api/import/cancel") => self.importer.cancel(),
             ("GET", "/api/mobile") => self.mobile.status(lib)?,
             ("GET", "/api/mobile/network") => self.mobile.network(),

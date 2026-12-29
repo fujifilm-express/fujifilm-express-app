@@ -6,10 +6,17 @@ const date = (d) => new Date(`${d}T12:00`).toLocaleDateString('es', { weekday: '
 let api, onDone, polling = false, camera = null; // camera: la elegida, que no tiene ruta que escribir
 
 const label = (c) => (c.camera ? `${c.name} (por cable)` : c.path);
+/** Lo encontrado vale para el origen y el destino con los que se buscó. */
+function stale() {
+  if ($('i-days').hidden) return;
+  $('i-days').hidden = $('i-start').hidden = $('i-more').hidden = true;
+  message('Has cambiado el origen o el destino: pulsa Buscar fotos.');
+}
 function choose(c) {
   camera = c.camera ? c : null;
   $('i-source').value = label(c);
   message('');
+  stale();
 }
 const message = (t, isError) => { $('i-message').textContent = t; $('i-message').className = isError ? 'warn' : ''; };
 const action = (fn) => async (e) => { e?.preventDefault(); try { await fn(); } catch (err) { message(err.message, true); } };
@@ -46,28 +53,38 @@ function drawDays(s) {
   const rows = s.days.map((d) => {
     const label = el('label', 'day');
     const box = Object.assign(el('input'), { type: 'checkbox', value: d.day, checked: d.fresh > 0 && !d.doubtful, disabled: !d.fresh });
-    Object.assign(box.dataset, { photos: d.fresh, bytes: d.bytes });
-    label.append(box, el('span', '', date(d.day)), el('span', '', d.fresh ? `${plural(d.fresh, 'nueva', 'nuevas')}, ${size(d.bytes)}` : 'Nada nuevo'), el('span', 'dim', d.known ? `${d.known} ya importadas` : ''));
+    Object.assign(box.dataset, { fresh: d.fresh, bytes: d.bytes, again: d.again, againBytes: d.againBytes });
+    label.append(box, el('span', '', date(d.day)), el('span', '', d.fresh ? `${plural(d.fresh, 'nueva', 'nuevas')}, ${size(d.bytes)}` : 'Nada nuevo'), el('span', 'dim', [d.known && `${d.known} ya importadas`, d.again && `${d.again} no están en este destino`].filter(Boolean).join(', ')));
     if (d.doubtful) label.append(el('span', 'warn', 'Ya tenías esta carpeta: puede que borraras estas fotos. Márcala si las quieres.'));
     return label;
   });
   $('i-days').replaceChildren(...(rows.length ? rows : [el('p', 'dim', 'No hay fotos RAF ni JPEG.')]));
   const others = Object.entries(s.others).map(([k, n]) => `${n} ${k}`).join(', ');
-  message(others ? `Ojo: no se copian otros archivos de la tarjeta (${others}). Guárdalos aparte antes de formatearla.` : '', true);
+  const sum = (k) => s.days.reduce((n, d) => n + d[k], 0);
+  const again = sum('again');
+  $('i-again').checked = false;
+  $('i-more').hidden = !again;
+  $('i-more').querySelector('span').textContent = `Traer también ${plural(again, 'foto que ya importaste y falta', 'fotos que ya importaste y faltan')} en este destino (${size(sum('againBytes'))})`;
+  const nothing = !rows.length || sum('fresh') ? '' : again ? 'No hay fotos nuevas: ya importaste todas. Si las quieres también aquí, marca la casilla.' : 'No hay nada que importar: todas las fotos están ya en el destino.';
+  const left = others ? `Ojo: no se copian otros archivos de la tarjeta (${others}). Guárdalos aparte antes de formatearla.` : '';
+  message([nothing, left].filter(Boolean).join(' '), !!left);
   count();
 }
 
 function count() {
+  const again = $('i-again').checked;
   const on = [...$('i-days').querySelectorAll('input:checked')];
-  const photos = on.reduce((n, b) => n + Number(b.dataset.photos), 0);
+  const sum = (a, b) => on.reduce((n, x) => n + Number(x.dataset[a]) + (again ? Number(x.dataset[b]) : 0), 0);
+  const photos = sum('fresh', 'again');
   $('i-start').disabled = !photos;
-  $('i-start').textContent = photos ? `Importar ${plural(photos, 'foto', 'fotos')} (${size(on.reduce((n, b) => n + Number(b.dataset.bytes), 0))})` : 'Importar';
+  $('i-start').textContent = photos ? `Importar ${plural(photos, 'foto', 'fotos')} (${size(sum('bytes', 'againBytes'))})` : 'Importar';
 }
 
 function draw(s) {
   const busy = s.phase === 'reading' || s.phase === 'copying';
   $('i-read').disabled = busy;
   $('i-days').hidden = $('i-start').hidden = s.phase !== 'ready';
+  if (s.phase !== 'ready') $('i-more').hidden = true;
   $('i-cancel').hidden = $('i-progress').hidden = !busy;
   if (s.phase === 'reading') { $('i-progress').max = s.total || 1; $('i-progress').value = s.done; message(s.total ? `Leyendo fechas: ${s.done} de ${s.total}` : `Buscando fotos: ${s.done}`); }
   if (s.phase === 'copying') { $('i-progress').max = s.totalBytes; $('i-progress').value = s.bytes; message(`Copiando y verificando: ${s.done} de ${s.total} archivos, ${size(s.bytes)} de ${size(s.totalBytes)}`); }
@@ -115,16 +132,27 @@ export function setupImport(options) {
     localStorage.setItem('import-dest', $('i-dest').value);
     localStorage.setItem('import-backup', $('i-backup').value);
     message('');
-    $('i-days').hidden = $('i-start').hidden = true;
+    $('i-days').hidden = $('i-start').hidden = $('i-more').hidden = true;
     await api('/api/import/read', { source: camera && $('i-source').value === label(camera) ? camera.path : $('i-source').value, dest: $('i-dest').value, backup: $('i-backup').value });
     await poll();
   });
   $('i-start').onclick = action(async () => {
-    await api('/api/import/start', { days: [...$('i-days').querySelectorAll('input:checked')].map((b) => b.value) });
+    await api('/api/import/start', { days: [...$('i-days').querySelectorAll('input:checked')].map((b) => b.value), again: $('i-again').checked });
     await poll();
   });
   $('i-cancel').onclick = action(() => api('/api/import/cancel', {}));
   $('i-days').onchange = count;
+  // Los días que solo tienen fotos repetidas se activan y se marcan con esta casilla.
+  $('i-again').onchange = () => {
+    const on = $('i-again').checked;
+    for (const b of $('i-days').querySelectorAll('input')) {
+      if (Number(b.dataset.fresh) || !Number(b.dataset.again)) continue;
+      b.disabled = !on;
+      b.checked = on;
+    }
+    count();
+  };
+  $('i-form').addEventListener('input', stale);
   $('i-close').onclick = () => $('importer').close();
   watch();
   setInterval(watch, 5000);

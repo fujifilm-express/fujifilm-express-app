@@ -34,6 +34,8 @@ struct Item {
     size: u64,
     mtime: SystemTime,
     key: String,
+    /// Ya se importó alguna vez, a este destino o a otro.
+    known: bool,
     relative: PathBuf,
     missing: Vec<PathBuf>,
 }
@@ -212,6 +214,7 @@ impl Importer {
                         size: m.len(),
                         mtime: m.modified()?,
                         key: String::new(),
+                        known: false,
                         relative: PathBuf::new(),
                         missing: vec![],
                     });
@@ -298,6 +301,7 @@ impl Importer {
                                 .map(|e| format!(".{}", e.to_string_lossy()))
                                 .unwrap_or_default(),
                             key: key(&o.name, o.size, &when),
+                            known: false,
                             source: o.id.into(),
                             name: o.name,
                             size: o.size,
@@ -327,33 +331,38 @@ impl Importer {
         for p in photos.iter_mut() {
             {
                 let db = lib.db();
-                let mut e = Ok(());
-                p.files.retain(|f| {
-                    !known(&db, &f.key, by_cable).unwrap_or_else(|x| {
-                        e = Err(x);
-                        true
-                    })
-                });
-                e?;
+                for f in &mut p.files {
+                    f.known = known(&db, &f.key, by_cable)?;
+                }
             }
-            if !p.files.is_empty() {
-                place(lib, p, &targets, &mut taken)?;
-            }
+        }
+        // Las nuevas eligen nombre antes que las que quizá no se vuelvan a traer.
+        photos.sort_by_key(|p| p.files.iter().all(|f| f.known));
+        for p in photos.iter_mut() {
+            place(lib, p, &targets, &mut taken)?;
         }
         #[derive(Default)]
         struct Day {
             fresh: usize,
             known: usize,
             bytes: u64,
+            /// Ya importadas que faltan en el destino elegido: solo se copian si se pide.
+            again: usize,
+            again_bytes: u64,
         }
         let mut days: BTreeMap<String, Day> = BTreeMap::new();
         for p in photos.iter() {
             let d = days.entry(p.day.clone()).or_default();
-            if p.files.is_empty() {
-                d.known += 1;
-            } else {
+            let (fresh, again) = (total(&p.files, false), total(&p.files, true));
+            if p.files.iter().any(|f| !f.known) {
                 d.fresh += 1;
-                d.bytes += total(&p.files);
+                d.bytes += fresh;
+            } else {
+                d.known += 1;
+            }
+            if again > 0 {
+                d.again += 1;
+                d.again_bytes += again;
             }
         }
         let mut rows = Vec::new();
@@ -363,7 +372,7 @@ impl Importer {
                 .db()
                 .prepare("SELECT 1 FROM imports WHERE day = ? LIMIT 1")?
                 .exists([day])?;
-            rows.push(json!({ "day": day, "fresh": d.fresh, "known": d.known, "bytes": d.bytes, "doubtful": d.fresh > 0 && !ours && targets[0].join(&day[..4]).join(day).exists() }));
+            rows.push(json!({ "day": day, "fresh": d.fresh, "known": d.known, "bytes": d.bytes, "again": d.again, "againBytes": d.again_bytes, "doubtful": d.fresh > 0 && !ours && targets[0].join(&day[..4]).join(day).exists() }));
         }
         *lock(&self.plan) = Some(Plan {
             source,
@@ -379,7 +388,8 @@ impl Importer {
         ))
     }
 
-    pub fn start(self: &Arc<Self>, lib: &Arc<Library>, days: &Value) -> Result<Value> {
+    /// `again`: también las que ya se importaron y faltan en el destino.
+    pub fn start(self: &Arc<Self>, lib: &Arc<Library>, days: &Value, again: bool) -> Result<Value> {
         let days: Vec<&str> = days
             .as_array()
             .ok_or_else(|| Error::new("Datos no válidos"))?
@@ -395,10 +405,14 @@ impl Importer {
             .photos
             .iter()
             .filter(|p| days.contains(&p.day.as_str()))
+            .filter(|p| p.files.iter().any(|f| again || !f.known))
             .collect();
         let files: Vec<(Item, String)> = photos
             .iter()
-            .flat_map(|p| p.files.iter().map(|f| (f.clone(), p.day.clone())))
+            .flat_map(|p| {
+                let wanted = p.files.iter().filter(|f| again || !f.known);
+                wanted.map(|f| (f.clone(), p.day.clone()))
+            })
             .collect();
         if files.is_empty() {
             return err("No hay nada que importar en esos días");
@@ -606,8 +620,9 @@ fn count_other(others: &mut BTreeMap<String, usize>, ext: String) {
     };
     *others.entry(ext).or_default() += 1;
 }
-fn total(files: &[Item]) -> u64 {
-    files.iter().map(|f| f.size * f.missing.len() as u64).sum()
+fn total(files: &[Item], known: bool) -> u64 {
+    let files = files.iter().filter(|f| f.known == known);
+    files.map(|f| f.size * f.missing.len() as u64).sum()
 }
 fn remember(lib: &Library, key: &str, day: &str) -> Result<()> {
     lib.db().execute(
@@ -717,6 +732,7 @@ mod tests {
             size: 4,
             mtime: std::time::SystemTime::now(),
             key: String::new(),
+            known: false,
             relative: PathBuf::new(),
             missing: vec![],
         };

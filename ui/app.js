@@ -475,6 +475,7 @@ for (const b of document.querySelectorAll('[data-pick]')) {
     const { path } = await api('/api/pick-folder', {});
     if (!path) return;
     $(b.dataset.pick).value = path;
+    $(b.dataset.pick).dispatchEvent(new Event('input', { bubbles: true }));
     if (b.dataset.pick === 'path') await openFolder(path);
   });
 }
