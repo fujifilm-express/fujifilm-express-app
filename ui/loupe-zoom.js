@@ -1,0 +1,63 @@
+// Ampliación al 100 % en la vista grande, para comprobar el enfoque. Se mantiene al pasar de foto, en el mismo punto.
+
+/** Dónde poner una foto de `size` en un hueco de `room` para que `at` (0 a 1) quede en el centro, sin dejar bordes vacíos. */
+export const place = (room, size, at) => (size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, room / 2 - at * size)));
+
+export function setupZoom(stage, img) {
+  let urls = null, on = false, at = [0.5, 0.5], size = null, turn = 0;
+  const room = () => [stage.clientWidth, stage.clientHeight];
+  function draw() {
+    stage.classList.toggle('zoom', on && !!size);
+    if (!on || !size) { img.style.cssText = ''; return; }
+    const box = room(), [left, top] = box.map((r, i) => place(r, size[i], at[i]));
+    at = at.map((v, i) => (size[i] <= box[i] ? 0.5 : (box[i] / 2 - [left, top][i]) / size[i]));
+    Object.assign(img.style, { width: `${size[0]}px`, height: `${size[1]}px`, left: `${left}px`, top: `${top}px` });
+  }
+  /** Trae la foto entera; mientras llega se ve la normal. `keep` es el punto que no se debe mover: [x, y] en la pantalla. */
+  async function enlarge(keep) {
+    const mine = ++turn, full = new Image();
+    full.src = urls.full;
+    stage.classList.add('loading');
+    try { await full.decode(); } catch { if (mine === turn) off(); return; } finally { if (mine === turn) stage.classList.remove('loading'); }
+    if (mine !== turn || !on) return;
+    size = [full.naturalWidth / devicePixelRatio, full.naturalHeight / devicePixelRatio];
+    if (keep) at = at.map((v, i) => v + (room()[i] / 2 - keep[i]) / size[i]);
+    img.src = urls.full;
+    draw();
+  }
+  function off() { on = false; size = null; turn++; stage.classList.remove('loading'); if (urls && img.src !== new URL(urls.large, location).href) img.src = urls.large; draw(); }
+  function toggle(e) {
+    if (on) return off();
+    const p = img.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    on = true;
+    at = e ? [(e.clientX - p.left) / p.width, (e.clientY - p.top) / p.height] : [0.5, 0.5];
+    enlarge(e && [e.clientX - s.left, e.clientY - s.top]);
+  }
+  let drag = null;
+  img.draggable = false;
+  img.onpointerdown = (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, at, moved: false }; img.setPointerCapture(e.pointerId); };
+  img.onpointermove = (e) => {
+    if (!drag) return;
+    const d = [e.clientX - drag.x, e.clientY - drag.y];
+    if (Math.hypot(...d) > 4) drag.moved = true;
+    if (!drag.moved || !on || !size) return;
+    at = drag.at.map((v, i) => v - d[i] / size[i]);
+    draw();
+  };
+  img.onpointerup = (e) => { const was = drag; drag = null; if (was && !was.moved) toggle(e); };
+  img.onpointercancel = () => { drag = null; };
+  new ResizeObserver(draw).observe(stage);
+  return {
+    /** Enseña una foto: `large` para verla entera y `full` para ampliarla. */
+    show(next) {
+      if (urls?.full === next.full && urls.large === next.large) return;
+      urls = next;
+      img.src = next.large;
+      turn++;
+      if (on) enlarge(); else draw();
+    },
+    toggle: () => toggle(),
+    off,
+    get on() { return on; },
+  };
+}
