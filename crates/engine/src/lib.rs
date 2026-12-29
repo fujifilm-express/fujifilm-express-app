@@ -1,4 +1,5 @@
 pub mod api;
+pub mod canvas;
 pub mod collection;
 pub mod develop;
 pub mod error;

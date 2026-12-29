@@ -22,6 +22,7 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 - **C1–C7:** reparte recetas entre las siete posiciones y genera una ficha para copiarlas a mano en la cámara.
 - **Estadísticas:** recetas, objetivos, apertura, velocidad, ISO, hora y mes.
 - **Retoque ligero:** luz, color, enderezar, girar y recortar, con exportación a JPEG. Trabaja sobre el JPEG que la cámara incrusta en el RAF, no sobre los datos RAW.
+- **Lienzos para redes:** coloca una o varias fotos en el tamaño de un post o una historia de Instagram, con marco y fondo blanco, negro, de color o con la propia foto difuminada, y guarda un JPEG por foto.
 - **Importar tarjeta:** copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Relee y compara cada copia (SHA-256), no escribe en la tarjeta, no pisa archivos y no copia vídeos. Lo que borres después no se vuelve a importar.
 - **Móvil:** galería, puntuación, álbumes, C1–C7 y recetas desde el navegador del móvil, en tu wifi. Está apagado al arrancar y cada móvil se empareja con un código. La conexión no va cifrada: solo para redes de confianza.
 - **Probar en la cámara:** guarda tus recetas como perfiles de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 por USB. Necesita un perfil creado antes con ese programa y solo escribe archivos `FujiCompanion_*.FP1`.

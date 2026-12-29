@@ -7,6 +7,7 @@ import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate } from './filter
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, toneOnly } from './retouch-view.js';
 import { setupXraw, openXraw } from './xraw-view.js';
+import { openCanvas } from './canvas-view.js';
 import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -300,8 +301,7 @@ $('sel-paste').onclick = guard(async () => {
 let exporting = null; // fotos por exportar mientras el diálogo está abierto
 function openExport(photos) {
   exporting = photos;
-  const root = $('path').value.replace(/[\\/]+$/, '');
-  $('x-dest').value = localStorage.getItem('export-dest') ?? root.replace(/[^\\/]+$/, 'Exportadas');
+  $('x-dest').value = exportFolder();
   $('x-title').textContent = photos.length === 1 ? `Exportar ${photos[0].name}` : `Exportar ${photos.length} fotos`;
   $('x-status').textContent = '';
   $('x-start').disabled = false;
@@ -309,6 +309,10 @@ function openExport(photos) {
 }
 $('l-export').onclick = inLoupe((p) => openExport([p]));
 $('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
+const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, 'Exportadas');
+const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (p, canvas, dest) => api('/api/export-canvas', { id: p.id, dest, root: state.root, canvas }) });
+$('l-canvas').onclick = inLoupe((p) => openLayout([p]));
+$('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
 $('x-close').onclick = () => $('exporter').close();
 $('exporter').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la foto en curso
 $('x-form').onsubmit = async (e) => {
@@ -440,7 +444,7 @@ $('loupe').onclose = () => {
   document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || $('xraw').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || $('canvas').open || $('xraw').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));

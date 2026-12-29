@@ -76,6 +76,8 @@ const DESKTOP: &[(&str, &str)] = files![
     "recipe-view.js",
     "phone-view.js",
     "update-view.js",
+    "canvas.js",
+    "canvas-view.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -301,6 +303,7 @@ impl App {
             ("POST", "/api/edit") => lib.save_edit(b["id"].as_str().unwrap_or(""), &b["edit"])?,
             ("POST", "/api/edit/paste") => lib.paste_tone(b)?,
             ("POST", "/api/export-jpeg") => lib.export_photo(b)?,
+            ("POST", "/api/export-canvas") => lib.export_canvas(b)?,
             ("POST", "/api/export") => lib.export_xmp(&need(&b["root"])?)?,
             ("POST", "/api/open") => {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;

@@ -1,6 +1,7 @@
 //! Todo lo que genera ficheros: vistas previas, retoques, JPEG exportados y puntuaciones en XMP.
 use super::{Library, edit_tag, under};
 use crate::{
+    canvas::Canvas,
     develop::{self, Edit},
     error::{Error, Result, err},
     exif, paths,
@@ -132,29 +133,7 @@ impl Library {
                 .filter(|m| (200..=20000).contains(m))
                 .ok_or_else(|| Error::new("Tamaño no válido"))? as usize,
         };
-        let dest = b["dest"]
-            .as_str()
-            .filter(|d| !d.trim().is_empty())
-            .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?;
-        let wanted = paths::root(dest);
-        let mut folder = paths::require_folder(
-            &wanted.parent().map(paths::show).unwrap_or_default(),
-            "la carpeta que contendrá la exportación",
-        )?;
-        folder.push(
-            wanted
-                .file_name()
-                .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?,
-        );
-        if let Some(root) = b["root"].as_str()
-            && paths::lower(&folder)
-                .starts_with(paths::lower(&dunce::canonicalize(paths::root(root))?))
-        {
-            return err(
-                "Exporta fuera de la carpeta de tu colección: si no, las copias aparecerían como fotos nuevas",
-            );
-        }
-        fs::create_dir_all(&folder)?;
+        let folder = export_folder(b)?;
         let jpeg = exif::read_jpeg(&file)?;
         let edit: Option<Edit> = self
             .edit_of(id)?
@@ -165,31 +144,27 @@ impl Library {
             true,
             exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
         )?;
-        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-        let mut n = 1;
-        loop {
-            let name = if n == 1 {
-                format!("{stem}.jpg")
-            } else {
-                format!("{stem}_{n}.jpg")
-            };
-            let target = folder.join(&name);
-            // create_new: nunca pisa un fichero existente.
-            match fs::File::options()
-                .write(true)
-                .create_new(true)
-                .open(&target)
-            {
-                Ok(mut f) => {
-                    std::io::Write::write_all(&mut f, &data).inspect_err(|_| {
-                        let _ = fs::remove_file(&target);
-                    })?;
-                    return Ok(json!({ "name": name, "width": img.w, "height": img.h }));
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
-                Err(e) => return Err(e.into()),
-            }
-        }
+        let name = write_new(&folder, &stem_of(&file), &data)?;
+        Ok(json!({ "name": name, "width": img.w, "height": img.h }))
+    }
+    /// Guarda la foto, con su retoque, colocada en un lienzo para redes.
+    pub fn export_canvas(&self, b: &Value) -> Result<Value> {
+        let id = b["id"].as_str().unwrap_or("");
+        let file = self.file(id)?;
+        let canvas = Canvas::read(&b["canvas"])?;
+        let folder = export_folder(b)?;
+        let jpeg = exif::read_jpeg(&file)?;
+        let edit: Option<Edit> = self
+            .edit_of(id)?
+            .and_then(|e| serde_json::from_str(&e).ok());
+        let img = canvas.draw(develop::develop(&jpeg, edit.as_ref(), usize::MAX)?)?;
+        let data = img.jpeg(
+            95,
+            true,
+            exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
+        )?;
+        let stem = format!("{}_{}x{}", stem_of(&file), img.w, img.h);
+        Ok(json!({ "name": write_new(&folder, &stem, &data)? }))
     }
 
     /// Miniatura o vista grande, generada una vez y guardada en la caché propia.
@@ -231,5 +206,64 @@ impl Library {
         })();
         lock(&self.rendering).remove(&out);
         result.map(Some)
+    }
+}
+
+fn stem_of(file: &Path) -> String {
+    file.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+/// Carpeta de exportación, creada si hace falta. No puede estar dentro de la colección.
+fn export_folder(b: &Value) -> Result<PathBuf> {
+    let dest = b["dest"]
+        .as_str()
+        .filter(|d| !d.trim().is_empty())
+        .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?;
+    let wanted = paths::root(dest);
+    let mut folder = paths::require_folder(
+        &wanted.parent().map(paths::show).unwrap_or_default(),
+        "la carpeta que contendrá la exportación",
+    )?;
+    folder.push(
+        wanted
+            .file_name()
+            .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?,
+    );
+    if let Some(root) = b["root"].as_str()
+        && paths::lower(&folder).starts_with(paths::lower(&dunce::canonicalize(paths::root(root))?))
+    {
+        return err(
+            "Exporta fuera de la carpeta de tu colección: si no, las copias aparecerían como fotos nuevas",
+        );
+    }
+    fs::create_dir_all(&folder)?;
+    Ok(folder)
+}
+/// Escribe un JPEG con ese nombre o, si ya existe, con _2, _3… Nunca pisa un fichero.
+fn write_new(folder: &Path, stem: &str, data: &[u8]) -> Result<String> {
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            format!("{stem}.jpg")
+        } else {
+            format!("{stem}_{n}.jpg")
+        };
+        let target = folder.join(&name);
+        match fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(mut f) => {
+                std::io::Write::write_all(&mut f, data).inspect_err(|_| {
+                    let _ = fs::remove_file(&target);
+                })?;
+                return Ok(name);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e.into()),
+        }
     }
 }

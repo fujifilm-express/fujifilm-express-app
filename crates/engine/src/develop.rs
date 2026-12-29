@@ -31,7 +31,7 @@ pub fn is_tone(k: &str) -> bool {
 fn get(e: &Edit, k: &str) -> f64 {
     e.get(k).and_then(Value::as_f64).unwrap_or(0.)
 }
-fn js_round(v: f64) -> f64 {
+pub(crate) fn js_round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
@@ -197,7 +197,17 @@ impl Rgb {
             _ => self,
         }
     }
-    fn resized(self, w: usize, h: usize) -> Result<Self> {
+    pub(crate) fn resized(self, w: usize, h: usize) -> Result<Self> {
+        self.scaled(w, h, FilterType::Lanczos3)
+    }
+    /// Copia de una parte, muy reducida y vuelta a ampliar: un desenfoque amplio y barato.
+    pub(crate) fn blurred(self, w: usize, h: usize) -> Result<Self> {
+        let s = 24. / w.min(h) as f64;
+        let small = |n: usize| js_round(n as f64 * s) as usize;
+        self.resized(small(w), small(h))?
+            .scaled(w, h, FilterType::Mitchell)
+    }
+    fn scaled(self, w: usize, h: usize, filter: FilterType) -> Result<Self> {
         if (w, h) == (self.w, self.h) {
             return Ok(self);
         }
@@ -209,7 +219,7 @@ impl Rgb {
             .resize(
                 &src,
                 &mut dst,
-                &ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3)),
+                &ResizeOptions::new().resize_alg(ResizeAlg::Convolution(filter)),
             )
             .map_err(bad)?;
         Ok(Self {
@@ -260,11 +270,14 @@ impl Rgb {
             sum.map(|v| (v + 0.5).clamp(0., 255.) as u8)
         })
     }
+    pub(crate) fn part(&self, (x, y, w, h): (usize, usize, usize, usize)) -> Self {
+        Self::build(w, h, |i, j| self.at(x + i, y + j))
+    }
     fn cropped(self, (x, y, w, h): (usize, usize, usize, usize)) -> Self {
         if (x, y, w, h) == (0, 0, self.w, self.h) {
             return self;
         }
-        Self::build(w, h, |i, j| self.at(x + i, y + j))
+        self.part((x, y, w, h))
     }
     fn tone(&mut self, e: &Edit) {
         if !e.keys().any(|k| is_tone(k)) {
