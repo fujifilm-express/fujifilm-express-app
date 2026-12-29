@@ -195,7 +195,7 @@ impl Library {
         let tx = db.transaction()?;
         for stem in under(&tx, root, "stem", true, |r| r.get::<_, String>(0))? {
             let gone = !alive.contains(stem.as_str());
-            if gone && tx.execute("DELETE FROM photos WHERE stem = ? AND rating IS NULL AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags) AND id NOT IN (SELECT photo FROM edits)", [&stem])? > 0 {
+            if gone && tx.execute("DELETE FROM photos WHERE stem = ? AND rating IS NULL AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags) AND id NOT IN (SELECT photo FROM edits) AND NOT EXISTS (SELECT 1 FROM layout_photos l WHERE l.photo = photos.id)", [&stem])? > 0 {
                 changed.store(true, Ordering::Relaxed);
                 continue;
             }

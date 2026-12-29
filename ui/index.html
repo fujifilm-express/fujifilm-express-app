@@ -7,6 +7,7 @@
 <body>
 <header>
   <h1>Fujifilm Express</h1>
+  <nav id="tabs" aria-label="Secciones"><button data-tab="photos" aria-current="page">Fotos</button><button data-tab="layouts" aria-current="false">Layouts</button></nav>
   <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form>
   <span id="status" role="status"></span>
   <button id="import">Importar tarjeta</button>
@@ -52,12 +53,59 @@
       <button id="sel-send">Enviar al editor</button>
       <button id="sel-export">Exportar JPEG</button>
       <button id="sel-canvas">Lienzos para redes</button>
+      <button id="sel-layout">Nuevo layout</button>
       <button id="sel-remove" hidden>Quitar de este álbum</button>
       <button id="sel-clear">Cancelar selección</button>
     </div>
     <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
   </div>
 </main>
+<section id="layouts" hidden>
+  <div id="y-list">
+    <div class="bar"><h2>Layouts</h2><button id="y-new">Nuevo layout</button><span id="y-message" role="status"></span></div>
+    <p id="y-none" class="how" hidden>Un layout es una tira de páginas para un carrusel o una historia. Coloca marcos, llénalos con fotos de tu biblioteca y exporta cada página como JPEG. Una foto puede empezar en una página y seguir en la siguiente.</p>
+    <div id="y-grid"></div>
+  </div>
+  <div id="y-editor" hidden>
+    <div id="y-bar"><button id="y-back">← Layouts</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><button id="y-undo">Deshacer</button><button id="y-redo">Rehacer</button><span id="y-status" role="status"></span><button id="y-out">Exportar JPEG</button></div>
+    <div id="y-work">
+      <div id="y-stage"><div id="y-row"><div><div id="y-strip"><div id="y-paper" class="paper"></div><div id="y-over"></div></div><div id="y-pages"></div></div><button id="y-add">+ Página</button></div></div>
+      <div class="panel" id="y-panel">
+        <p id="y-hint" class="dim"></p>
+        <section id="y-frame"><h2 id="y-frame-title"></h2>
+          <label class="slider">Ampliar <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="1" max="4" step="0.01"></label>
+          <div class="row"><button id="y-inside">Encuadrar</button><button id="y-center">Centrar</button><button id="y-shape">Marco con la forma de la foto</button><button id="y-fill">Ocupar toda la página</button></div>
+          <div class="row"><button id="y-front">Adelante</button><button id="y-back-one">Atrás</button><button id="y-copy">Duplicar</button><button id="y-empty">Quitar foto</button><button id="y-delete">Borrar marco</button></div></section>
+        <section><h2 id="y-page-title"></h2><div id="y-templates"></div>
+          <label class="slider">Margen <output id="y-margin-value"></output><input id="y-margin" type="range" min="0" max="20" step="0.5" value="5"></label>
+          <label class="slider">Separación <output id="y-gap-value"></output><input id="y-gap" type="range" min="0" max="10" step="0.5" value="2"></label></section>
+        <section><h2>Fondo</h2><div class="row"><button id="y-white">Blanco</button><button id="y-black">Negro</button><input id="y-color" type="color" aria-label="Otro color de fondo"></div>
+          <label class="check"><input type="checkbox" id="y-safe" checked> Marcar las zonas que Instagram suele tapar</label></section>
+      </div>
+    </div>
+    <div id="y-tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar en tus fotos"><select id="y-album" aria-label="Álbum"></select></div><div id="y-photos"></div></div>
+  </div>
+</section>
+<dialog id="y-create" class="small">
+  <form id="n-form">
+    <div class="bar"><h2>Nuevo layout</h2><button type="button" id="n-close" aria-label="Cerrar">✕</button></div>
+    <label>Nombre<input id="n-name" maxlength="80" required></label>
+    <label>Formato de cada página<select id="n-format"></select></label>
+    <div id="n-own" class="two" hidden><label>Ancho<input id="n-w" type="number" min="320" max="4096" value="1080"></label><label>Alto<input id="n-h" type="number" min="320" max="4096" value="1350"></label></div>
+    <label>Páginas<input id="n-pages" type="number" min="1" max="20" required></label>
+    <p id="n-photos" class="dim"></p><p id="n-status" class="warn" role="alert"></p>
+    <button id="n-save" class="main">Crear</button>
+  </form>
+</dialog>
+<dialog id="y-export" class="small">
+  <form id="o-form">
+    <div class="bar"><h2 id="o-title"></h2><button type="button" id="o-close" aria-label="Cerrar">✕</button></div>
+    <p id="o-info" class="dim"></p><p id="o-warn" class="warn"></p>
+    <label>Carpeta<input id="o-dest" spellcheck="false" required></label><button type="button" data-pick="o-dest" hidden>Elegir carpeta…</button>
+    <p id="o-status" role="status"></p>
+    <button id="o-start" class="main">Exportar</button>
+  </form>
+</dialog>
 <dialog id="loupe">
   <div class="stage"><img id="big" alt=""></div>
   <div class="panel">

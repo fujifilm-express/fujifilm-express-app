@@ -22,9 +22,9 @@ export const LAYOUTS = [
 ];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
-// Parte de una imagen de w × h que llena por completo un hueco.
-export function cover(w, h, holeW, holeH, x = 0.5, y = 0.5) {
-  const s = Math.max(holeW / w, holeH / h);
+// Parte de una imagen de w × h que llena por completo un hueco, ampliada `zoom` veces.
+export function cover(w, h, holeW, holeH, x = 0.5, y = 0.5, zoom = 1) {
+  const s = Math.max(holeW / w, holeH / h) * zoom;
   const cw = clamp(Math.round(holeW / s), 1, w), ch = clamp(Math.round(holeH / s), 1, h);
   return [Math.round((w - cw) * x), Math.round((h - ch) * y), cw, ch];
 }

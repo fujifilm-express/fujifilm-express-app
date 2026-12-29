@@ -1,4 +1,5 @@
 //! Biblioteca: la base de datos y lo que se sabe de cada foto. Los originales solo se leen.
+mod layouts;
 mod list;
 mod output;
 mod scan;
@@ -26,6 +27,10 @@ fn photo_id(stem: &str) -> String {
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| format!("-e{}", sha(e, 10)))
 }
+/// Cambia con el archivo y con su retoque: las vistas previas se piden con ella.
+fn version(size: i64, mtime: f64, edit: Option<&str>) -> String {
+    format!("{size}-{}{}", mtime.round() as i64, edit_tag(edit))
+}
 pub struct Library {
     pub db: Mutex<Connection>,
     cache: PathBuf,
@@ -46,11 +51,12 @@ impl Library {
           CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);
           {}
+          {}
           CREATE TABLE IF NOT EXISTS edits (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, settings TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS keywords (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, wanted TEXT NOT NULL, added TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA))?;
+          CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA, layouts::SCHEMA))?;
         // Bibliotecas de las primeras versiones, sin esta columna.
         if !db
             .prepare("SELECT 1 FROM pragma_table_info('photos') WHERE name = 'missing'")?

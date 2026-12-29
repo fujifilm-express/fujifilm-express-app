@@ -84,6 +84,9 @@ const DESKTOP: &[(&str, &str)] = files![
     "recipe-groups.js",
     "recipes-side.js",
     "filter-bar.js",
+    "layout.js",
+    "layouts-view.js",
+    "layout-editor.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -339,6 +342,10 @@ impl App {
             ("POST", "/api/edit/paste") => lib.paste_tone(b)?,
             ("POST", "/api/export-jpeg") => lib.export_photo(b)?,
             ("POST", "/api/export-canvas") => lib.export_canvas(b)?,
+            ("GET", "/api/layouts") => lib.layouts()?,
+            ("POST", "/api/layouts") => lib.save_layout(b)?,
+            ("POST", "/api/layouts/delete") => lib.delete_layout(b)?,
+            ("POST", "/api/export-layout") => lib.export_layout(b)?,
             ("POST", "/api/export") => lib.export_xmp(&need(&b["root"])?, None)?,
             ("GET", "/api/editors") => json!(
                 editors::installed()

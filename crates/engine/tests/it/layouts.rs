@@ -1,0 +1,200 @@
+use crate::support::*;
+use fuji_engine::{
+    develop::{self, Rgb},
+    layout::{Item, Layout},
+};
+use serde_json::{Value, json};
+use std::fs;
+
+fn item(photo: &Value, x: i64, y: i64, w: i64, h: i64) -> Value {
+    json!({ "photo": photo, "x": x, "y": y, "w": w, "h": h, "fx": 0.5, "fy": 0.5, "zoom": 1 })
+}
+fn doc(pages: usize, items: Value) -> Value {
+    json!({ "w": 400, "h": 500, "pages": pages, "background": "#ff8000", "items": items })
+}
+fn pixel(img: &Rgb, x: usize, y: usize) -> [u8; 3] {
+    let i = (y * img.w + x) * 3;
+    [img.px[i], img.px[i + 1], img.px[i + 2]]
+}
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 14)
+}
+
+#[test]
+fn a_frame_shows_what_the_preview_shows() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../../ui/tests/fixtures/layout.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let n = |i: usize| case["photo"][i].as_u64().unwrap() as usize;
+        let got = Item::read(&case["item"]).unwrap().part(n(0), n(1));
+        assert_eq!(json!(got), case["part"], "{case}");
+    }
+}
+#[test]
+fn a_photo_goes_on_in_the_next_page() {
+    // Degradado horizontal: en el corte, las dos páginas deben enseñar casi el mismo tono.
+    let px = (0..200 * 600)
+        .flat_map(|i| [(i % 600 * 255 / 599) as u8; 3])
+        .collect();
+    let photo = Rgb { w: 600, h: 200, px };
+    let l = Layout::read(&doc(2, json!([item(&json!("a"), 100, 50, 600, 200)]))).unwrap();
+    let draw = |page| {
+        let mut out = l.blank();
+        for i in l.on_page(page) {
+            l.paste(&mut out, &photo, i, page).unwrap();
+        }
+        out
+    };
+    let (a, b) = (draw(0), draw(1));
+    assert_eq!((a.w, a.h), (400, 500));
+    assert_eq!(pixel(&a, 99, 100), [255, 128, 0]);
+    assert_eq!(pixel(&b, 300, 100), [255, 128, 0]);
+    assert_eq!(pixel(&b, 100, 250), [255, 128, 0]);
+    assert!(near(pixel(&a, 100, 100), [0; 3]) && near(pixel(&b, 299, 100), [255; 3]));
+    assert!(pixel(&b, 0, 100)[0].abs_diff(pixel(&a, 399, 100)[0]) <= 2);
+    // Un marco que se sale por arriba y por la izquierda se recorta.
+    let l = Layout::read(&doc(1, json!([item(&json!("a"), -300, -100, 600, 200)]))).unwrap();
+    let mut out = l.blank();
+    l.paste(&mut out, &photo, &l.items[0], 0).unwrap();
+    assert!(near(pixel(&out, 0, 0), [127; 3]) && pixel(&out, 0, 100) == [255, 128, 0]);
+}
+#[test]
+fn odd_layouts_are_refused() {
+    let bad = |k: &str, v: Value| {
+        let mut i = item(&Value::Null, 0, 0, 100, 100);
+        i[k] = v;
+        Layout::read(&doc(1, json!([i]))).is_err()
+    };
+    assert!(bad("w", json!(0)) && bad("h", json!(1.5)) && bad("zoom", json!(0.5)));
+    assert!(bad("fx", json!(1.1)) && bad("photo", json!(3)) && bad("x", Value::Null));
+    assert!(Layout::read(&doc(0, json!([]))).is_err());
+    assert!(Layout::read(&doc(21, json!([]))).is_err());
+    assert!(Layout::read(&doc(1, json!([item(&Value::Null, 0, 0, 50_000, 9_000)]))).is_err());
+}
+#[test]
+fn layouts_are_kept_and_follow_their_photos() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    put(
+        &root.join("A.RAF"),
+        &raf(&quadrants(Some(&exif(
+            "2026:11:02 10:00:00",
+            640,
+            6,
+            &classic_chrome(),
+        )))),
+    );
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let list = || call(&app, "GET", "/api/layouts", json!(null)).1;
+    let save = |b: Value| call(&app, "POST", "/api/layouts", b);
+    let items = json!([
+        item(&Value::Null, 0, 0, 100, 100),
+        item(&id, 10, 20, 300, 200)
+    ]);
+    let (status, saved) = save(json!({ "name": "  Mi   viaje ", "doc": doc(2, items.clone()) }));
+    assert_eq!(status, 200, "{saved}");
+    let l = list();
+    assert_eq!(l["layouts"][0]["name"], "Mi viaje");
+    assert_eq!(l["layouts"][0]["doc"]["items"][1]["photo"], id);
+    assert_eq!(l["layouts"][0]["doc"]["items"][0].get("photo"), None);
+    assert_eq!(l["photos"][id.as_str().unwrap()]["name"], "A");
+
+    // La foto cambia de carpeta: su identificador también, y el marco la conserva.
+    fs::create_dir_all(root.join("otra")).unwrap();
+    fs::rename(root.join("A.RAF"), root.join("otra/A.RAF")).unwrap();
+    let moved = scan(&app, &root)["photos"][0]["id"].clone();
+    assert_ne!(moved, id);
+    assert_eq!(list()["layouts"][0]["doc"]["items"][1]["photo"], moved);
+    // Si no está (un disco sin conectar, por ejemplo), el marco la recuerda.
+    fs::rename(root.join("otra/A.RAF"), d.path().join("A.RAF")).unwrap();
+    assert_eq!(scan(&app, &root)["photos"], json!([]));
+    let l = list();
+    assert_eq!(l["layouts"][0]["doc"]["items"][1]["photo"], moved);
+    assert_eq!(l["photos"][moved.as_str().unwrap()]["missing"], true);
+
+    let (_, again) = save(json!({ "id": saved["id"], "name": "Otro", "doc": doc(1, json!([])) }));
+    assert_eq!(again["id"], saved["id"]);
+    assert_eq!(list()["layouts"].as_array().unwrap().len(), 1);
+    assert_eq!(list()["photos"], json!({}));
+    // Con una foto que no existe no se guarda nada a medias.
+    let unknown = doc(1, json!([item(&json!("nadie"), 0, 0, 100, 100)]));
+    assert_eq!(
+        save(json!({ "id": saved["id"], "name": "Roto", "doc": unknown })).0,
+        400
+    );
+    assert_eq!(list()["layouts"][0]["name"], "Otro");
+    assert_eq!(
+        save(json!({ "name": " ", "doc": doc(1, json!([])) })).0,
+        400
+    );
+    assert_eq!(
+        save(json!({ "id": 999, "name": "x", "doc": doc(1, json!([])) })).0,
+        400
+    );
+    let gone = json!({ "id": saved["id"] });
+    assert_eq!(
+        call(&app, "POST", "/api/layouts/delete", gone.clone()).0,
+        200
+    );
+    assert_eq!(call(&app, "POST", "/api/layouts/delete", gone).0, 400);
+    assert_eq!(list()["layouts"], json!([]));
+}
+#[test]
+fn every_page_is_exported_without_overwriting() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    photo(&root.join("A.jpg"), 0);
+    let original = fs::read(root.join("A.jpg")).unwrap();
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let items = json!([
+        item(&id, 200, 100, 400, 200),
+        item(&Value::Null, 0, 0, 50, 50)
+    ]);
+    let (_, saved) = call(
+        &app,
+        "POST",
+        "/api/layouts",
+        json!({ "name": "Playa: 1/2", "doc": doc(2, items) }),
+    );
+    let go = |page: usize, dest: &std::path::Path, stem: &Value| {
+        call(
+            &app,
+            "POST",
+            "/api/export-layout",
+            json!({ "id": saved["id"], "page": page, "dest": dest, "root": root, "stem": stem }),
+        )
+    };
+    let (status, first) = go(0, &out, &Value::Null);
+    assert_eq!(
+        (status, &first["name"]),
+        (200, &json!("Playa- 1-2_01.jpg")),
+        "{first}"
+    );
+    assert_eq!(go(1, &out, &first["stem"]).1["name"], "Playa- 1-2_02.jpg");
+    // Otra tanda no se mezcla con la anterior.
+    let (_, second) = go(0, &out, &Value::Null);
+    assert_eq!(second["name"], "Playa- 1-2 2_01.jpg");
+    let img = develop::develop(
+        &fs::read(out.join("Playa- 1-2_02.jpg")).unwrap(),
+        None,
+        9999,
+    )
+    .unwrap();
+    assert_eq!((img.w, img.h), (400, 500));
+    assert!(near(pixel(&img, 390, 490), [255, 128, 0]));
+    assert!(
+        !near(pixel(&img, 5, 200), [255, 128, 0]),
+        "la foto sigue en la segunda página"
+    );
+    assert_eq!(go(2, &out, &Value::Null).0, 400);
+    assert_eq!(go(0, &root.join("dentro"), &Value::Null).0, 400);
+    assert_eq!(fs::read(root.join("A.jpg")).unwrap(), original);
+    // Si falta el archivo, se dice cuál y no se escribe la página.
+    fs::remove_file(root.join("A.jpg")).unwrap();
+    let (status, e) = go(0, &d.path().join("nueva"), &Value::Null);
+    assert!(
+        status >= 400 && e["error"].as_str().unwrap().contains('A'),
+        "{e}"
+    );
+    assert!(!d.path().join("nueva").exists());
+}

@@ -1,0 +1,351 @@
+// Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
+import { MAX_PAGES, TEMPLATES, applyTemplate, fitTo, frame, guides, moveTo, pageOf, pan, removePage, resize } from './layout.js';
+import { matches, sortByDate } from './filter.js';
+import { paint } from './layouts-view.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
+const SIDES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y abajo de una historia
+const TRAY = 300; // más miniaturas que estas harían lenta la bandeja
+
+export function setupEditor({ api, state, src, context, photo, back, exportPages }) {
+  let id, name, doc, scale = 1, sel = null, page = 0, inside = false, lines = {};
+  let last, undo, redo; // copias del layout, como texto
+  let template = null; // última plantilla puesta, para que los márgenes se vean al moverlos
+  let timer, dirty = false, saving = Promise.resolve(true);
+  const say = (t) => { $('y-status').textContent = t; };
+  const item = () => doc.items[sel];
+  const image = (n) => $('y-paper').children[n]?.querySelector('img');
+  const margin = () => Number($('y-margin').value), gap = () => Number($('y-gap').value);
+
+  // --- Guardado: solo, poco después de cada cambio.
+  function save() { dirty = true; say('Guardando…'); clearTimeout(timer); timer = setTimeout(flush, 400); }
+  /** Guarda lo pendiente. Devuelve si todo está a salvo. */
+  function flush() {
+    clearTimeout(timer);
+    saving = saving.then(async () => {
+      if (!dirty) return true;
+      dirty = false;
+      try { await api('/api/layouts', { id, name, doc }); if (!dirty) say('Guardado'); return true; }
+      catch (e) { dirty = true; say(`Sin guardar: ${e.message}`); return false; }
+    });
+    return saving;
+  }
+  async function leave() { return await flush() || confirm('Los últimos cambios no se han podido guardar. ¿Salir y perderlos?'); }
+  function commit() {
+    const now = JSON.stringify(doc);
+    if (now !== last) { undo.push(last); if (undo.length > 100) undo.shift(); redo = []; last = now; save(); }
+    draw();
+  }
+  const step = (from, to) => () => {
+    if (!from().length) return;
+    to().push(last);
+    last = from().pop();
+    doc = JSON.parse(last);
+    sel = null; inside = false; template = null;
+    save(); draw();
+  };
+  const goBack = step(() => undo, () => redo), goForward = step(() => redo, () => undo);
+
+  // --- Dibujo
+  function draw() {
+    const stage = $('y-stage');
+    scale = Math.max(0.05, Math.min((stage.clientHeight - 86) / doc.h, (stage.clientWidth - 60) / doc.w));
+    if (sel !== null && !doc.items[sel]) { sel = null; inside = false; }
+    page = Math.min(page, doc.pages - 1);
+    paint($('y-paper'), doc, scale, photo, src, 'large');
+    $('y-strip').style.width = `${doc.pages * doc.w * scale}px`;
+    const marks = [];
+    for (let p = 0; p < doc.pages; p++) {
+      const mark = Object.assign(el('i', `page${p === page ? ' on' : ''}`), { style: `left:${p * doc.w * scale}px;width:${doc.w * scale}px` });
+      if (doc.w * 16 === doc.h * 9 && $('y-safe').checked) { mark.classList.add('story'); mark.style.setProperty('--free', `${STORY_FREE * 100}%`); }
+      marks.push(mark);
+    }
+    if (lines.x != null) marks.push(Object.assign(el('i', 'guide'), { style: `left:${lines.x * scale}px;top:0;bottom:0;width:1px` }));
+    if (lines.y != null) marks.push(Object.assign(el('i', 'guide'), { style: `top:${lines.y * scale}px;left:0;right:0;height:1px` }));
+    if (sel !== null) {
+      const i = item(), box = Object.assign(el('div', inside ? 'chosen inside' : 'chosen'), { style: `left:${i.x * scale}px;top:${i.y * scale}px;width:${i.w * scale}px;height:${i.h * scale}px` });
+      if (!inside) box.append(...SIDES.map((s) => { const h = el('b'); h.dataset.side = s; return h; }));
+      marks.push(box);
+    }
+    $('y-over').replaceChildren(...marks);
+    drawPages();
+    drawPanel();
+  }
+  function drawPages() {
+    const list = [];
+    for (let p = 0; p < doc.pages; p++) {
+      const box = Object.assign(el('div'), { style: `width:${doc.w * scale}px` });
+      const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; template = null; draw(); } });
+      pick.setAttribute('aria-pressed', p === page);
+      box.append(pick);
+      if (doc.pages > 1) {
+        const x = Object.assign(el('button', '', '✕'), { onclick: () => { doc = removePage(doc, p); sel = null; inside = false; template = null; commit(); say(`Página ${p + 1} quitada. Puedes deshacerlo.`); } });
+        x.setAttribute('aria-label', `Quitar la página ${p + 1}`);
+        box.append(x);
+      }
+      list.push(box);
+    }
+    $('y-pages').replaceChildren(...list);
+    $('y-add').disabled = doc.pages >= MAX_PAGES;
+  }
+  function drawPanel() {
+    const i = sel === null ? null : item(), has = !!(i?.photo && photo(i.photo));
+    $('y-undo').disabled = !undo.length; $('y-redo').disabled = !redo.length;
+    $('y-frame').hidden = !i;
+    $('y-page-title').textContent = `Plantilla para la página ${page + 1}`;
+    $('y-margin-value').textContent = margin() ? `${margin().toLocaleString('es')} %` : 'Sin margen';
+    $('y-gap-value').textContent = gap() ? `${gap().toLocaleString('es')} %` : 'Juntas';
+    $('y-color').value = doc.background;
+    $('y-safe').parentElement.hidden = doc.w * 16 !== doc.h * 9;
+    if (i) {
+      $('y-frame-title').textContent = has ? photo(i.photo).name : 'Marco vacío';
+      for (const b of ['y-inside', 'y-center', 'y-shape', 'y-empty']) $(b).disabled = !has;
+      $('y-zoom').disabled = !has;
+      $('y-zoom').value = i.zoom;
+      $('y-zoom-value').textContent = `${Math.round(i.zoom * 100)} %`;
+      $('y-inside').setAttribute('aria-pressed', inside);
+      $('y-front').disabled = sel === doc.items.length - 1; $('y-back-one').disabled = sel === 0;
+    }
+    $('y-hint').textContent = inside ? 'Arrastra la foto dentro de su marco; la rueda la amplía. Esc para terminar.'
+      : i ? 'Arrastra para mover y tira de los bordes para cambiar el tamaño. Doble clic para encuadrar la foto.'
+        : doc.items.length ? 'Pulsa un marco para elegirlo, o arrastra una foto desde abajo.' : 'Elige una plantilla, o arrastra una foto desde abajo a la página.';
+    const used = new Set(doc.items.map((x) => x.photo));
+    for (const b of $('y-photos').children) b.classList.toggle('used', used.has(b.dataset.id));
+  }
+
+  // --- Fotos
+  const natural = async (p) => { const i = new Image(); i.src = src(p, 'large'); try { await i.decode(); } catch { throw new Error(`No puedo leer ${p.name}`); } return [i.naturalWidth, i.naturalHeight]; };
+  const nextEmpty = () => {
+    const free = doc.items.map((i, n) => [i, n]).filter(([i]) => !i.photo).sort(([a], [b]) => pageOf(doc, a) - pageOf(doc, b));
+    return (free.find(([i]) => pageOf(doc, i) >= page) ?? free[0])?.[1] ?? null;
+  };
+  /** Pone la foto en un marco o, si no hay ninguno, crea uno con su forma en `at` o en el centro de la página. */
+  async function place(p, target, at) {
+    if (target === null) {
+      const mine = doc, [w, h] = await natural(p);
+      if (doc !== mine) return; // se ha cambiado algo mientras llegaba la foto
+      const side = at ? 0.6 : 1 - 2 * margin() / 100 * Math.min(doc.w, doc.h) / Math.max(doc.w, doc.h);
+      const box = fitTo(frame(0, 0, doc.w * side, doc.h * side, p.id), w, h), c = at ?? { x: (page + 0.5) * doc.w, y: doc.h / 2 };
+      doc.items.push({ ...box, x: Math.round(c.x - box.w / 2), y: Math.round(c.y - box.h / 2) });
+      sel = doc.items.length - 1;
+    } else {
+      Object.assign(doc.items[target], { photo: p.id, fx: 0.5, fy: 0.5, zoom: 1 });
+      page = pageOf(doc, doc.items[target]);
+      sel = target;
+    }
+    inside = false; template = template?.page === page ? template : null;
+    commit();
+  }
+  async function pick(p) { // un clic: marco elegido, primer hueco o marco nuevo
+    const target = sel ?? nextEmpty(), was = target !== null && !doc.items[target].photo;
+    await place(p, target);
+    if (was) { sel = nextEmpty(); if (sel !== null) page = pageOf(doc, item()); draw(); reveal(); }
+  }
+  function reveal() { // el marco elegido puede quedar fuera de la vista
+    if (sel === null) return;
+    const s = $('y-stage'), left = item().x * scale, right = left + item().w * scale;
+    if (left < s.scrollLeft || right > s.scrollLeft + s.clientWidth - 48) s.scrollTo({ left: left - 24, behavior: 'smooth' });
+  }
+  const safely = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
+  function drawTray() {
+    const albums = $('y-album').value, c = { text: $('y-text').value.trim(), album: albums ? Number(albums) : null, warn: false };
+    const all = sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, context())), false);
+    $('y-photos').replaceChildren(...all.slice(0, TRAY).map((p) => {
+      const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
+      b.title = p.name; b.dataset.id = p.id;
+      b.append(img);
+      // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
+      b.onpointerdown = (e) => { if (e.button === 0) drag(e, b, p); };
+      b.onclick = (e) => { if (e.detail === 0) safely(pick)(p); }; // con el teclado
+      return b;
+    }));
+    if (!all.length) $('y-photos').append(el('p', 'dim', state.photos.length ? 'Ninguna foto coincide.' : 'Abre una carpeta en la pestaña Fotos para tener aquí tus fotos.'));
+    else if (all.length > TRAY) $('y-photos').append(el('p', 'dim', `Se ven ${TRAY} de ${all.length}. Busca para encontrar el resto.`));
+    drawPanel();
+  }
+  function drag(e, b, p) {
+    let ghost = null, over = null;
+    b.setPointerCapture(e.pointerId);
+    const target = (m) => {
+      const r = $('y-stage').getBoundingClientRect();
+      return m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom ? where(m) : null;
+    };
+    b.onpointermove = (m) => {
+      if (!ghost) {
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return;
+        ghost = Object.assign(new Image(), { id: 'y-ghost', src: src(p, 'thumb') });
+        document.body.append(ghost);
+      }
+      Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
+      const at = target(m);
+      over = at && hit(at);
+      [...$('y-paper').children].forEach((f, n) => f.classList.toggle('over', n === over));
+    };
+    b.onpointerup = b.onpointercancel = (u) => {
+      b.onpointermove = b.onpointerup = b.onpointercancel = null;
+      const moved = !!ghost;
+      ghost?.remove();
+      for (const f of $('y-paper').children) f.classList.remove('over');
+      if (u.type === 'pointercancel') return;
+      if (!moved) return safely(pick)(p);
+      const at = target(u);
+      if (!at) return;
+      page = Math.min(doc.pages - 1, Math.max(0, Math.floor(at.x / doc.w)));
+      safely(place)(p, hit(at), at);
+    };
+  }
+
+  // --- Ratón y teclado sobre la tira
+  const where = (e) => { const r = $('y-paper').getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
+  const hit = ({ x, y }) => { const n = doc.items.findLastIndex((i) => x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h); return n < 0 ? null : n; };
+  $('y-strip').onpointerdown = (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    document.activeElement?.blur?.();
+    const from = where(e), side = e.target.dataset?.side, found = side ? sel : hit(from);
+    if (!(inside && found === sel)) inside = false;
+    sel = found;
+    page = Math.min(doc.pages - 1, Math.max(0, found === null || side ? page : pageOf(doc, item())));
+    if (found === null) page = Math.min(doc.pages - 1, Math.max(0, Math.floor(from.x / doc.w)));
+    draw();
+    if (found === null) return;
+    const start = { ...item() }, img = image(sel), tol = 7 / scale, snap = guides(doc, sel, margin()), strip = $('y-strip');
+    let moved = false;
+    strip.setPointerCapture(e.pointerId);
+    strip.onpointermove = (m) => {
+      if (m.pointerId !== e.pointerId) return;
+      const at = where(m), dx = at.x - from.x, dy = at.y - from.y;
+      if (!moved && Math.hypot(dx, dy) * scale < 3) return;
+      moved = true;
+      if (inside) { if (img?.naturalWidth) Object.assign(item(), pan(img.naturalWidth, img.naturalHeight, start, dx, dy)); }
+      else {
+        const { lines: near, ...o } = side ? resize(start, side, dx, dy, { free: m.shiftKey, lines: snap, tol, maxW: doc.w * doc.pages, maxH: doc.h * 2 }) : moveTo(start, start.x + dx, start.y + dy, snap, tol);
+        Object.assign(item(), o);
+        lines = near;
+      }
+      draw();
+    };
+    strip.onpointerup = strip.onpointercancel = (u) => {
+      if (u.pointerId !== e.pointerId) return;
+      strip.onpointermove = strip.onpointerup = strip.onpointercancel = null;
+      lines = {};
+      if (u.type === 'pointercancel') Object.assign(item(), start);
+      if (moved) template = null;
+      commit();
+    };
+  };
+  const toggleInside = () => { if (sel !== null && image(sel)) { inside = !inside; draw(); } };
+  $('y-strip').ondblclick = (e) => { if (hit(where(e)) === sel) toggleInside(); };
+  let wheel;
+  $('y-stage').addEventListener('wheel', (e) => {
+    if (inside && hit(where(e)) === sel) {
+      e.preventDefault();
+      item().zoom = Math.min(4, Math.max(1, Math.round((item().zoom - Math.sign(e.deltaY) * 0.05) * 100) / 100));
+      draw();
+      clearTimeout(wheel);
+      wheel = setTimeout(commit, 300);
+    } else if (!e.shiftKey && e.deltaY) { e.preventDefault(); $('y-stage').scrollLeft += e.deltaY; }
+  }, { passive: false });
+  $('y-photos').addEventListener('wheel', (e) => { if (e.deltaY && !e.shiftKey) { e.preventDefault(); $('y-photos').scrollLeft += e.deltaY; } }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if ($('layouts').hidden || $('y-editor').hidden || document.querySelector('dialog[open]')) return;
+    const typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]),select');
+    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && !typing && (key === 'z' || key === 'y')) (key === 'y' || e.shiftKey ? goForward : goBack)();
+    else if (typing || e.altKey) return;
+    else if (e.key === 'Escape') { if (inside) inside = false; else sel = null; draw(); }
+    else if (sel === null) return;
+    else if (ctrl && key === 'd') duplicate();
+    else if (ctrl) return;
+    else if (e.key === 'Delete' || e.key === 'Backspace') remove();
+    else if (e.key.startsWith('Arrow') && e.target.type !== 'range') {
+      const d = e.shiftKey ? 10 : 1, [x, y] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
+      item().x += x; item().y += y; template = null;
+      commit();
+    } else return;
+    e.preventDefault();
+  });
+
+  // --- Panel
+  const change = (fn) => () => { if (sel === null) return; fn(item()); template = null; commit(); };
+  const remove = change(() => { doc.items.splice(sel, 1); sel = null; inside = false; });
+  const duplicate = change((i) => { doc.items.push({ ...i, x: i.x + 40, y: i.y + 40 }); sel = doc.items.length - 1; });
+  const layer = (by) => change((i) => { const to = sel + by; if (to < 0 || to >= doc.items.length) return; doc.items.splice(sel, 1); doc.items.splice(to, 0, i); sel = to; });
+  $('y-delete').onclick = remove;
+  $('y-copy').onclick = duplicate;
+  $('y-front').onclick = layer(1);
+  $('y-back-one').onclick = layer(-1);
+  $('y-inside').onclick = toggleInside;
+  $('y-center').onclick = change((i) => Object.assign(i, { fx: 0.5, fy: 0.5, zoom: 1 }));
+  $('y-empty').onclick = change((i) => { Object.assign(i, { photo: null, fx: 0.5, fy: 0.5, zoom: 1 }); inside = false; });
+  $('y-shape').onclick = () => { const img = image(sel); if (img?.naturalWidth) change((i) => Object.assign(i, fitTo(i, img.naturalWidth, img.naturalHeight)))(); };
+  $('y-fill').onclick = change((i) => Object.assign(i, { x: pageOf(doc, i) * doc.w, y: 0, w: doc.w, h: doc.h }));
+  $('y-zoom').oninput = () => { if (sel !== null) { item().zoom = Number($('y-zoom').value); draw(); } };
+  $('y-zoom').onchange = () => commit();
+  $('y-color').oninput = () => { doc.background = $('y-color').value; draw(); };
+  $('y-color').onchange = () => commit();
+  $('y-white').onclick = () => { doc.background = '#ffffff'; commit(); };
+  $('y-black').onclick = () => { doc.background = '#000000'; commit(); };
+  $('y-safe').onchange = () => draw();
+  $('y-add').onclick = () => { if (doc.pages >= MAX_PAGES) return; doc.pages++; page = doc.pages - 1; sel = null; inside = false; template = null; commit(); $('y-stage').scrollLeft = $('y-stage').scrollWidth; };
+  function useTemplate(t) {
+    try {
+      const r = applyTemplate(doc, page, t.id, margin(), gap());
+      doc = r.doc;
+      sel = null; inside = false; template = { id: t.id, page };
+      commit();
+      if (r.left) say(`${r.left === 1 ? 'Una foto no cabe' : `${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? 'ha salido' : 'han salido'} de la página. Puedes deshacerlo.`);
+    } catch (e) { say(e.message); }
+  }
+  $('y-templates').append(...TEMPLATES.map((t) => {
+    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(t) }), view = el('span', t.id === 'wide' ? 'mini two' : 'mini');
+    b.setAttribute('aria-label', t.label);
+    const w = t.id === 'wide' ? 64 : 32, m = applyTemplate({ w, h: 40, pages: 2, background: '#ffffff', items: [] }, 0, t.id === 'wide' ? 'one' : t.id, 8, 6).doc.items;
+    view.append(...m.map((i) => Object.assign(el('i'), { style: `left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px` })));
+    b.append(view);
+    return b;
+  }));
+  for (const s of ['y-margin', 'y-gap']) {
+    $(s).value = localStorage.getItem(s) ?? $(s).value;
+    $(s).oninput = () => {
+      localStorage.setItem(s, $(s).value);
+      if (template) doc = applyTemplate(doc, template.page, template.id, margin(), gap()).doc;
+      draw();
+    };
+    $(s).onchange = () => commit();
+  }
+  $('y-undo').onclick = goBack;
+  $('y-redo').onclick = goForward;
+  $('y-name').onchange = () => { const v = $('y-name').value.trim(); if (v) { name = v; save(); } else $('y-name').value = name; };
+  $('y-name').onkeydown = (e) => { if (e.key === 'Enter') $('y-name').blur(); };
+  $('y-back').onclick = async () => { if (await leave()) back(); };
+  $('y-out').onclick = async () => { if (await flush()) exportPages({ id, name, doc }); };
+  let writing;
+  $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(drawTray, 200); };
+  $('y-album').onchange = drawTray;
+  new ResizeObserver(() => { if (doc && !$('y-editor').hidden && $('y-stage').clientHeight) draw(); }).observe($('y-stage'));
+
+  function refresh() {
+    const keep = $('y-album').value;
+    $('y-album').replaceChildren(new Option('Todas las fotos', ''), ...state.albums.map((a) => new Option(a.name, a.id)));
+    $('y-album').value = keep;
+    if ($('y-album').selectedIndex < 0) $('y-album').value = '';
+    draw();
+    drawTray();
+  }
+  return {
+    leave, refresh, say,
+    open(l) {
+      ({ id, name } = l);
+      doc = structuredClone(l.doc);
+      last = JSON.stringify(doc); undo = []; redo = []; dirty = false;
+      sel = null; page = 0; inside = false; template = null; lines = {};
+      $('y-name').value = name;
+      say('');
+      $('y-stage').scrollLeft = 0;
+      refresh();
+    },
+  };
+}
