@@ -124,6 +124,50 @@ export function removePage(doc, page) {
   d.pages--;
   return d;
 }
+/** Páginas que van juntas porque una foto pasa de una a otra, como [primera, cuántas]. */
+export function blocks(d) {
+  const joined = new Set(); // páginas unidas a la siguiente
+  for (const i of d.items) {
+    const last = Math.min(d.pages, Math.ceil((i.x + i.w - 2) / d.w)) - 1;
+    for (let p = Math.max(0, Math.floor((i.x + 2) / d.w)); p < last; p++) joined.add(p);
+  }
+  const out = [];
+  for (let p = 0; p < d.pages; p++) if (joined.has(p - 1)) out.at(-1)[1]++; else out.push([p, 1]);
+  return out;
+}
+const blockAt = (list, page) => list.findIndex(([p, n]) => page >= p && page < p + n);
+/** Mueve una página un sitio (`by` es −1 o 1), con las que comparten foto con ella. Null si ya está en el extremo. */
+export function movePage(doc, page, by) {
+  const list = blocks(doc), at = blockAt(list, page), to = at + by;
+  if (!list[to]) return null;
+  const d = structuredClone(doc), [first, second] = by < 0 ? [list[to], list[at]] : [list[at], list[to]];
+  doc.items.forEach((i, n) => {
+    const b = list[blockAt(list, pageOf(doc, i))];
+    d.items[n].x += (b === first ? second[1] : b === second ? -first[1] : 0) * d.w;
+  });
+  return { doc: d, page: page + by * list[to][1] };
+}
+/** Repite una página a continuación, con las que comparten foto con ella. */
+export function copyPage(doc, page) {
+  const d = structuredClone(doc), list = blocks(doc), [first, count] = list[blockAt(list, page)];
+  if (d.pages + count > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
+  const copies = [];
+  doc.items.forEach((i, n) => {
+    const p = pageOf(doc, i);
+    if (p >= first && p < first + count) copies.push({ ...i, x: i.x + count * d.w });
+    else if (p >= first + count) d.items[n].x += count * d.w;
+  });
+  d.items.push(...copies);
+  d.pages += count;
+  return { doc: d, page: page + count };
+}
+/** Cambia dos fotos de marco, cada una con su encuadre. */
+export function swap(doc, a, b) {
+  const d = structuredClone(doc), of = ({ photo, fx, fy, zoom }) => ({ photo, fx, fy, zoom });
+  Object.assign(d.items[a], of(doc.items[b]));
+  Object.assign(d.items[b], of(doc.items[a]));
+  return d;
+}
 /** El marco más grande con la forma de la foto que cabe centrado en otro. */
 export function fitTo(i, w, h) {
   const s = Math.min(i.w / w, i.h / h), nw = Math.max(8, Math.round(w * s)), nh = Math.max(8, Math.round(h * s));
@@ -137,11 +181,12 @@ export function grow(i, k, maxW, maxH) {
   return { x: Math.round(i.x + (i.w - w) / 2), y: Math.round(i.y + (i.h - h) / 2), w, h };
 }
 
-/** Líneas a las que se pegan los marcos: bordes, centros y margen de cada página, y los demás marcos. */
+/** Líneas a las que se pegan los marcos: bordes, centros y margen de cada página, y los demás marcos con su separación. */
 export function guides(d, skip, margin = d.margin ?? 0) {
   const m = Math.round(Math.min(d.w, d.h) * margin / 100), x = [], y = [0, d.h / 2, d.h, m, d.h - m];
   for (let p = 0; p < d.pages; p++) x.push(p * d.w, (p + 0.5) * d.w, (p + 1) * d.w, p * d.w + m, (p + 1) * d.w - m);
-  d.items.forEach((i, n) => { if (!skip.includes(n)) { x.push(i.x, i.x + i.w / 2, i.x + i.w); y.push(i.y, i.y + i.h / 2, i.y + i.h); } });
+  const g = pixels(d, d.gap ?? 0), around = (at, size) => [at, at + size / 2, at + size, ...(g ? [at - g, at + size + g] : [])];
+  d.items.forEach((i, n) => { if (!skip.includes(n)) { x.push(...around(i.x, i.w)); y.push(...around(i.y, i.h)); } });
   return { x, y };
 }
 /** La línea más cercana a alguno de los puntos, si está a menos de `tol`: cuánto hay que mover y dónde está. */
