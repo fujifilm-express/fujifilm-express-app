@@ -29,12 +29,14 @@ export function fitText(i, middle = false) {
   return Object.assign(i, { x: Math.round(i.x + (i.w - w) * at), y: Math.round(i.y + (middle ? (i.h - h) / 2 : 0)), w, h });
 }
 const light = (hex) => { const [r, g, b] = [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16)); return r * 0.3 + g * 0.59 + b * 0.11 > 140; };
+/** Sombra como la de text.rs: 0,04 hacia abajo y sigma 0,12, que en CSS es la mitad del difuminado. */
+export const shadow = (i, scale = 1) => (i.shadow ? `0 ${0.04 * i.size * scale}px ${0.24 * i.size * scale}px rgba(${light(i.color) ? '0,0,0' : '255,255,255'},.6)` : 'none');
 /** Un texto nuevo en el centro de la página. Sigue el estilo del último que haya. */
 export function newText(doc, page) {
   const x = (page + 0.5) * doc.w, y = doc.h / 2, like = doc.items.findLast((i) => i.text != null);
   const photo = doc.items.some((i) => i.photo && x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h);
   const { font, align } = like ?? { font: 'modern', align: 'center' };
-  const i = { ...frame(x, y, 0, 0), text: WORD, font, size: Math.round(doc.w * 0.09), align: 'center', color: photo || !light(doc.background) ? '#ffffff' : '#000000' };
+  const i = { ...frame(x, y, 0, 0), text: WORD, font, size: Math.round(doc.w * 0.09), align: 'center', color: photo || !light(doc.background) ? '#ffffff' : '#000000', ...(photo && { shadow: true }) };
   return Object.assign(fitText(i, true), { align });
 }
 
@@ -63,7 +65,9 @@ export function setupText(box, { item, edit, say }) {
   });
   const sides = [['left', 'A la izquierda'], ['center', 'Centrado'], ['right', 'A la derecha']].map(([a, name]) => iconButton(`align-${a}`, name, () => edit((i) => { i.align = a; }, true)));
   row.append(...sides, ...plain, color);
-  box.append(words, fonts, label, row);
+  const under = Object.assign(el('input'), { id: 't-shadow', type: 'checkbox', onchange: () => edit((i) => { if (under.checked) i.shadow = true; else delete i.shadow; }, true) }), check = el('label', 'check');
+  check.append(under, ' Sombra');
+  box.append(words, fonts, label, row, check);
 
   let typing, unit = 1080;
   words.oninput = (e) => {
@@ -89,6 +93,7 @@ export function setupText(box, { item, edit, say }) {
       size.value = i.size / doc.w * 100;
       shown.textContent = Math.round(i.size);
       color.value = i.color;
+      under.checked = !!i.shadow;
       for (const b of fonts.children) b.setAttribute('aria-pressed', b.dataset.font === i.font);
       sides.forEach((b, n) => b.setAttribute('aria-pressed', ['left', 'center', 'right'][n] === i.align));
     },

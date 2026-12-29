@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyOwn, applyTemplate, blank, frame, isHole, linked, space, spacing, toTemplate } from '../layout.js';
-import { FONTS, LINE, clean } from '../layout-text.js';
+import { FONTS, LINE, clean, shadow } from '../layout-text.js';
 
 const text = (x, y, w, h, words = 'Hola') => ({ ...frame(x, y, w, h), text: words, font: 'modern', size: 100, color: '#000000', align: 'center' });
 const doc = (pages, items) => ({ ...blank(1080, 1350, pages), margin: 5, gap: 2, items });
@@ -45,4 +45,10 @@ test('una plantilla propia lleva su texto, salvo que la página ya tenga', () =>
   const mine = applyOwn(doc(1, [text(0, 0, 200, 100, 'El mío'), frame(0, 0, 500, 500, 'b')]), 0, own);
   assert.deepEqual(mine.doc.items.map((i) => i.text ?? i.photo), ['b', 'El mío']);
   assert.equal(mine.left, 0);
+});
+test('la sombra contrasta con el color y crece con el tamaño', () => {
+  const t = { ...text(0, 0, 100, 100), shadow: true };
+  assert.equal(shadow({ ...t, shadow: undefined }), 'none');
+  assert.equal(shadow({ ...t, color: '#ffffff' }), '0 4px 24px rgba(0,0,0,.6)');
+  assert.equal(shadow(t, 0.5), '0 2px 12px rgba(255,255,255,.6)');
 });

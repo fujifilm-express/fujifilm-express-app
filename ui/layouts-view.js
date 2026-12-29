@@ -1,7 +1,7 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
 import { FORMATS } from './canvas.js';
 import { MAX_PAGES, blank, fitTo, frame, isHole, isText, part } from './layout.js';
-import { LINE, family } from './layout-text.js';
+import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +20,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
       if (!box.classList.contains('words')) box.replaceChildren();
       box.className = `frame words${item.text ? '' : ' vacant'}`;
       box.dataset.text = item.text ? '' : 'Texto';
-      Object.assign(box.style, { font: `${item.size * scale}px/${LINE} ${family(item.font)}`, color: item.color, textAlign: item.align });
+      Object.assign(box.style, { font: `${item.size * scale}px/${LINE} ${family(item.font)}`, color: item.color, textAlign: item.align, textShadow: shadow(item, scale) });
       if (box.textContent !== item.text) box.textContent = item.text;
       return;
     }

@@ -119,3 +119,31 @@ fn odd_texts_are_refused() {
     let doc = json!({ "w": 400, "h": 500, "pages": 1, "background": "#ffffff", "items": [both] });
     assert!(Layout::read(&doc).is_err());
 }
+#[test]
+fn a_shadow_goes_around_the_text_and_into_the_next_page() {
+    let mut v = text("H", "heavy", 100., "center");
+    (v["color"], v["shadow"]) = (json!("#ffffff"), json!(true));
+    let draw = |v: &Value| {
+        let mut out = white(300, 200);
+        let t = Text::read(v).unwrap().unwrap();
+        t.draw(&mut out, 0., 0., 300.).unwrap();
+        out
+    };
+    let out = draw(&v);
+    let at = |x: usize, y: usize| out.px[(y * 300 + x) * 3];
+    // Negra y suave entre los palos de la H, y nada lejos.
+    assert!((60..230).contains(&at(150, 30)), "{}", at(150, 30));
+    assert_eq!((at(2, 100), at(297, 100)), (255, 255));
+    v["shadow"] = json!(false);
+    assert!(draw(&v).px.iter().all(|p| *p == 255));
+    // La caja termina justo en el borde de la página: solo pasa la sombra.
+    v["shadow"] = json!(true);
+    (v["x"], v["w"]) = (json!(310), json!(90));
+    let l = Layout::read(
+        &json!({ "w": 400, "h": 500, "pages": 2, "background": "#ffffff", "items": [v] }),
+    )
+    .unwrap();
+    assert_eq!(l.on_page(1).count(), 1);
+    assert_eq!(Layout::read(&l.json()).unwrap().json(), l.json());
+    assert_eq!(l.json()["items"][0]["shadow"], true);
+}
