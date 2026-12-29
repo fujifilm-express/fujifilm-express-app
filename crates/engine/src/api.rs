@@ -6,6 +6,7 @@ use crate::{
     library::Library,
     mobile::Mobile,
     paths,
+    presets::{self, Presets},
     recipe::Recipe,
     update, xraw,
 };
@@ -79,6 +80,7 @@ const DESKTOP: &[(&str, &str)] = files![
     "canvas.js",
     "canvas-view.js",
     "editors-view.js",
+    "camera-view.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -117,6 +119,7 @@ pub struct Native {
 pub struct App {
     pub lib: Arc<Library>,
     importer: Arc<Importer>,
+    presets: Presets,
     pub mobile: Mobile,
     native: Option<Native>,
     updates: PathBuf,
@@ -127,6 +130,11 @@ impl App {
         Ok(Arc::new(Self {
             lib: Arc::new(Library::open(data)?),
             importer: Arc::default(),
+            presets: Presets::new(
+                Box::new(presets::System),
+                data.join("camera-backups"),
+                Duration::from_millis(100),
+            ),
             mobile: Mobile::new(mobile_port)?,
             native,
             updates: data.join("updates"),
@@ -136,9 +144,9 @@ impl App {
     pub fn spawn(&self, work: impl FnOnce() + Send + 'static) {
         self.mobile.runtime.spawn_blocking(work);
     }
-    /// Hay una copia en marcha: conviene avisar antes de cerrar.
+    /// Hay una copia o una escritura en la cámara en marcha: conviene avisar antes de cerrar.
     pub fn busy(&self) -> bool {
-        self.importer.busy()
+        self.importer.busy() || self.presets.busy()
     }
 
     pub fn desktop_request(self: &Arc<Self>, r: &Request) -> Response {
@@ -277,7 +285,9 @@ impl App {
         let setup = update::download(version, &self.updates)?;
         // Se comprueba después de descargar: ha podido empezar mientras tanto.
         if self.busy() {
-            return err("Hay una importación en marcha. Espera a que termine para actualizar");
+            return err(
+                "Hay una importación o una escritura en la cámara en marcha. Espera a que termine para actualizar",
+            );
         }
         update::launch(&setup, &folder)?;
         let me = self.clone();
@@ -338,6 +348,12 @@ impl App {
             ("POST", "/api/open") => {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;
                 ok
+            }
+            ("GET", "/api/camera") => self.presets.read(lib)?,
+            ("POST", "/api/camera/write") => self.presets.write(lib, &b["slots"])?,
+            ("GET", "/api/camera/backups") => self.presets.backups()?,
+            ("POST", "/api/camera/restore") => {
+                self.presets.restore(b["backup"].as_str().unwrap_or(""))?
             }
             ("GET", "/api/xraw") => xraw::status()?,
             ("POST", "/api/xraw/launch") => {

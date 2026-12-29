@@ -9,6 +9,7 @@ import { openRetouch, toneOnly } from './retouch-view.js';
 import { setupXraw, openXraw } from './xraw-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
+import { setupCamera } from './camera-view.js';
 import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -290,6 +291,7 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
 }));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
+const camera = setupCamera({ api });
 setupPhone({ api });
 const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt('Carpeta'));
 const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });
@@ -348,6 +350,7 @@ $('p-copy').onclick = plannerAction(async () => {
   $('p-status').textContent = 'Copiado';
 });
 $('p-print').onclick = () => window.print();
+$('p-camera').onclick = plannerAction(() => camera.open());
 $('p-close').onclick = () => $('planner').close();
 $('planner').onclose = render;
 let editing = null; // firma de la receta sin fotos que se modifica, o null si es nueva
