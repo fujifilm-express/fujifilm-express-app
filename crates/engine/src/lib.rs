@@ -7,6 +7,7 @@ pub mod editors;
 pub mod error;
 pub mod exif;
 pub mod importer;
+pub mod layout;
 pub mod library;
 pub mod mobile;
 pub mod paths;

@@ -14,6 +14,7 @@ import { families, familyOf, versionName, describe } from './recipe-groups.js';
 import { drawRecipes, setupRecipe } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
+import { setupLayouts } from './layouts-view.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -333,6 +334,8 @@ const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.rep
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas }) });
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
+const layouts = setupLayouts({ api, state, src, context, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') });
+$('sel-layout').onclick = () => layouts.create(state.shown.filter((p) => state.selected.has(p.id)));
 $('x-close').onclick = () => $('exporter').close();
 $('exporter').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la foto en curso
 $('x-form').onsubmit = async (e) => {

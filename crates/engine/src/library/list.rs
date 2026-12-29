@@ -1,8 +1,8 @@
 //! Lo que ve la galería: fotos, recetas agrupadas, álbumes y posiciones.
 use super::{
-    Library, column, edit_tag, edited_folder, pairs,
+    Library, column, edited_folder, pairs,
     slots::{Slot, slot_list},
-    under,
+    under, version,
 };
 use crate::{
     collection,
@@ -252,7 +252,7 @@ impl Library {
                 .collect();
             photos.push(json!({
                 "id": p.id, "name": base, "folder": folder, "edited": p.edited,
-                "version": format!("{}-{}{}", p.size, p.mtime.round() as i64, edit_tag(edit.map(String::as_str))), "formats": formats,
+                "version": version(p.size, p.mtime, edit.map(String::as_str)), "formats": formats,
                 "taken": p.taken, "camera": p.camera, "lens": p.lens, "iso": p.iso, "aperture": p.aperture.map(recipe::num), "shutter": p.shutter, "focal": p.focal.map(recipe::num),
                 "warnings": serde_json::from_str::<Value>(&p.warnings).unwrap_or_else(|_| json!([])), "recipe": g.map(|g| &g.id),
                 "edit": edit.and_then(|e| serde_json::from_str::<Value>(e).ok()), "albums": albums.remove(&p.id).unwrap_or_default(), "tags": tags.remove(&p.id).unwrap_or_default(),

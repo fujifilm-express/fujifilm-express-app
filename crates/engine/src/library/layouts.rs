@@ -1,0 +1,228 @@
+//! Layouts guardados en la biblioteca y su exportación.
+use super::{
+    Library,
+    output::{export_folder, write_new},
+    version,
+};
+use crate::{
+    develop,
+    error::{Error, Result, err},
+    exif,
+    layout::Layout,
+};
+use rusqlite::params;
+use serde_json::{Map, Value, json};
+use std::path::Path;
+
+/// Cada foto va en su fila: si se mueve de carpeta, su marco la sigue; si desaparece de la biblioteca, queda vacío.
+pub const SCHEMA: &str = "
+  CREATE TABLE IF NOT EXISTS layouts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS layout_photos (
+    layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, item INTEGER NOT NULL,
+    photo TEXT REFERENCES photos(id) ON DELETE SET NULL ON UPDATE CASCADE, PRIMARY KEY (layout, item));";
+
+impl Library {
+    pub fn layouts(&self) -> Result<Value> {
+        let db = self.db();
+        let mut layouts = Vec::new();
+        let mut q = db
+            .prepare("SELECT id, name, updated, doc FROM layouts ORDER BY updated DESC, id DESC")?;
+        let rows = q.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut held = db.prepare(
+            "SELECT item, photo FROM layout_photos WHERE layout = ? AND photo IS NOT NULL",
+        )?;
+        for row in rows {
+            let (id, name, updated, doc) = row?;
+            let mut doc: Value = serde_json::from_str(&doc)?;
+            for p in held.query_map([id], |r| {
+                Ok((r.get::<_, i64>(0)? as usize, r.get::<_, String>(1)?))
+            })? {
+                let (n, photo) = p?;
+                if let Some(i) = doc["items"].get_mut(n) {
+                    i["photo"] = json!(photo);
+                }
+            }
+            layouts.push(json!({ "id": id, "name": name, "updated": updated, "doc": doc }));
+        }
+        // Pueden ser de otra carpeta que la abierta, así que sus datos van aparte.
+        let mut photos = Map::new();
+        let mut q = db.prepare("SELECT DISTINCT p.id, p.stem, p.size, p.mtime, p.missing, e.settings FROM layout_photos l JOIN photos p ON p.id = l.photo LEFT JOIN edits e ON e.photo = p.id")?;
+        let rows = q.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, bool>(4)?,
+                r.get::<_, Option<String>>(5)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, stem, size, mtime, missing, edit) = row?;
+            let name = Path::new(&stem)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let v = json!({ "id": id, "name": name, "version": version(size, mtime, edit.as_deref()), "missing": missing });
+            photos.insert(id, v);
+        }
+        Ok(json!({ "layouts": layouts, "photos": photos }))
+    }
+
+    /// Guarda un layout nuevo o, con `id`, los cambios de uno que ya existe.
+    pub fn save_layout(&self, b: &Value) -> Result<Value> {
+        let name: String = b["name"]
+            .as_str()
+            .unwrap_or("")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(80)
+            .collect();
+        if name.is_empty() {
+            return err("Escribe un nombre");
+        }
+        let layout = Layout::read(&b["doc"])?;
+        let doc = layout.json().to_string();
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let id = match b.get("id").filter(|i| !i.is_null()) {
+            None => {
+                tx.execute(
+                    "INSERT INTO layouts (name, updated, doc) VALUES (?, unixepoch(), ?)",
+                    params![name, doc],
+                )?;
+                tx.last_insert_rowid()
+            }
+            Some(id) => {
+                let id = id
+                    .as_i64()
+                    .ok_or_else(|| Error::new("Layout desconocido"))?;
+                if tx.execute(
+                    "UPDATE layouts SET name = ?, updated = unixepoch(), doc = ? WHERE id = ?",
+                    params![name, doc, id],
+                )? == 0
+                {
+                    return err("Ese layout ya no existe");
+                }
+                tx.execute("DELETE FROM layout_photos WHERE layout = ?", [id])?;
+                id
+            }
+        };
+        for (n, item) in layout.items.iter().enumerate() {
+            let Some(photo) = &item.photo else { continue };
+            // Se guarda solo si la foto sigue en la biblioteca.
+            if tx.execute(
+                "INSERT INTO layout_photos SELECT ?, ?, id FROM photos WHERE id = ?",
+                params![id, n as i64, photo],
+            )? == 0
+            {
+                return err("Una de las fotos ya no está en la biblioteca");
+            }
+        }
+        tx.commit()?;
+        Ok(json!({ "id": id }))
+    }
+    pub fn delete_layout(&self, b: &Value) -> Result<Value> {
+        if self
+            .db()
+            .execute("DELETE FROM layouts WHERE id = ?", [b["id"].as_i64()])?
+            == 0
+        {
+            return err("Ese layout ya no existe");
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Exporta una página, contada desde 0. La primera elige un nombre libre para todas, que se devuelve en `stem`.
+    pub fn export_layout(&self, b: &Value) -> Result<Value> {
+        let all = self.layouts()?;
+        let saved = all["layouts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|l| l["id"] == b["id"])
+            .ok_or_else(|| Error::new("Ese layout ya no existe"))?;
+        let layout = Layout::read(&saved["doc"])?;
+        let page = b["page"]
+            .as_u64()
+            .map(|p| p as usize)
+            .filter(|p| *p < layout.pages)
+            .ok_or_else(|| Error::new("Esa página no existe"))?;
+        let mut out = layout.blank();
+        // De una en una: cada foto a tamaño completo ocupa bastante memoria.
+        for item in layout.on_page(page) {
+            let Some(id) = &item.photo else { continue };
+            let name = || {
+                all["photos"][id]["name"]
+                    .as_str()
+                    .unwrap_or("una foto")
+                    .to_owned()
+            };
+            let jpeg = exif::read_jpeg(&self.file(id)?)
+                .map_err(|e| Error::new(format!("{}: {e}", name())))?;
+            let photo = develop::develop(&jpeg, self.edit(id)?.as_ref(), usize::MAX)
+                .map_err(|e| Error::new(format!("{}: {e}", name())))?;
+            layout.paste(&mut out, &photo, item, page)?;
+        }
+        let data = out.jpeg(95, true, None)?;
+        let folder = export_folder(b)?;
+        let file = |stem: &str, page: usize| {
+            if layout.pages == 1 {
+                stem.to_owned()
+            } else {
+                format!("{stem}_{:02}", page + 1)
+            }
+        };
+        let stem = match b["stem"].as_str() {
+            Some(s) => file_name(s),
+            None => {
+                let base = file_name(saved["name"].as_str().unwrap_or(""));
+                let taken = |s: &str| {
+                    (0..layout.pages).any(|p| folder.join(format!("{}.jpg", file(s, p))).exists())
+                };
+                let mut stem = base.clone();
+                let mut n = 2;
+                while taken(&stem) {
+                    stem = format!("{base} {n}");
+                    n += 1;
+                }
+                stem
+            }
+        };
+        Ok(json!({ "name": write_new(&folder, &file(&stem, page), &data)?, "stem": stem }))
+    }
+}
+
+/// Un nombre que Windows admite como archivo.
+fn file_name(s: &str) -> String {
+    let clean: String = s
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim_matches([' ', '.']);
+    let device = clean.split('.').next().unwrap_or("").to_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&device.as_str())
+        || (device.len() == 4
+            && (device.starts_with("COM") || device.starts_with("LPT"))
+            && device.ends_with(|c: char| c.is_ascii_digit()));
+    if clean.is_empty() || reserved {
+        format!("Layout {clean}").trim_end().to_owned()
+    } else {
+        clean.to_owned()
+    }
+}

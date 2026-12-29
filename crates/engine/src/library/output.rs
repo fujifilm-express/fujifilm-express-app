@@ -110,6 +110,11 @@ impl Library {
             })
             .optional()?)
     }
+    pub(super) fn edit(&self, id: &str) -> Result<Option<Edit>> {
+        Ok(self
+            .edit_of(id)?
+            .and_then(|e| serde_json::from_str(&e).ok()))
+    }
     /// Guarda el retoque de una foto (null lo quita). El original no cambia: son solo ajustes.
     pub fn save_edit(&self, id: &str, input: &Value) -> Result<Value> {
         self.file(id)?;
@@ -176,9 +181,7 @@ impl Library {
         };
         let folder = export_folder(b)?;
         let jpeg = exif::read_jpeg(&file)?;
-        let edit: Option<Edit> = self
-            .edit_of(id)?
-            .and_then(|e| serde_json::from_str(&e).ok());
+        let edit = self.edit(id)?;
         let img = develop::develop(&jpeg, edit.as_ref(), max)?;
         let data = img.jpeg(
             quality,
@@ -212,10 +215,7 @@ impl Library {
         // De una en una: cada foto a tamaño completo ocupa bastante memoria.
         for ((id, file, at), cell) in photos.iter().zip(cells) {
             let jpeg = exif::read_jpeg(file)?;
-            let edit: Option<Edit> = self
-                .edit_of(id)?
-                .and_then(|e| serde_json::from_str(&e).ok());
-            let img = develop::develop(&jpeg, edit.as_ref(), usize::MAX)?;
+            let img = develop::develop(&jpeg, self.edit(id)?.as_ref(), usize::MAX)?;
             let mut base = match out.take() {
                 Some(o) => o,
                 None => canvas.backdrop(&img)?,
@@ -287,7 +287,7 @@ fn stem_of(file: &Path) -> String {
         .into_owned()
 }
 /// Carpeta de exportación, creada si hace falta. No puede estar dentro de la colección.
-fn export_folder(b: &Value) -> Result<PathBuf> {
+pub(super) fn export_folder(b: &Value) -> Result<PathBuf> {
     let dest = b["dest"]
         .as_str()
         .filter(|d| !d.trim().is_empty())
@@ -313,7 +313,7 @@ fn export_folder(b: &Value) -> Result<PathBuf> {
     Ok(folder)
 }
 /// Escribe un JPEG con ese nombre o, si ya existe, con _2, _3… Nunca pisa un fichero.
-fn write_new(folder: &Path, stem: &str, data: &[u8]) -> Result<String> {
+pub(super) fn write_new(folder: &Path, stem: &str, data: &[u8]) -> Result<String> {
     let mut n = 1;
     loop {
         let name = if n == 1 {

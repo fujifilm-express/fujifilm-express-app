@@ -61,12 +61,6 @@ pub struct Canvas {
 
 impl Canvas {
     pub fn read(v: &Value) -> Result<Self> {
-        let side = |k: &str| {
-            v[k].as_u64()
-                .filter(|n| (320..=4096).contains(n))
-                .map(|n| n as usize)
-                .ok_or_else(|| Error::new("El lienzo debe medir entre 320 y 4096 px por lado"))
-        };
         let layout = match v.get("layout") {
             None => LAYOUTS.first(),
             Some(id) => LAYOUTS.iter().find(|l| Some(l.0) == id.as_str()),
@@ -79,18 +73,11 @@ impl Canvas {
         };
         let background = match v["background"].as_str().unwrap_or("") {
             "blur" => Background::Blur,
-            c => {
-                let n = c
-                    .strip_prefix('#')
-                    .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-                    .and_then(|h| u32::from_str_radix(h, 16).ok())
-                    .ok_or_else(|| Error::new("Color de fondo no válido"))?;
-                Background::Color([(n >> 16) as u8, (n >> 8) as u8, n as u8])
-            }
+            c => Background::Color(color(c)?),
         };
         Ok(Self {
-            w: side("w")?,
-            h: side("h")?,
+            w: side(v, "w")?,
+            h: side(v, "h")?,
             cover,
             margin: within(v, "margin", 30.)?,
             gap: v.get("gap").map_or(Ok(0.), |_| within(v, "gap", 10.))?,
@@ -134,7 +121,7 @@ impl Canvas {
         let size = |n: f64, max: usize| (js_round(n) as usize).clamp(1, max);
         let shift = |free: usize, at: f64| js_round(free as f64 * at) as usize;
         if self.cover {
-            return (cover(w, h, hole.2, hole.3, at), hole);
+            return (cover(w, h, hole.2, hole.3, at, 1.), hole);
         }
         let s = sx.min(sy);
         let (dw, dh) = (size(w as f64 * s, hole.2), size(h as f64 * s, hole.3));
@@ -148,13 +135,9 @@ impl Canvas {
     /// El lienzo sin fotos. El fondo difuminado sale de la primera.
     pub fn backdrop(&self, first: &Rgb) -> Result<Rgb> {
         Ok(match self.background {
-            Background::Color(c) => Rgb {
-                w: self.w,
-                h: self.h,
-                px: c.repeat(self.w * self.h),
-            },
+            Background::Color(c) => plain(self.w, self.h, c),
             Background::Blur => {
-                let part = first.part(cover(first.w, first.h, self.w, self.h, (0.5, 0.5)));
+                let part = first.part(cover(first.w, first.h, self.w, self.h, (0.5, 0.5), 1.));
                 let mut b = part.blurred(self.w, self.h)?;
                 b.px.iter_mut()
                     .for_each(|v| *v = (u16::from(*v) * 3 / 4) as u8);
@@ -177,9 +160,37 @@ fn within(v: &Value, k: &str, max: f64) -> Result<f64> {
         .filter(|n| (0. ..=max).contains(n))
         .ok_or_else(|| Error::new("Ajustes del lienzo no válidos"))
 }
-/// Parte de una imagen de w × h que llena por completo un hueco.
-fn cover(w: usize, h: usize, hole_w: usize, hole_h: usize, at: (f64, f64)) -> Rect {
-    let s = (hole_w as f64 / w as f64).max(hole_h as f64 / h as f64);
+pub(crate) fn side(v: &Value, k: &str) -> Result<usize> {
+    v[k].as_u64()
+        .filter(|n| (320..=4096).contains(n))
+        .map(|n| n as usize)
+        .ok_or_else(|| Error::new("El lienzo debe medir entre 320 y 4096 px por lado"))
+}
+pub(crate) fn color(c: &str) -> Result<[u8; 3]> {
+    let n = c
+        .strip_prefix('#')
+        .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        .and_then(|h| u32::from_str_radix(h, 16).ok())
+        .ok_or_else(|| Error::new("Color de fondo no válido"))?;
+    Ok([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+}
+pub(crate) fn plain(w: usize, h: usize, color: [u8; 3]) -> Rgb {
+    Rgb {
+        w,
+        h,
+        px: color.repeat(w * h),
+    }
+}
+/// Parte de una imagen de w × h que llena por completo un hueco, ampliada `zoom` veces.
+pub(crate) fn cover(
+    w: usize,
+    h: usize,
+    hole_w: usize,
+    hole_h: usize,
+    at: (f64, f64),
+    zoom: f64,
+) -> Rect {
+    let s = (hole_w as f64 / w as f64).max(hole_h as f64 / h as f64) * zoom;
     let size = |n: usize, max: usize| (js_round(n as f64 / s) as usize).clamp(1, max);
     let (cw, ch) = (size(hole_w, w), size(hole_h, h));
     (
