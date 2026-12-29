@@ -46,8 +46,8 @@ expect_used = "warn"
 panic = "warn"
 
 [profile.release]
-lto = "fat"
-codegen-units = 1
+# «fat» tarda el doble en enlazar y no revela las fotos más deprisa.
+lto = "thin"
 strip = true
 # Sin panic = "abort": un JPEG dañado que haga fallar al decodificador no debe cerrar la app.
 

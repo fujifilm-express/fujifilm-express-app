@@ -3,11 +3,12 @@ name: Release
 # Un push a la rama `release` compila el instalador y el portable de Windows y los publica en las
 # Releases del repositorio con la etiqueta v<versión> de Cargo.toml. Una versión con sufijo
 # (0.4.0-rc.1) sale como preliminar.
-# A mano, o en un pull request que toque el empaquetado, es un ensayo: compila, prueba el
-# instalador y deja los ficheros en la ejecución, sin publicar nada.
+# En main, a mano o en un pull request que toque el empaquetado, es un ensayo: compila, prueba el
+# instalador y deja los ficheros en la ejecución, sin publicar nada. El de main deja además las
+# dependencias compiladas en la caché, que es la única que pueden leer los pull requests y `release`.
 on:
   push:
-    branches: [release]
+    branches: [release, main]
   pull_request:
     paths: [packaging/**, .github/workflows/release.yml]
   workflow_dispatch:
@@ -36,6 +37,9 @@ jobs:
       - name: Rust, en la versión de rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Aparte de la caché de CI, que es de otro perfil y aquí obligaba a compilarlo todo.
+          shared-key: release
       - name: NSIS
         shell: pwsh
         run: |
