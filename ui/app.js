@@ -300,7 +300,8 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
 }));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
-const camera = setupCamera({ api });
+const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
+$('from-camera').onclick = guard(() => camera.open());
 setupPhone({ api });
 const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt('Carpeta'));
 const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });

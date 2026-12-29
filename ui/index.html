@@ -19,7 +19,7 @@
 </header>
 <main>
   <aside id="side">
-    <details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div><button id="new">Nueva receta</button> <button id="to-camera">Probar en la cámara</button></details>
+    <details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div><button id="new">Nueva receta</button> <button id="from-camera">Traer de la cámara</button> <button id="to-camera">Probar en la cámara</button></details>
     <details id="d-albums" open><summary>Álbumes</summary><div id="albums"></div>
       <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar álbum</button></div>
       <button id="album-new">Nuevo álbum</button></details>
@@ -266,20 +266,27 @@
 </dialog>
 <dialog id="planner">
   <div class="bar"><h2>Ajustes personalizados C1–C7</h2><span id="p-status" role="status"></span>
-    <button id="p-fill">Rellenar huecos con las más usadas</button><button id="p-camera">Pasar a la cámara…</button><button id="p-copy">Copiar texto</button><button id="p-print">Imprimir o PDF</button><button id="p-close" aria-label="Cerrar">✕</button></div>
+    <button id="p-fill">Rellenar huecos con las más usadas</button><button id="p-camera">Leer o escribir en la cámara…</button><button id="p-copy">Copiar texto</button><button id="p-print">Imprimir o PDF</button><button id="p-close" aria-label="Cerrar">✕</button></div>
   <div class="sheet"><table id="p-table"></table></div>
   <ul id="p-notes"></ul>
   <p class="how">Para copiarlas a mano, en la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p>
 </dialog>
 <dialog id="camera">
-  <div class="bar"><h2 id="k-title">Pasar recetas a la cámara</h2><span id="k-status" role="status"></span>
+  <div class="bar"><h2 id="k-title">Recetas de la cámara</h2><span id="k-status" role="status"></span>
     <button id="k-read">Leer cámara</button><button id="k-close" aria-label="Cerrar">✕</button></div>
-  <p class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. No la desconectes ni la apagues mientras escribe. Antes de cambiar nada se guarda una copia de C1–C7 en este ordenador.</p>
+  <p class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada en ella.</p>
   <p id="k-note" class="warn" role="alert"></p>
-  <form id="k-form" hidden>
-    <div class="sheet"><table id="k-table"></table></div>
-    <button id="k-write">Escribir</button>
-  </form>
+  <div id="k-found" hidden>
+    <form id="k-take-form"><h2>Traer al ordenador</h2>
+      <div class="sheet"><table id="k-in"></table></div>
+      <label class="check"><input type="checkbox" id="k-plan"> Ponerlas también en el planificador, en la misma posición</label>
+      <button id="k-take">Traer</button></form>
+    <form id="k-form"><h2>Escribir en la cámara lo planificado</h2>
+      <p class="how">Antes de cambiar nada se guarda una copia de C1–C7 en este ordenador. No desconectes ni apagues la cámara mientras escribe. <span id="k-first">La primera vez se escribe una sola posición: empieza por una que no uses, como C7.</span></p>
+      <p id="k-refusal" class="warn"></p>
+      <div class="sheet"><table id="k-table"></table></div>
+      <button id="k-write">Escribir</button></form>
+  </div>
   <section id="k-old"><h2>Volver a una copia</h2>
     <p class="how">Devuelve a la cámara las posiciones que hayan cambiado desde esa copia.</p>
     <select id="k-backup" aria-label="Copia de la cámara"></select> <button id="k-restore">Restaurar</button></section>

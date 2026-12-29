@@ -373,6 +373,7 @@ impl App {
             }
             ("GET", "/api/camera") => self.presets.read(lib)?,
             ("POST", "/api/camera/write") => self.presets.write(lib, &b["slots"])?,
+            ("POST", "/api/camera/take") => lib.take_recipes(b)?,
             ("GET", "/api/camera/backups") => self.presets.backups()?,
             ("POST", "/api/camera/restore") => {
                 self.presets.restore(b["backup"].as_str().unwrap_or(""))?
