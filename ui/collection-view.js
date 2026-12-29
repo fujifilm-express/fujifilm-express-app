@@ -53,4 +53,4 @@ export function openCalendar(photos, src, goTo) {
   if (!months.length) $('c-months').append(el('p', 'dim', 'No hay fotos con fecha en la selección actual.'));
   $('calendar').showModal();
 }
-$('c-close').onclick = () => $('calendar').close();
+$('cal-close').onclick = () => $('calendar').close();

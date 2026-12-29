@@ -100,7 +100,7 @@
     <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
     <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
     <input id="c-color" type="color" aria-label="Color de fondo" hidden>
-    <p class="dim">Arrastra la foto para moverla. Doble clic la centra.</p>
+    <p class="dim">Arrastra la foto para moverla. <button type="button" id="c-center">Centrar</button></p>
     <label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir carpeta…</button>
     <p><button id="c-save"></button></p>
     <p id="c-status" role="status"></p>
@@ -118,7 +118,7 @@
 </dialog>
 <dialog id="mobile">
   <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar">✕</button></div>
-  <p>Con el móvil en la misma wifi puedes ver y puntuar tus fotos, consultar C1–C7 y crear recetas. Este ordenador tiene que seguir encendido y con la app abierta.</p>
+  <p>Con el móvil en la misma wifi puedes ver y puntuar tus fotos, crear lienzos para redes, consultar C1–C7 y crear recetas. Este ordenador tiene que seguir encendido y con la app abierta.</p>
   <button id="m-toggle">Activar acceso</button>
   <div id="m-on" hidden>
     <p>1. Abre en el móvil: <strong id="m-url"></strong></p>
@@ -154,7 +154,7 @@
   </form>
 </dialog>
 <dialog id="calendar">
-  <div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div>
+  <div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div>
   <div id="c-months"></div>
 </dialog>
 <dialog id="updater">

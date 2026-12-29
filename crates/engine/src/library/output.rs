@@ -149,10 +149,14 @@ impl Library {
     }
     /// Guarda la foto, con su retoque, colocada en un lienzo para redes.
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {
-        let id = b["id"].as_str().unwrap_or("");
-        let file = self.file(id)?;
-        let canvas = Canvas::read(&b["canvas"])?;
         let folder = export_folder(b)?;
+        let (stem, data) = self.canvas_jpeg(b["id"].as_str().unwrap_or(""), &b["canvas"])?;
+        Ok(json!({ "name": write_new(&folder, &stem, &data)? }))
+    }
+    /// El JPEG de un lienzo y su nombre sin extensión. No escribe nada en el disco.
+    pub fn canvas_jpeg(&self, id: &str, canvas: &Value) -> Result<(String, Vec<u8>)> {
+        let file = self.file(id)?;
+        let canvas = Canvas::read(canvas)?;
         let jpeg = exif::read_jpeg(&file)?;
         let edit: Option<Edit> = self
             .edit_of(id)?
@@ -163,8 +167,7 @@ impl Library {
             true,
             exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
         )?;
-        let stem = format!("{}_{}x{}", stem_of(&file), img.w, img.h);
-        Ok(json!({ "name": write_new(&folder, &stem, &data)? }))
+        Ok((format!("{}_{}x{}", stem_of(&file), img.w, img.h), data))
     }
 
     /// Miniatura o vista grande, generada una vez y guardada en la caché propia.

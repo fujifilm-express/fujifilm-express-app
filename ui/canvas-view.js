@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff' };
 const STORY_FREE = 0.13; // franja de arriba y de abajo que la interfaz de Instagram suele tapar en una historia
 const LOADING = 'Cargando la foto…';
-let photos, url, save, current, shown, images, positions, settings, pending, running;
+let photos, url, save, action, current, shown, images, positions, settings, pending, running;
 
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('canvas') ?? '{}') }; } catch { settings = { ...DEFAULTS }; }
 
@@ -72,10 +72,12 @@ function sync() {
   $('c-color').hidden = !!plain;
   if (!plain) $('c-color').value = settings.background;
   $('c-title').textContent = photos.length === 1 ? photos[0].name : `${photos[current].name} · ${current + 1} de ${photos.length}`;
-  $('c-prev').hidden = $('c-next').hidden = photos.length === 1;
-  $('c-prev').disabled = current === 0;
-  $('c-next').disabled = current === photos.length - 1;
-  $('c-save').textContent = photos.length === 1 ? 'Guardar JPEG' : `Guardar los ${photos.length} JPEG`;
+  if ($('c-prev')) { // en el móvil, los lienzos van de uno en uno
+    $('c-prev').hidden = $('c-next').hidden = photos.length === 1;
+    $('c-prev').disabled = current === 0;
+    $('c-next').disabled = current === photos.length - 1;
+  }
+  $('c-save').textContent = photos.length === 1 ? action : `Guardar los ${photos.length} JPEG`;
   localStorage.setItem('canvas', JSON.stringify(settings));
   refresh();
 }
@@ -99,8 +101,7 @@ $('c-background').onchange = () => change({ background: { white: '#ffffff', blac
 $('c-color').oninput = () => change({ background: $('c-color').value });
 $('c-safe').onchange = refresh;
 $('c-guides').style.setProperty('--free', `${STORY_FREE * 100}%`);
-$('c-prev').onclick = () => go(-1);
-$('c-next').onclick = () => go(1);
+if ($('c-prev')) { $('c-prev').onclick = () => go(-1); $('c-next').onclick = () => go(1); }
 $('c-close').onclick = () => $('canvas').close();
 $('canvas').onclose = () => { photos = null; images = null; running = false; }; // cerrar detiene la tanda tras la foto en curso
 $('canvas').onkeydown = (e) => {
@@ -112,6 +113,7 @@ $('canvas').onkeydown = (e) => {
 
 // Mover la foto dentro del lienzo; doble clic la centra.
 $('c-canvas').onpointerdown = async (e) => {
+  if (!e.isPrimary || shown !== photos[current]) return; // un segundo dedo, o la foto aún no ha llegado
   const photo = photos[current], start = now(), box = $('c-canvas').getBoundingClientRect();
   const img = await image(photo).catch(() => null);
   if (!img) return;
@@ -123,7 +125,7 @@ $('c-canvas').onpointerdown = async (e) => {
   };
   $('c-canvas').onpointerup = $('c-canvas').onpointercancel = () => { $('c-canvas').onpointermove = null; };
 };
-$('c-canvas').ondblclick = () => { positions.delete(photos[current].id); refresh(); };
+$('c-center').onclick = $('c-canvas').ondblclick = () => { positions.delete(photos[current].id); refresh(); };
 
 $('c-form').onsubmit = async (e) => {
   e.preventDefault();
@@ -135,20 +137,20 @@ $('c-form').onsubmit = async (e) => {
   for (const p of list) {
     if (photos !== list) break;
     say(`Guardando ${done + errors.length + 1} de ${list.length}…`);
-    try { last = await save(p, { ...fixed, ...(at.get(p.id) ?? { x: 0.5, y: 0.5 }) }, $('c-dest').value); done++; }
+    try { last = await save(p, { ...fixed, ...(at.get(p.id) ?? { x: 0.5, y: 0.5 }) }, $('c-dest')?.value); done++; }
     catch (err) { errors.push(`${p.name}: ${err.message}`); }
   }
   $('c-save').disabled = false;
   if (photos !== list) return;
   running = false;
-  if (done) localStorage.setItem('export-dest', $('c-dest').value);
-  say(errors.length ? `${done} guardadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? `Guardada como ${last.name}` : `${done} lienzos guardados`);
+  if (done && $('c-dest')) localStorage.setItem('export-dest', $('c-dest').value);
+  say(errors.length ? `${done} guardadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? last.message ?? `Guardada como ${last.name}` : `${done} lienzos guardados`);
 };
 
 export function openCanvas(options) {
-  ({ photos, url, save } = options);
+  ({ photos, url, save, action = 'Guardar JPEG' } = options);
   current = 0; shown = null; running = false; images = new Map(); positions = new Map();
-  $('c-dest').value = options.dest;
+  if ($('c-dest')) $('c-dest').value = options.dest;
   $('c-save').disabled = false;
   say('');
   $('canvas').showModal();

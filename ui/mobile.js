@@ -1,6 +1,7 @@
 import { defaults, parseRecipeText } from './options.js';
 import { dayOf, timeOf, dayLabel, matches, sortByDate } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
+import { openCanvas } from './canvas-view.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,15 +10,17 @@ const state = { photos: [], recipes: [], slots: [], albums: [], shown: [], curre
 const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
 const plural = (n, one, many) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
 
-async function api(url, body) {
-  let res;
-  try { res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
-  catch { throw new Error('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.'); }
-  const data = await res.json();
+async function request(url, options, read) {
+  let res, data;
+  try {
+    res = await fetch(url, options);
+    data = await (res.ok ? read(res) : res.json());
+  } catch { throw new Error('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.'); }
   if (res.status === 401) showPair();
   if (!res.ok) throw new Error(data.error);
   return data;
 }
+const api = (url, body) => request(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, (r) => r.json());
 
 let hiding;
 function say(text) {
@@ -113,6 +116,8 @@ function openViewer(i) {
 }
 addEventListener('popstate', () => {
   if ($('viewer').hidden) return;
+  const open = [...document.querySelectorAll('dialog[open]')].pop(); // encima del visor, «atrás» solo cierra la ventana
+  if (open) { open.close(); history.pushState({ viewer: true }, ''); return; }
   const id = state.shown[state.current]?.id;
   $('viewer').hidden = true;
   document.body.style.overflow = '';
@@ -207,6 +212,19 @@ $('v-tag').onsubmit = guard(async (e) => {
   $('v-tag-name').value = '';
   await load();
 });
+
+// Lienzos: los compone el ordenador a tamaño completo y el móvil recibe el JPEG, sin guardar nada allí.
+async function makeCanvas(p, canvas) {
+  const url = `/canvas/${p.id}?v=${p.version}&canvas=${encodeURIComponent(JSON.stringify(canvas))}`;
+  await request(url, undefined, (r) => r.blob());
+  if (!$('canvas').open) return { message: '' };
+  $('k-img').src = $('k-download').href = url; // la dirección real, no un blob: así funciona «Guardar en Fotos»
+  $('k-download').download = `${p.name}_${canvas.w}x${canvas.h}.jpg`;
+  $('result').showModal();
+  return { message: '' };
+}
+$('v-canvas').onclick = () => openCanvas({ photos: [state.shown[state.current]], url: (p) => src(p, 'large'), save: makeCanvas, action: 'Crear JPEG' });
+$('k-close').onclick = () => $('result').close();
 
 // C1–C7 y recetas
 function drawSlots() {

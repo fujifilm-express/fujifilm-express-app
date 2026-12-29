@@ -1,5 +1,5 @@
 use crate::support::*;
-use fuji_engine::{canvas::Canvas, develop::Rgb, exif};
+use fuji_engine::{api::Request, canvas::Canvas, develop::Rgb, exif};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -113,4 +113,41 @@ fn a_canvas_is_saved_with_the_edit_and_never_overwrites() {
         "arriba queda el fondo"
     );
     assert_eq!(fs::read(root.join("A.RAF")).unwrap(), original);
+}
+#[test]
+fn a_paired_phone_gets_the_canvas_and_nothing_is_written() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    photo(&root.join("A.JPG"), 0);
+    let id = scan(&app, &root)["photos"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let get = |id: &str, canvas: &str, cookie: &str| {
+        app.mobile_request(&Request {
+            method: "GET".into(),
+            path: format!("/canvas/{id}"),
+            query: format!("v=1&canvas={}", canvas.replace('#', "%23")),
+            cookie: cookie.into(),
+            host: "192.168.1.5:4171".into(),
+            ..Default::default()
+        })
+    };
+    let good = canvas(json!({})).to_string();
+    let code = app.mobile.power(&app, true).unwrap()["code"]["value"].clone();
+    assert_eq!(get(&id, &good, "").status, 401, "sin emparejar");
+    let cookie = app
+        .mobile
+        .pair(&app.lib, code.as_str().unwrap(), "Android")
+        .unwrap();
+    let r = get(&id, &good, &cookie);
+    assert_eq!((r.status, r.kind), (200, "image/jpeg"));
+    let img = fuji_engine::develop::develop(&r.body, None, 9999).unwrap();
+    assert_eq!((img.w, img.h), (1080, 1350));
+    assert!(near(pixel(&img, 5, 5), [255, 128, 0]));
+    for bad in ["", "{}", &canvas(json!({ "w": 99999 })).to_string()] {
+        assert_eq!(get(&id, bad, &cookie).status, 400, "{bad}");
+    }
+    assert_ne!(get("otra", &good, &cookie).status, 200);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
 }
