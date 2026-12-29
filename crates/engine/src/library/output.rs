@@ -147,27 +147,54 @@ impl Library {
         let name = write_new(&folder, &stem_of(&file), &data)?;
         Ok(json!({ "name": name, "width": img.w, "height": img.h }))
     }
-    /// Guarda la foto, con su retoque, colocada en un lienzo para redes.
+    /// Guarda un lienzo para redes con una o varias fotos.
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {
         let folder = export_folder(b)?;
-        let (stem, data) = self.canvas_jpeg(b["id"].as_str().unwrap_or(""), &b["canvas"])?;
+        let (stem, data) = self.canvas_jpeg(b)?;
         Ok(json!({ "name": write_new(&folder, &stem, &data)? }))
     }
-    /// El JPEG de un lienzo y su nombre sin extensión. No escribe nada en el disco.
-    pub fn canvas_jpeg(&self, id: &str, canvas: &Value) -> Result<(String, Vec<u8>)> {
-        let file = self.file(id)?;
-        let canvas = Canvas::read(canvas)?;
-        let jpeg = exif::read_jpeg(&file)?;
-        let edit: Option<Edit> = self
-            .edit_of(id)?
-            .and_then(|e| serde_json::from_str(&e).ok());
-        let img = canvas.draw(develop::develop(&jpeg, edit.as_ref(), usize::MAX)?)?;
-        let data = img.jpeg(
-            95,
-            true,
-            exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
-        )?;
-        Ok((format!("{}_{}x{}", stem_of(&file), img.w, img.h), data))
+    /// El JPEG de un lienzo, con el retoque de cada foto, y su nombre sin extensión. No escribe nada en el disco.
+    pub fn canvas_jpeg(&self, b: &Value) -> Result<(String, Vec<u8>)> {
+        let canvas = Canvas::read(&b["canvas"])?;
+        let cells = canvas.cells();
+        let photos = b["photos"]
+            .as_array()
+            .filter(|p| p.len() == cells.len())
+            .ok_or_else(|| Error::new("El número de fotos no encaja con la disposición"))?
+            .iter()
+            .map(|p| {
+                let id = p["id"].as_str().unwrap_or("");
+                Ok((id, self.file(id)?, Canvas::spot(p)?))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let (mut out, mut exif) = (None, None);
+        // De una en una: cada foto a tamaño completo ocupa bastante memoria.
+        for ((id, file, at), cell) in photos.iter().zip(cells) {
+            let jpeg = exif::read_jpeg(file)?;
+            let edit: Option<Edit> = self
+                .edit_of(id)?
+                .and_then(|e| serde_json::from_str(&e).ok());
+            let img = develop::develop(&jpeg, edit.as_ref(), usize::MAX)?;
+            let mut base = match out.take() {
+                Some(o) => o,
+                None => canvas.backdrop(&img)?,
+            };
+            canvas.paste(&mut base, &img, cell, *at)?;
+            out = Some(base);
+            // Los datos de la toma solo describen el lienzo si lleva una sola foto.
+            if photos.len() == 1 {
+                exif = exif::exif_for_export(&jpeg, canvas.w as u32, canvas.h as u32);
+            }
+        }
+        let (Some(img), Some(first)) = (out, photos.first()) else {
+            return err("Elige alguna foto");
+        };
+        let several = match photos.len() {
+            1 => String::new(),
+            n => format!("_{n}fotos"),
+        };
+        let name = format!("{}{several}_{}x{}", stem_of(&first.1), img.w, img.h);
+        Ok((name, img.jpeg(95, true, exif.as_deref())?))
     }
 
     /// Miniatura o vista grande, generada una vez y guardada en la caché propia.

@@ -25,10 +25,19 @@ fn a_photo_goes_where_the_preview_shows_it() {
     for case in cases.as_array().unwrap() {
         let n = |k: &str, i: usize| case[k][i].as_u64().unwrap() as usize;
         let rect = |k| (n(k, 0), n(k, 1), n(k, 2), n(k, 3));
-        let got = Canvas::read(&case["canvas"])
-            .unwrap()
-            .place(n("photo", 0), n("photo", 1));
+        let c = Canvas::read(&case["canvas"]).unwrap();
+        let at = Canvas::spot(&case["canvas"]).unwrap();
+        let got = c.place(n("photo", 0), n("photo", 1), c.cells()[0], at);
         assert_eq!(got, (rect("from"), rect("to")), "{case}");
+    }
+}
+#[test]
+fn every_layout_has_the_same_holes_as_the_preview() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../../ui/tests/fixtures/cells.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let got = Canvas::read(&case["canvas"]).unwrap().cells();
+        assert_eq!(json!(got), case["cells"], "{case}");
     }
 }
 #[test]
@@ -38,7 +47,13 @@ fn frame_background_and_photo_are_drawn() {
         h: 200,
         px: [0, 0, 250].repeat(300 * 200),
     };
-    let draw = |c: Value| Canvas::read(&canvas(c)).unwrap().draw(photo()).unwrap();
+    let draw = |c: Value| {
+        let c = Canvas::read(&canvas(c)).unwrap();
+        let mut out = c.backdrop(&photo()).unwrap();
+        c.paste(&mut out, &photo(), c.cells()[0], (0.5, 0.5))
+            .unwrap();
+        out
+    };
     let whole = draw(json!({}));
     assert_eq!((whole.w, whole.h), (1080, 1350));
     assert_eq!(
@@ -63,13 +78,22 @@ fn odd_settings_are_refused() {
         json!({ "h": 9000 }),
         json!({ "margin": 60 }),
         json!({ "margin": -1 }),
-        json!({ "x": 2 }),
+        json!({ "layout": "otra" }),
+        json!({ "layout": null }),
+        json!({ "gap": 11 }),
         json!({ "fit": "otra" }),
         json!({ "background": "#12345" }),
         json!({ "background": "#+12345" }),
         json!({ "background": "rojo" }),
     ] {
         assert!(Canvas::read(&canvas(bad.clone())).is_err(), "{bad}");
+    }
+    for bad in [
+        json!({}),
+        json!({ "x": 2, "y": 0 }),
+        json!({ "x": 0, "y": -1 }),
+    ] {
+        assert!(Canvas::spot(&bad).is_err(), "{bad}");
     }
 }
 #[test]
@@ -96,7 +120,7 @@ fn a_canvas_is_saved_with_the_edit_and_never_overwrites() {
             &app,
             "POST",
             "/api/export-canvas",
-            json!({ "id": id, "dest": dest, "root": root, "canvas": canvas(json!({})) }),
+            json!({ "photos": [{ "id": id, "x": 0.5, "y": 0.5 }], "dest": dest, "root": root, "canvas": canvas(json!({})) }),
         )
     };
     assert_eq!(go(&out).1, json!({ "name": "A_1080x1350.jpg" }));
@@ -124,10 +148,11 @@ fn a_paired_phone_gets_the_canvas_and_nothing_is_written() {
         .unwrap()
         .to_owned();
     let get = |id: &str, canvas: &str, cookie: &str| {
+        let make = format!(r#"{{"photos":[{{"id":"{id}","x":0.5,"y":0.5}}],"canvas":{canvas}}}"#);
         app.mobile_request(&Request {
             method: "GET".into(),
-            path: format!("/canvas/{id}"),
-            query: format!("v=1&canvas={}", canvas.replace('#', "%23")),
+            path: "/canvas".into(),
+            query: format!("v=1&make={}", make.replace('#', "%23")),
             cookie: cookie.into(),
             host: "192.168.1.5:4171".into(),
             ..Default::default()
@@ -150,4 +175,47 @@ fn a_paired_phone_gets_the_canvas_and_nothing_is_written() {
     }
     assert_ne!(get("otra", &good, &cookie).status, 200);
     assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+}
+#[test]
+fn several_photos_share_a_canvas() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    for (name, colour) in [("A", [250, 0, 0]), ("B", [0, 0, 250])] {
+        let px = colour.repeat(300 * 200);
+        let shot = exif("2026:11:02 10:00:00", 640, 1, &classic_chrome());
+        let jpeg = Rgb { w: 300, h: 200, px }.jpeg(95, true, Some(&shot));
+        put(&root.join(format!("{name}.JPG")), &jpeg.unwrap());
+    }
+    let list = scan(&app, &root);
+    let id = |name: &str| {
+        let mut all = list["photos"].as_array().unwrap().iter();
+        all.find(|p| p["name"] == name).unwrap()["id"].clone()
+    };
+    let go = |ids: &[Value]| {
+        let photos: Vec<_> = ids
+            .iter()
+            .map(|id| json!({ "id": id, "x": 0.5, "y": 0.5 }))
+            .collect();
+        let c = canvas(json!({ "fit": "cover", "layout": "stack2", "gap": 4 }));
+        let body = json!({ "photos": photos, "dest": out, "root": root, "canvas": c });
+        call(&app, "POST", "/api/export-canvas", body)
+    };
+    assert_eq!(
+        go(&[id("B"), id("A")]).1,
+        json!({ "name": "B_2fotos_1080x1350.jpg" })
+    );
+    let jpeg = fs::read(out.join("B_2fotos_1080x1350.jpg")).unwrap();
+    let img = fuji_engine::develop::develop(&jpeg, None, 9999).unwrap();
+    assert!(
+        near(pixel(&img, 540, 300), [0, 0, 250]),
+        "la primera, arriba"
+    );
+    assert!(near(pixel(&img, 540, 1000), [250, 0, 0]));
+    assert!(near(pixel(&img, 540, 675), [255, 128, 0]), "separación");
+    assert!(
+        !jpeg.windows(10).any(|w| w == b"2026:11:02"),
+        "sin los datos de una sola toma"
+    );
+    assert_eq!(go(&[id("A")]).0, 400, "falta una foto");
+    assert_eq!(go(&[id("A"), id("B"), id("A")]).0, 400, "sobra una foto");
 }

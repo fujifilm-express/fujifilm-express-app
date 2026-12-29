@@ -1,5 +1,5 @@
-//! Lienzos para redes: coloca una foto en un tamaño fijo, con marco y fondo.
-//! `ui/canvas.js` hace la misma cuenta para la vista previa; `ui/tests/fixtures/canvas.json` las compara.
+//! Lienzos para redes: coloca de una a cuatro fotos en un tamaño fijo, con marco y fondo.
+//! `ui/canvas.js` hace la misma cuenta para la vista previa; `canvas.json` y `cells.json`, en `ui/tests/fixtures`, las comparan.
 use crate::{
     develop::{Rgb, js_round},
     error::{Error, Result, err},
@@ -7,9 +7,44 @@ use crate::{
 use serde_json::Value;
 
 pub type Rect = (usize, usize, usize, usize);
+type Cell = (usize, usize, usize, usize);
+/// Disposiciones: nombre, columnas, filas y qué ocupa cada foto en esa cuadrícula (columna, fila, ancho y alto).
+const LAYOUTS: &[(&str, usize, usize, &[Cell])] = &[
+    ("one", 1, 1, &[(0, 0, 1, 1)]),
+    ("stack2", 1, 2, &[(0, 0, 1, 1), (0, 1, 1, 1)]),
+    ("side2", 2, 1, &[(0, 0, 1, 1), (1, 0, 1, 1)]),
+    ("stack3", 1, 3, &[(0, 0, 1, 1), (0, 1, 1, 1), (0, 2, 1, 1)]),
+    ("side3", 3, 1, &[(0, 0, 1, 1), (1, 0, 1, 1), (2, 0, 1, 1)]),
+    ("top3", 2, 2, &[(0, 0, 2, 1), (0, 1, 1, 1), (1, 1, 1, 1)]),
+    ("left3", 2, 2, &[(0, 0, 1, 2), (1, 0, 1, 1), (1, 1, 1, 1)]),
+    (
+        "grid4",
+        2,
+        2,
+        &[(0, 0, 1, 1), (1, 0, 1, 1), (0, 1, 1, 1), (1, 1, 1, 1)],
+    ),
+    (
+        "stack4",
+        1,
+        4,
+        &[(0, 0, 1, 1), (0, 1, 1, 1), (0, 2, 1, 1), (0, 3, 1, 1)],
+    ),
+    (
+        "top4",
+        3,
+        3,
+        &[(0, 0, 3, 2), (0, 2, 1, 1), (1, 2, 1, 1), (2, 2, 1, 1)],
+    ),
+    (
+        "left4",
+        3,
+        3,
+        &[(0, 0, 2, 3), (2, 0, 1, 1), (2, 1, 1, 1), (2, 2, 1, 1)],
+    ),
+];
 enum Background {
     Color([u8; 3]),
-    /// La propia foto, ampliada, muy desenfocada y algo más oscura.
+    /// La primera foto, ampliada, muy desenfocada y algo más oscura.
     Blur,
 }
 pub struct Canvas {
@@ -19,8 +54,9 @@ pub struct Canvas {
     /// Marco, en tanto por ciento del lado corto.
     margin: f64,
     background: Background,
-    /// Posición de la foto en el hueco: 0 es izquierda o arriba y 1, derecha o abajo.
-    at: (f64, f64),
+    /// Separación entre fotos, en tanto por ciento del lado corto.
+    gap: f64,
+    layout: &'static (&'static str, usize, usize, &'static [Cell]),
 }
 
 impl Canvas {
@@ -31,11 +67,11 @@ impl Canvas {
                 .map(|n| n as usize)
                 .ok_or_else(|| Error::new("El lienzo debe medir entre 320 y 4096 px por lado"))
         };
-        let within = |k: &str, max: f64| {
-            v[k].as_f64()
-                .filter(|n| (0. ..=max).contains(n))
-                .ok_or_else(|| Error::new("Ajustes del lienzo no válidos"))
-        };
+        let layout = match v.get("layout") {
+            None => LAYOUTS.first(),
+            Some(id) => LAYOUTS.iter().find(|l| Some(l.0) == id.as_str()),
+        }
+        .ok_or_else(|| Error::new("Ajustes del lienzo no válidos"))?;
         let cover = match v["fit"].as_str() {
             Some("whole") => false,
             Some("cover") => true,
@@ -56,54 +92,90 @@ impl Canvas {
             w: side("w")?,
             h: side("h")?,
             cover,
-            margin: within("margin", 30.)?,
+            margin: within(v, "margin", 30.)?,
+            gap: v.get("gap").map_or(Ok(0.), |_| within(v, "gap", 10.))?,
             background,
-            at: (within("x", 1.)?, within("y", 1.)?),
+            layout,
         })
+    }
+    /// Posición de una foto en su hueco: 0 es izquierda o arriba y 1, derecha o abajo.
+    pub fn spot(v: &Value) -> Result<(f64, f64)> {
+        Ok((within(v, "x", 1.)?, within(v, "y", 1.)?))
+    }
+
+    /// El hueco de cada foto en el lienzo.
+    pub fn cells(&self) -> Vec<Rect> {
+        let short = self.w.min(self.h) as f64;
+        let m = js_round(short * self.margin / 100.) as usize;
+        let gap = js_round(short * self.gap / 100.);
+        let (_, cols, rows, cells) = self.layout;
+        // Paso de la cuadrícula: lo que mide una casilla más la separación.
+        let step = |side: usize, n: usize| ((side - 2 * m) as f64 + gap) / n as f64;
+        let (sx, sy) = (step(self.w, *cols), step(self.h, *rows));
+        let span = |at: usize, n: usize, step: f64| {
+            let from = js_round(at as f64 * step);
+            (
+                from as usize,
+                (js_round((at + n) as f64 * step - gap) - from) as usize,
+            )
+        };
+        cells
+            .iter()
+            .map(|&(x, y, w, h)| {
+                let ((x, w), (y, h)) = (span(x, w, sx), span(y, h, sy));
+                (m + x, m + y, w, h)
+            })
+            .collect()
     }
 
     /// Qué trozo de la foto se usa y dónde va en el lienzo.
-    pub fn place(&self, w: usize, h: usize) -> (Rect, Rect) {
-        let m = js_round(self.w.min(self.h) as f64 * self.margin / 100.) as usize;
-        let hole = (m, m, self.w - 2 * m, self.h - 2 * m);
+    pub fn place(&self, w: usize, h: usize, hole: Rect, at: (f64, f64)) -> (Rect, Rect) {
         let (sx, sy) = (hole.2 as f64 / w as f64, hole.3 as f64 / h as f64);
         let size = |n: f64, max: usize| (js_round(n) as usize).clamp(1, max);
         let shift = |free: usize, at: f64| js_round(free as f64 * at) as usize;
         if self.cover {
-            return (cover(w, h, hole.2, hole.3, self.at), hole);
+            return (cover(w, h, hole.2, hole.3, at), hole);
         }
         let s = sx.min(sy);
         let (dw, dh) = (size(w as f64 * s, hole.2), size(h as f64 * s, hole.3));
         let (x, y) = (
-            m + shift(hole.2 - dw, self.at.0),
-            m + shift(hole.3 - dh, self.at.1),
+            hole.0 + shift(hole.2 - dw, at.0),
+            hole.1 + shift(hole.3 - dh, at.1),
         );
         ((0, 0, w, h), (x, y, dw, dh))
     }
 
-    pub fn draw(&self, photo: Rgb) -> Result<Rgb> {
-        let (from, to) = self.place(photo.w, photo.h);
-        let mut out = match self.background {
+    /// El lienzo sin fotos. El fondo difuminado sale de la primera.
+    pub fn backdrop(&self, first: &Rgb) -> Result<Rgb> {
+        Ok(match self.background {
             Background::Color(c) => Rgb {
                 w: self.w,
                 h: self.h,
                 px: c.repeat(self.w * self.h),
             },
             Background::Blur => {
-                let part = photo.part(cover(photo.w, photo.h, self.w, self.h, (0.5, 0.5)));
+                let part = first.part(cover(first.w, first.h, self.w, self.h, (0.5, 0.5)));
                 let mut b = part.blurred(self.w, self.h)?;
                 b.px.iter_mut()
                     .for_each(|v| *v = (u16::from(*v) * 3 / 4) as u8);
                 b
             }
-        };
+        })
+    }
+    pub fn paste(&self, out: &mut Rgb, photo: &Rgb, hole: Rect, at: (f64, f64)) -> Result<()> {
+        let (from, to) = self.place(photo.w, photo.h, hole, at);
         let photo = photo.part(from).resized(to.2, to.3)?;
         for (y, row) in photo.px.chunks_exact(to.2 * 3).enumerate() {
             let i = ((to.1 + y) * out.w + to.0) * 3;
             out.px[i..i + row.len()].copy_from_slice(row);
         }
-        Ok(out)
+        Ok(())
     }
+}
+fn within(v: &Value, k: &str, max: f64) -> Result<f64> {
+    v[k].as_f64()
+        .filter(|n| (0. ..=max).contains(n))
+        .ok_or_else(|| Error::new("Ajustes del lienzo no válidos"))
 }
 /// Parte de una imagen de w × h que llena por completo un hueco.
 fn cover(w: usize, h: usize, hole_w: usize, hole_h: usize, at: (f64, f64)) -> Rect {

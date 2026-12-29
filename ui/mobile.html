@@ -14,12 +14,13 @@
   <p id="message" role="status" hidden></p>
   <section id="tab-photos">
     <div id="search"><input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, sábado, acros…"><button id="open-filters">Filtros</button></div>
-    <p id="count"></p>
+    <div id="tools"><p id="count"></p><button id="pick">Juntar fotos</button></div>
     <div id="grid"></div>
   </section>
   <section id="tab-slots" hidden><h1>C1–C7</h1><div id="slot-tabs"></div><h2 id="slot-name"></h2><dl id="slot-settings"></dl></section>
   <section id="tab-recipes" hidden><h1>Recetas</h1><button id="new" class="main">Nueva receta</button><div id="recipes"></div></section>
 </div>
+<div id="picking" hidden><span id="pick-count"></span><button id="pick-cancel">Cancelar</button><button id="pick-go" class="main">Lienzo</button></div>
 <nav id="nav" hidden>
   <button data-tab="photos">Fotos</button><button id="open-calendar">Calendario</button><button data-tab="slots">C1–C7</button><button data-tab="recipes">Recetas</button>
 </nav>
@@ -52,12 +53,14 @@
   <div class="bar"><h2 id="c-title"></h2><button id="c-close" aria-label="Cerrar">✕</button></div>
   <div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>
   <form id="c-form">
-    <p class="dim">Arrastra la foto para moverla. <button type="button" id="c-center">Centrar</button></p>
+    <p class="dim"><span id="c-hint"></span> <button type="button" id="c-center">Centrar</button></p>
     <label>Formato<select id="c-format"></select></label>
     <div id="c-own" hidden><label>Ancho<input id="c-w" type="number" inputmode="numeric" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" inputmode="numeric" min="320" max="4096"></label></div>
     <label class="check"><input type="checkbox" id="c-safe" checked> Marcar las zonas que Instagram suele tapar</label>
-    <label>Foto<select id="c-fit"><option value="whole">Entera, sin recortar</option><option value="cover">Llenar el lienzo, recortando</option></select></label>
+    <label>Disposición<select id="c-layout"></select></label>
+    <label>Encaje<select id="c-fit"><option value="whole">Foto entera, sin recortar</option><option value="cover">Llenar el hueco, recortando</option></select></label>
     <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
+    <label>Separación <output id="c-gap-value"></output><input id="c-gap" type="range" min="0" max="10" step="0.5"></label>
     <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
     <input id="c-color" type="color" aria-label="Color de fondo" hidden>
     <div id="c-end"><p id="c-status" role="status"></p><button id="c-save" class="main"></button></div>

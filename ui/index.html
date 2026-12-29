@@ -96,11 +96,13 @@
     <label>Formato<select id="c-format"></select></label>
     <div id="c-own" hidden><label>Ancho<input id="c-w" type="number" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" min="320" max="4096"></label></div>
     <label class="check"><input type="checkbox" id="c-safe" checked> Marcar las zonas que Instagram suele tapar</label>
-    <label>Foto<select id="c-fit"><option value="whole">Entera, sin recortar</option><option value="cover">Llenar el lienzo, recortando</option></select></label>
+    <label>Disposición<select id="c-layout"></select></label>
+    <label>Encaje<select id="c-fit"><option value="whole">Foto entera, sin recortar</option><option value="cover">Llenar el hueco, recortando</option></select></label>
     <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
+    <label>Separación <output id="c-gap-value"></output><input id="c-gap" type="range" min="0" max="10" step="0.5"></label>
     <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
     <input id="c-color" type="color" aria-label="Color de fondo" hidden>
-    <p class="dim">Arrastra la foto para moverla. <button type="button" id="c-center">Centrar</button></p>
+    <p class="dim"><span id="c-hint"></span> <button type="button" id="c-center">Centrar</button></p>
     <label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir carpeta…</button>
     <p><button id="c-save"></button></p>
     <p id="c-status" role="status"></p>
