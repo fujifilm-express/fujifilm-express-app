@@ -2,6 +2,7 @@
 import { MAX_PAGES, TEMPLATES, applyTemplate, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, whole, zoomed } from './layout.js';
 import { matches, sortByDate } from './filter.js';
 import { paint } from './layouts-view.js';
+import { setupPreview } from './layout-preview.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -450,6 +451,9 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-name').onchange = () => { const v = $('y-name').value.trim(); if (v) { name = v; save(); } else $('y-name').value = name; };
   $('y-name').onkeydown = (e) => { if (e.key === 'Enter') $('y-name').blur(); };
   $('y-back').onclick = async () => { if (await leave()) back(); };
+  // Al cerrarla se sigue en la página que se estaba viendo.
+  const preview = setupPreview({ photo, src, kind, closed: (p) => { if (p === page) return; page = p; sel = null; inside = false; draw(); revealPage(); } });
+  $('y-play').onclick = () => preview(doc, page);
   $('y-out').onclick = async () => { if (await flush()) exportPages({ id, name, doc }); };
   let writing;
   $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(drawTray, 200); };
