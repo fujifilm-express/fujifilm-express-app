@@ -1,5 +1,5 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
-import { MAX_PAGES, TEMPLATES, applyTemplate, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, whole, zoomed } from './layout.js';
+import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { matches, sortByDate } from './filter.js';
 import { paint } from './layouts-view.js';
 import { setupPreview } from './layout-preview.js';
@@ -10,7 +10,7 @@ const SIDES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y abajo de una historia
 const TRAY = 300; // más miniaturas que estas harían lenta la bandeja
 
-export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped }) {
+export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped, templates, reread }) {
   let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {}, fit = false;
   let last, undo, redo; // copias del layout, como texto
   let timer, dirty = false, saving = Promise.resolve(true);
@@ -124,6 +124,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   function drawPanel() {
     const i = sel === null ? null : item(), has = !!(i?.photo && photo(i.photo));
     $('y-before').disabled = !movePage(doc, page, -1); $('y-after').disabled = !movePage(doc, page, 1);
+    $('y-keep').disabled = !doc.items.some((i) => pageOf(doc, i) === page);
     $('y-page-copy').disabled = doc.pages >= MAX_PAGES;
     $('y-undo').disabled = !undo.length; $('y-redo').disabled = !redo.length;
     $('y-frame').hidden = !i;
@@ -418,9 +419,9 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   if ($('y-fit')) $('y-fit').onclick = () => { fit = !fit; $('y-fit').setAttribute('aria-pressed', fit); draw(); revealPage(); };
   $('y-safe').onchange = () => draw();
   $('y-add').onclick = () => { if (doc.pages >= MAX_PAGES) return; doc.pages++; page = doc.pages - 1; sel = null; inside = false; commit(); $('y-stage').scrollLeft = $('y-stage').scrollWidth; };
-  function useTemplate(t) {
+  function useTemplate(make) {
     try {
-      const r = applyTemplate(doc, page, t.id, doc.margin, doc.gap);
+      const r = make();
       doc = r.doc;
       sel = null; inside = false;
       commit();
@@ -428,13 +429,63 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     } catch (e) { say(e.message); }
   }
   $('y-templates').append(...TEMPLATES.map((t) => {
-    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(t) }), view = el('span', t.id === 'wide' ? 'mini two' : 'mini');
+    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(() => applyTemplate(doc, page, t.id, doc.margin, doc.gap)) }), view = el('span', t.id === 'wide' ? 'mini two' : 'mini');
     b.setAttribute('aria-label', t.label);
     const w = t.id === 'wide' ? 64 : 32, m = applyTemplate({ w, h: 40, pages: 2, background: '#ffffff', items: [] }, 0, t.id === 'wide' ? 'one' : t.id, 8, 6).doc.items;
     view.append(...m.map((i) => Object.assign(el('i'), { style: `left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px` })));
     b.append(view);
     return b;
   }));
+  // Plantillas propias: están en la biblioteca, así que valen para todos los layouts y también en el móvil.
+  function drawOwn() {
+    $('y-own').replaceChildren(...templates().map((t) => {
+      const k = 40 / t.doc.h, box = el('span', 'own'), view = Object.assign(el('span', 'mini'), { style: `width:${t.doc.w * t.doc.pages * k}px` });
+      const use = Object.assign(el('button'), { type: 'button', title: t.name, onclick: () => useTemplate(() => applyOwn(doc, page, t.doc)) });
+      use.setAttribute('aria-label', `Plantilla ${t.name}`);
+      view.append(...t.doc.items.map((i) => Object.assign(el('i'), { style: `left:${i.x * k}px;top:${i.y * k}px;width:${i.w * k}px;height:${i.h * k}px` })));
+      for (let p = 1; p < t.doc.pages; p++) view.append(Object.assign(el('u'), { style: `left:${p * t.doc.w * k}px` }));
+      use.append(view);
+      const x = Object.assign(el('button', 'x', '✕'), { type: 'button', onclick: safely(async () => {
+        if (!confirm(`¿Borrar la plantilla «${t.name}»? Los layouts en los que la has usado no cambian.`)) return;
+        await api('/api/templates/delete', { id: t.id });
+        await reread(); drawOwn();
+      }) });
+      x.setAttribute('aria-label', `Borrar la plantilla ${t.name}`);
+      box.append(use, x);
+      return box;
+    }));
+  }
+  const keep = Object.assign(el('dialog', 'small'), { id: 'y-keep-as' }), form = el('form'), called = Object.assign(el('input'), { maxLength: 80, required: true }), told = el('p', 'warn');
+  {
+    const bar = el('div', 'bar'), label = el('label', '', 'Nombre'), shut = Object.assign(el('button', '', '✕'), { type: 'button', onclick: () => keep.close() });
+    shut.setAttribute('aria-label', 'Cerrar');
+    told.setAttribute('role', 'alert');
+    bar.append(el('h2', '', 'Guardar como plantilla'), shut);
+    label.append(called);
+    form.append(bar, label, el('p', 'dim', 'Guarda los marcos de esta página, sin las fotos. Si una foto ocupa dos páginas, guarda las dos.'), told, el('button', 'main', 'Guardar'));
+    keep.append(form);
+    document.body.append(keep);
+  }
+  let made = null;
+  $('y-keep').onclick = safely(() => {
+    made = toTemplate(doc, page);
+    called.value = `Plantilla ${templates().length + 1}`;
+    told.textContent = '';
+    keep.showModal();
+    called.select();
+  });
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!made) return; // ya se está guardando
+    const mine = made;
+    made = null;
+    try {
+      await api('/api/templates', { name: called.value, doc: mine });
+      keep.close();
+      say('Plantilla guardada');
+      await reread(); drawOwn();
+    } catch (x) { made = mine; told.textContent = x.message; }
+  };
   let spaced = null; // el layout antes de empezar a mover el control, para no acumular redondeos
   for (const id of ['y-margin', 'y-gap']) {
     $(id).oninput = () => {
@@ -467,6 +518,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     if ($('y-album').selectedIndex < 0) $('y-album').value = '';
     draw();
     drawTray();
+    drawOwn();
   }
   return {
     leave, refresh, say,

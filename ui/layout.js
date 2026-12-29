@@ -65,32 +65,54 @@ export function spacing(d, margin, gap) {
 const mod = (a, n) => ((a % n) + n) % n;
 const overlap = (a, b, axis) => (axis === 'x' ? a.x < b.x + b.w && b.x < a.x + a.w : a.y < b.y + b.h && b.y < a.y + a.h);
 
-/** Cambia el margen y la separación de todas las páginas. Conserva fotos y encuadres; lo que ya invade el margen se queda donde está. */
-export function space(doc, margin, gap) {
-  const d = structuredClone(doc), [m0, g0, m1, g1] = [doc.margin, doc.gap, margin, gap].map((v) => pixels(doc, v));
+/** Pasa los marcos a otra medida, margen o separación. Conserva fotos y encuadres; lo que ya invade el margen sigue haciéndolo. */
+function reshape(doc, to) {
+  const d = Object.assign(structuredClone(doc), to), [m0, g0, m1, g1] = [pixels(doc, doc.margin), pixels(doc, doc.gap), pixels(d, d.margin), pixels(d, d.gap)];
   // Cada borde guarda su sitio en la cuadrícula que forman el margen y la separación.
-  const edge = (v, size, end) => {
-    if (v < m0 - 2 || v > size - m0 + 2) return v;
-    const cut = end ? 1 : 0, at = (v - m0 + g0 * cut) / (size - 2 * m0 + g0);
-    return m1 + at * (size - 2 * m1 + g1) - g1 * cut;
+  const edge = (v, was, now, end) => {
+    if (v < m0 - 2 || v > was - m0 + 2) return v * now / was;
+    const cut = end ? 1 : 0, at = (v - m0 + g0 * cut) / (was - 2 * m0 + g0);
+    return m1 + at * (now - 2 * m1 + g1) - g1 * cut;
   };
   const put = (i, x, y, right, bottom) => {
     x = Math.round(x); y = Math.round(y);
     Object.assign(i, { x, y, w: Math.max(8, Math.round(right) - x), h: Math.max(8, Math.round(bottom) - y) });
   };
   doc.items.forEach((o, n) => {
-    const i = d.items[n], first = Math.floor(o.x / d.w) * d.w, last = (Math.ceil((o.x + o.w) / d.w) - 1) * d.w;
-    const x = o.x - first, near = (a, b) => Math.abs(a - b) <= 2;
-    const inside = first === last && x >= m0 - 2 && x + o.w <= d.w - m0 + 2 && o.y >= m0 - 2 && o.y + o.h <= d.h - m0 + 2;
+    const i = d.items[n], first = Math.floor(o.x / doc.w), last = Math.ceil((o.x + o.w) / doc.w) - 1;
+    const x = o.x - first * doc.w, near = (a, b) => Math.abs(a - b) <= 2;
+    const inside = first === last && x >= m0 - 2 && x + o.w <= doc.w - m0 + 2 && o.y >= m0 - 2 && o.y + o.h <= doc.h - m0 + 2;
     const alone = doc.items.every((b) => b === o || pageOf(doc, b) !== pageOf(doc, o));
-    if (inside && alone && !(near(o.w, d.w - 2 * m0) && near(o.h, d.h - 2 * m0))) { // una foto sola conserva su forma
-      const k = Math.min((d.w - 2 * m1) / (d.w - 2 * m0), (d.h - 2 * m1) / (d.h - 2 * m0));
-      const cx = d.w / 2 + (x + o.w / 2 - d.w / 2) * k, cy = d.h / 2 + (o.y + o.h / 2 - d.h / 2) * k;
-      return put(i, first + cx - o.w * k / 2, cy - o.h * k / 2, first + cx + o.w * k / 2, cy + o.h * k / 2);
+    if (inside && alone && !(near(o.w, doc.w - 2 * m0) && near(o.h, doc.h - 2 * m0))) { // una foto sola conserva su forma
+      const kx = (d.w - 2 * m1) / (doc.w - 2 * m0), ky = (d.h - 2 * m1) / (doc.h - 2 * m0), k = Math.min(kx, ky);
+      const cx = first * d.w + d.w / 2 + (x + o.w / 2 - doc.w / 2) * kx, cy = d.h / 2 + (o.y + o.h / 2 - doc.h / 2) * ky;
+      return put(i, cx - o.w * k / 2, cy - o.h * k / 2, cx + o.w * k / 2, cy + o.h * k / 2);
     }
-    put(i, first + edge(x, d.w, false), edge(o.y, d.h, false), last + edge(o.x + o.w - last, d.w, true), edge(o.y + o.h, d.h, true));
+    put(i, first * d.w + edge(x, doc.w, d.w, false), edge(o.y, doc.h, d.h, false), last * d.w + edge(o.x + o.w - last * doc.w, doc.w, d.w, true), edge(o.y + o.h, doc.h, d.h, true));
   });
-  return Object.assign(d, { margin, gap });
+  return d;
+}
+/** Cambia el margen y la separación de todas las páginas. */
+export const space = (doc, margin, gap) => reshape(doc, { margin, gap });
+
+/** Los marcos de una página, y de las que comparten foto con ella, sin sus fotos. */
+export function toTemplate(doc, page) {
+  const list = blocks(doc), [first, pages] = list[blockAt(list, page)];
+  const items = doc.items.filter((i) => { const p = pageOf(doc, i); return p >= first && p < first + pages; });
+  if (!items.length) throw new Error('Esta página no tiene marcos que guardar');
+  return { w: doc.w, h: doc.h, pages, background: doc.background, margin: doc.margin, gap: doc.gap, items: items.map((i) => frame(i.x - first * doc.w, i.y, i.w, i.h)) };
+}
+/** Pone una plantilla propia desde una página, adaptada a la medida del layout. Si no hay nada más, trae también su margen, separación y fondo. */
+export function applyOwn(doc, page, own) {
+  const d = structuredClone(doc), mine = d.items.filter((i) => { const p = pageOf(d, i); return p >= page && p < page + own.pages; });
+  if (page + own.pages > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
+  const photos = mine.filter((i) => i.photo).map((i) => i.photo);
+  d.pages = Math.max(d.pages, page + own.pages);
+  d.items = d.items.filter((i) => !mine.includes(i));
+  if (!d.items.length) for (const k of ['margin', 'gap', 'background']) d[k] = own[k] ?? d[k];
+  const { items } = reshape({ ...own, margin: own.margin ?? 0, gap: own.gap ?? 0 }, { w: d.w, h: d.h, margin: d.margin, gap: d.gap });
+  d.items.push(...items.map((i, n) => frame(page * d.w + i.x, i.y, i.w, i.h, photos[n] ?? null)));
+  return { doc: d, left: Math.max(0, photos.length - items.length) };
 }
 
 /** Marcos que comparten un borde: los de este lado (`same`) y los de enfrente (`other`), a la distancia de la separación. */

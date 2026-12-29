@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TEMPLATES, applyTemplate, blank, blocks, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, whole, zoomed } from '../layout.js';
+import { TEMPLATES, applyOwn, applyTemplate, blank, blocks, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -127,4 +127,27 @@ test('dos fotos cambian de marco con su encuadre', () => {
 test('los marcos se pegan a la separación de sus vecinos', () => {
   const g = guides({ ...doc(1, [frame(100, 100, 200, 200)]), margin: 5, gap: 2 }, []);
   assert.ok(g.x.includes(322) && g.x.includes(78) && g.y.includes(322));
+});
+test('una plantilla propia se adapta a otro formato como lo haría la de fábrica', () => {
+  for (const { id } of TEMPLATES) {
+    const d = spaced(applyTemplate(doc(4), 1, id, 5, 2).doc, 5, 2);
+    d.items[0].photo = 'privada';
+    const own = toTemplate(d, 1);
+    assert.equal(own.pages, id === 'wide' ? 2 : 1);
+    assert.ok(own.items.every((i) => i.photo === null));
+    const story = spaced({ ...blank(1080, 1920, 3), items: [frame(2300, 100, 200, 200, 'otra')] }, 8, 3);
+    const got = applyOwn(story, 0, own).doc.items.slice(1), want = applyTemplate(story, 0, id, 8, 3).doc.items.slice(1);
+    assert.equal(got.length, want.length);
+    got.forEach((i, n) => { for (const k of 'xywh') assert.ok(Math.abs(i[k] - want[n][k]) <= 3, `${id} ${k} ${i[k]} ${want[n][k]}`); });
+  }
+});
+test('una plantilla propia conserva las fotos, añade páginas y trae su margen si no hay nada más', () => {
+  const own = { ...toTemplate(spaced(applyTemplate(doc(2), 0, 'wide', 12, 4).doc, 12, 4), 0), background: '#102030' };
+  const alone = applyOwn(spaced(doc(1, [frame(0, 0, 300, 300, 'a'), frame(500, 0, 300, 300, 'b')]), 5, 2), 0, own);
+  assert.deepEqual([alone.doc.pages, alone.doc.margin, alone.doc.gap, alone.doc.background, alone.left, alone.doc.items[0].photo], [2, 12, 4, '#102030', 1, 'a']);
+  assert.deepEqual(alone.doc.items.map((i) => [i.x, i.y, i.w, i.h]), own.items.map((i) => [i.x, i.y, i.w, i.h]));
+  const busy = applyOwn(spaced(doc(2, [frame(0, 0, 300, 300, 'a')]), 5, 2), 1, own).doc;
+  assert.deepEqual([busy.pages, busy.margin, busy.background], [3, 5, '#ffffff']);
+  assert.throws(() => applyOwn(doc(20), 19, own), /20 páginas/);
+  assert.throws(() => toTemplate(doc(2), 0), /no tiene marcos/);
 });

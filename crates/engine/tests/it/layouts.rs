@@ -256,3 +256,38 @@ fn layouts_from_the_first_version_still_open() {
         (&json!(7), &json!("Viejo"), &json!(1))
     );
 }
+#[test]
+fn own_templates_are_kept_without_photos() {
+    let (_d, app) = setup();
+    let list = || call(&app, "GET", "/api/layouts", json!(null)).1["templates"].clone();
+    let save = |b: Value| call(&app, "POST", "/api/templates", b);
+    let mut page = doc(2, json!([item(&json!("una foto"), 40, 40, 700, 300)]));
+    (page["margin"], page["gap"]) = (json!(7.5), json!(0));
+    let (status, t) = save(json!({ "name": "  Mi   portada ", "doc": page }));
+    assert_eq!(status, 200, "{t}");
+    let saved = list()[0].clone();
+    assert_eq!(
+        (&saved["id"], &saved["name"]),
+        (&t["id"], &json!("Mi portada"))
+    );
+    assert_eq!(
+        (&saved["doc"]["margin"], &saved["doc"]["pages"]),
+        (&json!(7.5), &json!(2))
+    );
+    assert_eq!(saved["doc"]["items"][0]["w"], 700);
+    assert!(!saved.to_string().contains("una foto"));
+    for bad in [
+        json!({ "name": " ", "doc": page }),
+        json!({ "name": "Vacía", "doc": doc(1, json!([])) }),
+        json!({ "name": "Rota", "doc": {} }),
+    ] {
+        assert_eq!(save(bad).0, 400);
+    }
+    let gone = json!({ "id": t["id"] });
+    assert_eq!(
+        call(&app, "POST", "/api/templates/delete", gone.clone()).0,
+        200
+    );
+    assert_eq!(call(&app, "POST", "/api/templates/delete", gone).0, 400);
+    assert_eq!(list(), json!([]));
+}

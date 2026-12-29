@@ -289,6 +289,8 @@ impl App {
             ("GET", "/api/layouts") => lib.layouts()?,
             ("POST", "/api/layouts") => lib.save_layout(b)?,
             ("POST", "/api/layouts/delete") => lib.delete_layout(b)?,
+            ("POST", "/api/templates") => lib.save_template(b)?,
+            ("POST", "/api/templates/delete") => lib.delete_template(b)?,
             _ => return Ok(None),
         }))
     }
@@ -357,6 +359,8 @@ impl App {
             ("GET", "/api/layouts") => lib.layouts()?,
             ("POST", "/api/layouts") => lib.save_layout(b)?,
             ("POST", "/api/layouts/delete") => lib.delete_layout(b)?,
+            ("POST", "/api/templates") => lib.save_template(b)?,
+            ("POST", "/api/templates/delete") => lib.delete_template(b)?,
             ("POST", "/api/export-layout") => lib.export_layout(b)?,
             ("POST", "/api/export") => lib.export_xmp(&need(&b["root"])?, None)?,
             ("GET", "/api/editors") => json!(
