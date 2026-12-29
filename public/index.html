@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuji Companion</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Fuji Companion</h1>
+  <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button>Abrir</button></form>
+  <span id="status" role="status"></span>
+  <button id="show-stats">Estadísticas</button>
+  <button id="plan">Planificar C1–C7</button>
+  <button id="export" hidden></button>
+</header>
+<main>
+  <aside>
+    <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button></section>
+    <section><h2>Filtros</h2>
+      <label>Simulación<select id="f-sim"></select></label>
+      <label>Objetivo<select id="f-lens"></select></label>
+      <label>ISO<select id="f-iso"><option value="">Todos</option><option value="0-400">Hasta 400</option><option value="401-1600">401 a 1600</option><option value="1601-6400">1601 a 6400</option><option value="6401-999999">Más de 6400</option></select></label>
+      <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
+      <label class="check"><input type="checkbox" id="f-warn"> Solo con aviso de la cámara</label>
+      <button id="clear">Quitar filtros</button>
+    </section>
+  </aside>
+  <div id="grid"></div>
+</main>
+<dialog id="loupe">
+  <div class="stage"><img id="big" alt=""></div>
+  <div class="panel">
+    <button id="close" aria-label="Cerrar">✕</button>
+    <h2 id="l-name"></h2><p id="l-exif"></p><p id="l-warn"></p>
+    <div id="l-stars"></div>
+    <form id="l-form"><label>Receta<input id="l-recipe" maxlength="80"></label><button>Guardar nombre</button> <button type="button" id="l-base">Usar como base</button></form>
+    <dl id="l-settings"></dl>
+    <p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Esc</kbd> salir</p>
+  </div>
+</dialog>
+<dialog id="editor">
+  <form id="e-form">
+    <div class="bar"><h2 id="e-title"></h2><span id="e-status" role="status"></span><button type="button" id="e-close" aria-label="Cerrar">✕</button></div>
+    <details id="e-import"><summary>Pegar receta de una web (en inglés)</summary>
+      <textarea id="e-text" rows="8" aria-label="Texto de la receta" placeholder="Classic Chrome&#10;Dynamic Range: DR400&#10;Highlight: -1&#10;White Balance: 5200K, +1 Red &amp; -5 Blue"></textarea>
+      <button type="button" id="e-parse">Rellenar formulario</button></details>
+    <label>Nombre<input id="e-name" maxlength="80" required></label>
+    <div id="e-fields"></div>
+    <div class="bar"><button id="e-save">Guardar receta</button><button type="button" id="e-delete">Borrar receta</button></div>
+  </form>
+</dialog>
+<dialog id="stats">
+  <div class="bar"><h2>Estadísticas</h2><button id="s-close" aria-label="Cerrar">✕</button></div>
+  <div id="s-filters"><select id="s-month" aria-label="Periodo"></select><select id="s-lens" aria-label="Objetivo"></select><select id="s-recipe" aria-label="Receta"></select>
+    <label><input type="checkbox" id="s-kept"> Solo con estrellas</label></div>
+  <div id="s-tiles"></div>
+  <div id="s-charts"></div>
+  <div id="s-tip" hidden></div>
+</dialog>
+<dialog id="planner">
+  <div class="bar"><h2>Ajustes personalizados C1–C7</h2><span id="p-status" role="status"></span>
+    <button id="p-fill">Rellenar huecos con las más usadas</button><button id="p-copy">Copiar texto</button><button id="p-print">Imprimir o PDF</button><button id="p-close" aria-label="Cerrar">✕</button></div>
+  <div class="sheet"><table id="p-table"></table></div>
+  <ul id="p-notes"></ul>
+  <p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Fuji Companion
+
+Galería web local para fotos de Fujifilm: lee la receta de cada foto, agrupa por look y permite seleccionar con el teclado.
+
+    npm install
+    npm start        # http://localhost:4170
+
+- Requiere Node 22 o posterior y Perl (exiftool). Acepta rutas de Windows desde WSL.
+- Los RAF y JPEG solo se leen. Las puntuaciones se guardan en la app y pasan a `NOMBRE.xmp` al pulsar **Guardar en XMP**. Si el XMP ya existe, solo cambia la puntuación y queda una copia `.xmp_original`.
+- Descartar equivale a `Rating = -1`. Las fotos que solo tienen JPEG no se exportan a XMP.
+- La receta sale de los datos propios de Fuji, que muchos editores eliminan al exportar.
+- **Nueva receta** guarda una receta escrita a mano o pegada de una web en inglés. Las fotos hechas con esos mismos ajustes se le asignan solas.
+- Si una foto coincide con una receta salvo por un rango dinámico menor, y su ISO no permite el de la receta (DR200 pide ISO 320 y DR400 ISO 640), se agrupa con ella.
+- **Planificar C1–C7** reparte tus recetas entre las siete posiciones y genera una ficha para copiarlas a mano en la cámara (imprimir, PDF o texto). La app no escribe en la cámara.
+- **Estadísticas** resume la carpeta abierta: recetas, objetivos, apertura, velocidad, ISO, hora y mes. Tiene sus propios filtros, aparte de los de la galería.
+- Base de datos y vistas previas: `~/.local/share/fuji-companion` (se cambia con `FUJI_DATA`). El puerto se cambia con `PORT`.
+
+Pruebas: `npm test`
