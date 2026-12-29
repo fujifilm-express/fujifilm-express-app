@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "fuji-companion"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "fuji-engine",
  "rfd",
@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "fuji-engine"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "axum",
  "chrono",

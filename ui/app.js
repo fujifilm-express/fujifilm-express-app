@@ -310,7 +310,7 @@ function openExport(photos) {
 $('l-export').onclick = inLoupe((p) => openExport([p]));
 $('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, 'Exportadas');
-const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (p, canvas, dest) => api('/api/export-canvas', { id: p.id, dest, root: state.root, canvas }) });
+const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas }) });
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
 $('x-close').onclick = () => $('exporter').close();

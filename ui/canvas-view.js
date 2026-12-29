@@ -1,60 +1,58 @@
-// Ventana de lienzos: una foto por lienzo, con los mismos ajustes para toda la tanda.
-import { FORMATS, cover, drag, place } from './canvas.js';
+// Ventana de lienzos: de una a cuatro fotos en cada uno, con los mismos ajustes para toda la tanda.
+import { FORMATS, LAYOUTS, cells, cover, drag, place } from './canvas.js';
 
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff' };
+const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff', layout: 'one', gap: 2 };
 const STORY_FREE = 0.13; // franja de arriba y de abajo que la interfaz de Instagram suele tapar en una historia
-const LOADING = 'Cargando la foto…';
-let photos, url, save, action, current, shown, images, positions, settings, pending, running;
+const LOADING = 'Cargando…';
+let photos, url, save, action, current, images, loaded, positions, settings, pending, running, over;
 
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('canvas') ?? '{}') }; } catch { settings = { ...DEFAULTS }; }
 
-const now = () => ({ ...settings, ...(positions.get(photos[current].id) ?? { x: 0.5, y: 0.5 }) });
+const each = () => LAYOUTS.find((l) => l.id === settings.layout).cells.length; // fotos por lienzo
+const pages = () => photos.length / each();
+const group = (n = current) => photos.slice(n * each(), (n + 1) * each());
+const spot = (p, at = positions) => at.get(p.id) ?? { x: 0.5, y: 0.5 };
 const say = (t) => { $('c-status').textContent = t; };
 const refresh = () => { pending ??= requestAnimationFrame(() => { pending = null; draw(); }); };
 
 function image(photo) {
   if (!images.has(photo.id)) {
-    const i = new Image();
-    images.set(photo.id, new Promise((ok, no) => { i.onload = () => ok(i); i.onerror = () => no(new Error('No puedo leer esta foto')); }));
+    const i = new Image(), ready = loaded;
+    images.set(photo.id, new Promise((ok, no) => { i.onload = () => { ready.set(photo.id, i); ok(); }; i.onerror = () => no(new Error(`No puedo leer ${photo.name}`)); }));
     i.src = url(photo);
   }
   return images.get(photo.id);
 }
 async function draw() {
-  const photo = photos?.[current];
-  if (!photo) return;
-  const view = $('c-canvas'), g = view.getContext('2d');
-  const fitView = (c) => { if (view.width !== c.w || view.height !== c.h) Object.assign(view, { width: c.w, height: c.h }); };
-  if (shown !== photo) { // el lienzo vacío, mientras llega la foto
-    const c = now();
-    fitView(c);
+  if (!photos) return;
+  const list = group(), c = settings, view = $('c-canvas'), g = view.getContext('2d');
+  if (view.width !== c.w || view.height !== c.h) Object.assign(view, { width: c.w, height: c.h });
+  $('c-guides').hidden = !$('c-safe').checked || $('c-format').value !== 'story';
+  if (!list.every((p) => loaded.has(p.id))) { // el lienzo vacío, mientras llegan las fotos
     g.fillStyle = c.background === 'blur' ? '#222222' : c.background;
     g.fillRect(0, 0, c.w, c.h);
     if (!running) say(LOADING);
+    try { await Promise.all(list.map(image)); } catch (e) { if (photos) say(e.message); return; }
+    return refresh(); // con lo que haya elegido mientras cargaban
   }
-  let img;
-  try { img = await image(photo); } catch (e) { say(e.message); return; }
-  if (photos?.[current] !== photo) return; // se ha pasado a otra mientras cargaba
-  shown = photo;
   if ($('c-status').textContent === LOADING) say('');
-  const c = now();
-  fitView(c);
-  const { naturalWidth: w, naturalHeight: h } = img;
   g.imageSmoothingQuality = 'high';
   if (c.background === 'blur') {
-    const s = 24 / Math.min(c.w, c.h);
+    const first = loaded.get(list[0].id), s = 24 / Math.min(c.w, c.h);
     const tiny = Object.assign(document.createElement('canvas'), { width: Math.round(c.w * s), height: Math.round(c.h * s) });
     const t = tiny.getContext('2d');
     t.imageSmoothingQuality = 'high';
-    t.drawImage(img, ...cover(w, h, c.w, c.h), 0, 0, tiny.width, tiny.height);
+    t.drawImage(first, ...cover(first.naturalWidth, first.naturalHeight, c.w, c.h), 0, 0, tiny.width, tiny.height);
     g.drawImage(tiny, 0, 0, c.w, c.h);
     g.fillStyle = 'rgb(0 0 0 / 25%)';
   } else g.fillStyle = c.background;
   g.fillRect(0, 0, c.w, c.h);
-  const { from, to } = place(w, h, c);
-  g.drawImage(img, ...from, ...to);
-  $('c-guides').hidden = !$('c-safe').checked || $('c-format').value !== 'story';
+  cells(c).forEach((cell, i) => {
+    const img = loaded.get(list[i].id), { from, to } = place(img.naturalWidth, img.naturalHeight, { ...c, ...spot(list[i]) }, cell);
+    g.drawImage(img, ...from, ...to);
+    if (i === over) { g.strokeStyle = '#7fc29b'; g.lineWidth = 12; g.strokeRect(cell[0] + 6, cell[1] + 6, cell[2] - 12, cell[3] - 12); }
+  });
 }
 function sync() {
   const f = FORMATS.find((x) => x.w === settings.w && x.h === settings.h);
@@ -71,18 +69,24 @@ function sync() {
   $('c-background').value = plain ?? 'color';
   $('c-color').hidden = !!plain;
   if (!plain) $('c-color').value = settings.background;
-  $('c-title').textContent = photos.length === 1 ? photos[0].name : `${photos[current].name} · ${current + 1} de ${photos.length}`;
+  const many = each() > 1, total = pages(), name = group().map((p) => p.name).join(' + ');
+  $('c-layout').value = settings.layout;
+  $('c-gap').parentElement.hidden = !many;
+  $('c-gap').value = settings.gap;
+  $('c-gap-value').textContent = settings.gap ? `${settings.gap.toLocaleString('es')} %` : 'Juntas';
+  $('c-hint').textContent = many ? 'Arrastra una foto para moverla en su hueco, o suéltala sobre otra para cambiarlas de sitio.' : 'Arrastra la foto para moverla.';
+  $('c-title').textContent = total === 1 ? name : `${name} · ${current + 1} de ${total}`;
   if ($('c-prev')) { // en el móvil, los lienzos van de uno en uno
-    $('c-prev').hidden = $('c-next').hidden = photos.length === 1;
+    $('c-prev').hidden = $('c-next').hidden = total === 1;
     $('c-prev').disabled = current === 0;
-    $('c-next').disabled = current === photos.length - 1;
+    $('c-next').disabled = current === total - 1;
   }
-  $('c-save').textContent = photos.length === 1 ? action : `Guardar los ${photos.length} JPEG`;
+  $('c-save').textContent = total === 1 ? action : `Guardar los ${total} JPEG`;
   localStorage.setItem('canvas', JSON.stringify(settings));
   refresh();
 }
 const change = (o) => { Object.assign(settings, o); say(''); sync(); };
-const go = (n) => { if (photos[current + n]) { current += n; sync(); } };
+const go = (n) => { if (current + n >= 0 && current + n < pages()) { current += n; sync(); } };
 
 $('c-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option('Otra medida…', 'own'));
 $('c-format').onchange = () => {
@@ -96,6 +100,8 @@ $('c-own').oninput = () => {
   else say('Cada lado debe medir entre 320 y 4096 px');
 };
 $('c-fit').onchange = () => change({ fit: $('c-fit').value });
+$('c-layout').onchange = () => { current = 0; change({ layout: $('c-layout').value }); };
+$('c-gap').oninput = () => change({ gap: Number($('c-gap').value) });
 $('c-margin').oninput = () => change({ margin: Number($('c-margin').value) });
 $('c-background').onchange = () => change({ background: { white: '#ffffff', black: '#000000', blur: 'blur', color: '#e9e4da' }[$('c-background').value] });
 $('c-color').oninput = () => change({ background: $('c-color').value });
@@ -103,7 +109,7 @@ $('c-safe').onchange = refresh;
 $('c-guides').style.setProperty('--free', `${STORY_FREE * 100}%`);
 if ($('c-prev')) { $('c-prev').onclick = () => go(-1); $('c-next').onclick = () => go(1); }
 $('c-close').onclick = () => $('canvas').close();
-$('canvas').onclose = () => { photos = null; images = null; running = false; }; // cerrar detiene la tanda tras la foto en curso
+$('canvas').onclose = () => { photos = images = loaded = null; running = false; }; // cerrar detiene la tanda tras la foto en curso
 $('canvas').onkeydown = (e) => {
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (!move || ['INPUT', 'SELECT'].includes(e.target.tagName)) return;
@@ -111,45 +117,75 @@ $('canvas').onkeydown = (e) => {
   go(move);
 };
 
-// Mover la foto dentro del lienzo; doble clic la centra.
-$('c-canvas').onpointerdown = async (e) => {
-  if (!e.isPrimary || shown !== photos[current]) return; // un segundo dedo, o la foto aún no ha llegado
-  const photo = photos[current], start = now(), box = $('c-canvas').getBoundingClientRect();
-  const img = await image(photo).catch(() => null);
-  if (!img) return;
-  $('c-canvas').setPointerCapture(e.pointerId);
-  $('c-canvas').onpointermove = (m) => {
-    const k = start.w / box.width;
-    positions.set(photo.id, drag(img.naturalWidth, img.naturalHeight, start, (m.clientX - e.clientX) * k, (m.clientY - e.clientY) * k));
+// Mover una foto en su hueco, o soltarla en otro para intercambiarlas; doble clic la centra.
+function cellAt(e) {
+  const box = $('c-canvas').getBoundingClientRect(), k = settings.w / box.width;
+  const px = (e.clientX - box.left) * k, py = (e.clientY - box.top) * k;
+  return cells(settings).findIndex(([x, y, w, h]) => px >= x && px < x + w && py >= y && py < y + h);
+}
+$('c-canvas').onpointerdown = (e) => {
+  const from = cellAt(e), photo = group()[from], img = photo && loaded.get(photo.id);
+  if (!e.isPrimary || !img) return; // un segundo dedo, el marco, o la foto aún no ha llegado
+  const before = positions.get(photo.id), start = { ...settings, ...spot(photo) }, page = current;
+  const k = start.w / $('c-canvas').getBoundingClientRect().width, view = $('c-canvas');
+  view.setPointerCapture(e.pointerId);
+  view.onpointermove = (m) => {
+    if (m.pointerId !== e.pointerId) return;
+    positions.set(photo.id, drag(img.naturalWidth, img.naturalHeight, start, (m.clientX - e.clientX) * k, (m.clientY - e.clientY) * k, cells(start)[from]));
+    const to = cellAt(m);
+    over = to >= 0 && to !== from ? to : null;
     refresh();
   };
-  $('c-canvas').onpointerup = $('c-canvas').onpointercancel = () => { $('c-canvas').onpointermove = null; };
+  view.onpointerup = view.onpointercancel = (u) => {
+    if (u.pointerId !== e.pointerId) return;
+    view.onpointermove = view.onpointerup = view.onpointercancel = null;
+    if (over != null && u.type === 'pointerup') {
+      const a = page * each() + from, b = page * each() + over;
+      [photos[a], photos[b]] = [photos[b], photos[a]];
+      if (before) positions.set(photo.id, before); else positions.delete(photo.id);
+    }
+    over = null;
+    sync();
+  };
 };
-$('c-center').onclick = $('c-canvas').ondblclick = () => { positions.delete(photos[current].id); refresh(); };
+$('c-canvas').ondblclick = (e) => { const p = group()[cellAt(e)]; if (p) { positions.delete(p.id); refresh(); } };
+$('c-center').onclick = () => { for (const p of group()) positions.delete(p.id); refresh(); };
 
 $('c-form').onsubmit = async (e) => {
   e.preventDefault();
   if (running) return;
   running = true;
   $('c-save').disabled = true;
-  const list = photos, at = positions, errors = [], fixed = { ...settings };
+  // Todo se fija al empezar: lo que se cambie mientras guarda no afecta a la tanda.
+  const session = photos, fixed = { ...settings }, errors = [];
+  const list = Array.from({ length: pages() }, (_, n) => group(n).map((p) => ({ photo: p, ...spot(p) })));
   let done = 0, last;
-  for (const p of list) {
-    if (photos !== list) break;
+  for (const items of list) {
+    if (photos !== session) break;
     say(`Guardando ${done + errors.length + 1} de ${list.length}…`);
-    try { last = await save(p, { ...fixed, ...(at.get(p.id) ?? { x: 0.5, y: 0.5 }) }, $('c-dest')?.value); done++; }
-    catch (err) { errors.push(`${p.name}: ${err.message}`); }
+    try { last = await save(items, fixed, $('c-dest')?.value); done++; }
+    catch (err) { errors.push(`${items[0].photo.name}: ${err.message}`); }
   }
   $('c-save').disabled = false;
-  if (photos !== list) return;
+  if (photos !== session) return;
   running = false;
   if (done && $('c-dest')) localStorage.setItem('export-dest', $('c-dest').value);
   say(errors.length ? `${done} guardadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? last.message ?? `Guardada como ${last.name}` : `${done} lienzos guardados`);
 };
 
+/** `single`: todas las fotos van en un solo lienzo, como en el móvil. */
 export function openCanvas(options) {
-  ({ photos, url, save, action = 'Guardar JPEG' } = options);
-  current = 0; shown = null; running = false; images = new Map(); positions = new Map();
+  ({ url, save, action = 'Guardar JPEG' } = options);
+  photos = [...options.photos]; // el orden puede cambiar al intercambiarlas
+  current = 0; running = false; over = null; images = new Map(); loaded = new Map(); positions = new Map();
+  const fits = (l) => (options.single ? l.cells.length === photos.length : photos.length % l.cells.length === 0);
+  const shown = LAYOUTS.filter((l) => !options.single || fits(l));
+  $('c-layout').replaceChildren(...shown.map((l) => {
+    const n = l.cells.length;
+    return Object.assign(new Option(fits(l) ? l.label : `${l.label} · marca ${n}, ${2 * n}, ${3 * n}… fotos`, l.id), { disabled: !fits(l) });
+  }));
+  $('c-layout').parentElement.hidden = shown.length === 1;
+  if (!shown.some((l) => l.id === settings.layout && fits(l))) settings.layout = shown[0].id;
   if ($('c-dest')) $('c-dest').value = options.dest;
   $('c-save').disabled = false;
   say('');

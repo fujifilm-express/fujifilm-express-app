@@ -92,17 +92,45 @@ function drawGrid() {
     b.setAttribute('aria-label', `${p.name}${p.rating > 0 ? `, ${plural(p.rating, 'estrella', 'estrellas')}` : p.rating < 0 ? ', descartada' : ''}`);
     b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
     if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
-    b.onclick = () => openViewer(i);
+    b.onclick = () => (picked ? pick(p.id) : openViewer(i));
     cells.push(b);
   });
   if (!cells.length) cells.push(el('p', 'empty', !state.open ? 'Abre una carpeta de fotos en el ordenador y vuelve a esta pantalla.' : state.photos.length ? 'Ninguna foto coincide con los filtros.' : 'La carpeta abierta en el ordenador no tiene fotos.'));
   $('grid').replaceChildren(...cells);
+  drawPicked();
 }
+
+// Elegir de dos a cuatro fotos para un lienzo; el orden en que se tocan es el de los huecos.
+const MOST = 4;
+let picked = null;
+function drawPicked() {
+  if (picked) picked = picked.filter((id) => state.photos.some((p) => p.id === id));
+  $('pick').hidden = !!picked || state.photos.length < 2;
+  $('picking').hidden = !picked || state.tab !== 'photos';
+  $('app').classList.toggle('picking', !!picked);
+  for (const c of document.querySelectorAll('.cell')) {
+    const n = picked?.indexOf(c.dataset.id) ?? -1;
+    if (n < 0) delete c.dataset.pick; else c.dataset.pick = n + 1;
+    if (picked) c.setAttribute('aria-pressed', n >= 0); else c.removeAttribute('aria-pressed');
+  }
+  $('pick-count').textContent = picked?.length ? plural(picked.length, 'elegida', 'elegidas') : `Toca de 2 a ${MOST} fotos`;
+  $('pick-go').disabled = !(picked?.length >= 2);
+}
+function pick(id) {
+  if (picked.includes(id)) picked = picked.filter((x) => x !== id);
+  else if (picked.length < MOST) picked.push(id);
+  else return say(`Caben ${MOST} fotos como mucho`);
+  drawPicked();
+}
+$('pick').onclick = () => { picked = []; drawPicked(); };
+$('pick-cancel').onclick = () => { picked = null; drawPicked(); };
+$('pick-go').onclick = () => openLayout(picked.map((id) => state.photos.find((p) => p.id === id)));
 
 function showTab(tab) {
   state.tab = tab;
   for (const t of ['photos', 'slots', 'recipes']) $(`tab-${t}`).hidden = t !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  drawPicked();
   scrollTo(0, 0);
 }
 
@@ -214,16 +242,18 @@ $('v-tag').onsubmit = guard(async (e) => {
 });
 
 // Lienzos: los compone el ordenador a tamaño completo y el móvil recibe el JPEG, sin guardar nada allí.
-async function makeCanvas(p, canvas) {
-  const url = `/canvas/${p.id}?v=${p.version}&canvas=${encodeURIComponent(JSON.stringify(canvas))}`;
+async function makeCanvas(items, canvas) {
+  const make = { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), canvas };
+  const url = `/canvas?v=${items.map((i) => i.photo.version).join()}&make=${encodeURIComponent(JSON.stringify(make))}`;
   await request(url, undefined, (r) => r.blob());
   if (!$('canvas').open) return { message: '' };
   $('k-img').src = $('k-download').href = url; // la dirección real, no un blob: así funciona «Guardar en Fotos»
-  $('k-download').download = `${p.name}_${canvas.w}x${canvas.h}.jpg`;
+  $('k-download').download = `${items[0].photo.name}${items.length > 1 ? `_${items.length}fotos` : ''}_${canvas.w}x${canvas.h}.jpg`;
   $('result').showModal();
   return { message: '' };
 }
-$('v-canvas').onclick = () => openCanvas({ photos: [state.shown[state.current]], url: (p) => src(p, 'large'), save: makeCanvas, action: 'Crear JPEG' });
+const openLayout = (photos) => openCanvas({ photos, single: true, url: (p) => src(p, 'large'), save: makeCanvas, action: 'Crear JPEG' });
+$('v-canvas').onclick = () => openLayout([state.shown[state.current]]);
 $('k-close').onclick = () => $('result').close();
 
 // C1–C7 y recetas

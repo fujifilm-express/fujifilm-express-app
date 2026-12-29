@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORMATS, cover, drag, place } from '../canvas.js';
+import { FORMATS, LAYOUTS, cells, cover, drag, place } from '../canvas.js';
 
 const c = (o) => ({ w: 1080, h: 1350, fit: 'whole', margin: 5, x: 0.5, y: 0.5, ...o });
 
@@ -33,4 +33,21 @@ test('arrastrar sigue al ratón y no se sale', () => {
   assert.deepEqual(drag(6240, 4160, before, 500, 9999), { x: 0.5, y: 1 }); // a lo ancho ya ocupa todo el hueco
   const full = c({ fit: 'cover' }); // al llenar, mover la foto a la derecha enseña su parte izquierda
   assert.ok(drag(6240, 4160, full, 100, 0).x < 0.5);
+});
+test('los huecos de cada disposición coinciden con los del motor', () => {
+  for (const { canvas, cells: want } of JSON.parse(readFileSync(new URL('fixtures/cells.json', import.meta.url))))
+    assert.deepEqual(cells(canvas), want, JSON.stringify(canvas));
+});
+test('los huecos respetan el marco y la separación, y llenan el lienzo', () => {
+  for (const { id } of LAYOUTS) for (const { w, h } of FORMATS) for (const [margin, gap] of [[0, 0], [5, 2], [20, 10]]) {
+    const list = cells(c({ w, h, layout: id, margin, gap })), m = Math.round(Math.min(w, h) * margin / 100), g = Math.round(Math.min(w, h) * gap / 100);
+    assert.equal(Math.min(...list.map((r) => r[0])), m);
+    assert.equal(Math.min(...list.map((r) => r[1])), m);
+    assert.equal(Math.max(...list.map((r) => r[0] + r[2])), w - m);
+    assert.equal(Math.max(...list.map((r) => r[1] + r[3])), h - m);
+    list.forEach((a, i) => list.slice(i + 1).forEach((b) => {
+      const apart = Math.max(b[0] - a[0] - a[2], a[0] - b[0] - b[2], b[1] - a[1] - a[3], a[1] - b[1] - b[3]);
+      assert.ok(apart >= g - 1, `${id}: ${apart} px entre fotos, no ${g}`);
+    }));
+  }
 });
