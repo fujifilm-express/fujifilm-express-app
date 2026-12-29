@@ -1,3 +1,4 @@
+import { setupUpdate } from './update-view.js';
 import { defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
@@ -449,7 +450,9 @@ document.onkeydown = (e) => {
 };
 
 // En la app de escritorio, las carpetas se eligen con la ventana de Windows.
-const { native } = await api('/api/app').catch(() => ({ native: false }));
+const about = await api('/api/app').catch(() => ({ native: false }));
+const { native } = about;
+if (native) setupUpdate({ api, about });
 $('m-firewall').hidden = !native;
 for (const b of document.querySelectorAll('[data-pick]')) {
   b.hidden = !native;
