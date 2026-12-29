@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Fuji Companion",
+  "productName": "Fujifilm Express",
   "identifier": "io.github.r-dvl.fuji-companion",
   "app": { "windows": [], "security": { "csp": null } },
   "bundle": { "active": false, "icon": ["../../assets/app-icon/icon.ico", "../../assets/app-icon/icon.png"] }

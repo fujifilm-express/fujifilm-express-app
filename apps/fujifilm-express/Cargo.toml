@@ -1,6 +1,6 @@
 [package]
-name = "fuji-companion"
-description = "Fuji Companion"
+name = "fujifilm-express"
+description = "Fujifilm Express"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -19,7 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = tokio::task::block_in_place(|| App::new(data.as_ref(), port + 1, None))
         .map_err(|e| e.message)?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    println!("Fuji Companion en http://localhost:{port}");
+    println!("Fujifilm Express en http://localhost:{port}");
     let service = Router::new().fallback(serve).with_state(app);
     tokio::select! { r = axum::serve(listener, service) => r?, _ = tokio::signal::ctrl_c() => {} }
     std::process::exit(0);

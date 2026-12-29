@@ -30,6 +30,13 @@ fn versions_compare_by_number() {
     assert!(!is_newer("0.4.0", "0.4.0"));
 }
 #[test]
+fn the_installer_has_the_new_name() {
+    assert_eq!(
+        setup_name("0.7.0"),
+        "fujifilm-express-0.7.0-windows-x64-setup.exe"
+    );
+}
+#[test]
 fn only_published_versions_are_offered() {
     let answer = |tag: &str, draft: bool, pre: bool| {
         latest(&json!({ "tag_name": tag, "draft": draft, "prerelease": pre }).to_string())
@@ -42,11 +49,12 @@ fn only_published_versions_are_offered() {
 }
 #[test]
 fn only_what_the_project_signed_for_that_version_is_trusted() {
-    let name = setup_name("9.9.9");
+    // La lista y las firmas de prueba son de cuando la app se llamaba Fuji Companion.
+    let name = "fuji-companion-9.9.9-windows-x64-setup.exe";
     let check = |sums: &str, sig: &str, version: &str, file: &str| {
         signed_checksum(sums, sig, KEY, version, file).map_err(|e| e.message)
     };
-    assert_eq!(check(SUMS, GOOD, "9.9.9", &name).unwrap(), SUMS[..64]);
+    assert_eq!(check(SUMS, GOOD, "9.9.9", name).unwrap(), SUMS[..64]);
     let changed = format!(
         "{}{}",
         if SUMS.starts_with('0') { "1" } else { "0" },
@@ -55,22 +63,16 @@ fn only_what_the_project_signed_for_that_version_is_trusted() {
     let other_key = include_str!("../fixtures/update/other-key.minisig");
     let other_version = include_str!("../fixtures/update/other-version.minisig");
     assert!(
-        check(&changed, GOOD, "9.9.9", &name).is_err(),
+        check(&changed, GOOD, "9.9.9", name).is_err(),
         "lista alterada"
     );
+    assert!(check(SUMS, other_key, "9.9.9", name).is_err(), "otra clave");
     assert!(
-        check(SUMS, other_key, "9.9.9", &name).is_err(),
-        "otra clave"
-    );
-    assert!(
-        check(SUMS, other_version, "9.9.9", &name).is_err(),
+        check(SUMS, other_version, "9.9.9", name).is_err(),
         "otra versión"
     );
-    assert!(
-        check(SUMS, GOOD, "9.9.8", &name).is_err(),
-        "versión antigua"
-    );
-    assert!(check(SUMS, "", "9.9.9", &name).is_err(), "sin firma");
+    assert!(check(SUMS, GOOD, "9.9.8", name).is_err(), "versión antigua");
+    assert!(check(SUMS, "", "9.9.9", name).is_err(), "sin firma");
     assert!(check(SUMS, GOOD, "9.9.9", "otro.exe").is_err(), "no figura");
 }
 /// Descarga de verdad la última versión publicada: `cargo test -- --ignored`.

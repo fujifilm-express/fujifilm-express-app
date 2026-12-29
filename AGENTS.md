@@ -1,4 +1,4 @@
-# Normas para quien trabaje en Fuji Companion
+# Normas para quien trabaje en Fujifilm Express
 
 Adaptadas de las de [Rewind OS](https://github.com/rewind-os/rewind-os-app). El código y los textos van en español; los identificadores, en inglés.
 
@@ -9,7 +9,7 @@ Una capa no puede depender de otra superior.
 | Carpeta | Contenido |
 |---|---|
 | `crates/engine` | Todo lo que hace la app: biblioteca, recetas, EXIF, retoque, importación, móvil y rutas (`api.rs`). Sin ventana, se prueba en cualquier sistema |
-| `apps/fuji-companion` | La ventana de Windows (Tauri). Solo conecta el motor con el sistema |
+| `apps/fujifilm-express` | La ventana de Windows (Tauri). Solo conecta el motor con el sistema |
 | `ui` | Interfaz del ordenador y del móvil: HTML, CSS y JavaScript sin dependencias ni compilación |
 | `assets/app-icon` | Icono |
 | `packaging/windows` | Instalador (NSIS) y `package.ps1` |
@@ -31,6 +31,7 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 10. Lo que falla o se omite se cuenta al usuario; nunca se presenta como hecho.
 11. Una dependencia nueva debe tener una licencia aceptada en `deny.toml`.
 12. Ni datos personales ni rutas de nadie en el código, las pruebas o los registros.
+13. Hasta la 0.6 la app se llamaba Fuji Companion. Conservan ese nombre, y no se pueden cambiar sin más, el `identifier` de Tauri (de él cuelgan las preferencias de la interfaz), el comentario de la firma y la copia del instalador que publica `release.yml` para que se actualicen las versiones 0.4 a 0.6.
 
 ## Comprobaciones
 

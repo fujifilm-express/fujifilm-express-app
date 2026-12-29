@@ -76,9 +76,11 @@ jobs:
           version="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{gsub(/.*= *"|".*/,""); print; exit}' Cargo.toml)"
           [ -n "$version" ] || { echo "::error::No encuentro la versión en Cargo.toml"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          # Las versiones 0.4 a 0.6 buscan el instalador con el nombre antiguo de la app para actualizarse.
+          cp "dist/fujifilm-express-$version-windows-x64-setup.exe" "dist/fuji-companion-$version-windows-x64-setup.exe"
           (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       # La app solo instala actualizaciones con esta firma, comprobada con la clave pública que lleva
-      # dentro, y para la versión que dice el comentario. La clave secreta no sale de este paso.
+      # dentro, y para la versión que dice el comentario, que conserva el nombre antiguo por las 0.4 a 0.6. La clave secreta no sale de este paso.
       - name: Firmar las sumas
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -106,7 +108,7 @@ jobs:
           fi
           # Primero en borrador: si algo falla a medias, no queda una release incompleta a la vista.
           if [ "$state" = missing ]; then
-            flags=(--draft --target "$GITHUB_SHA" --title "Fuji Companion $version" --generate-notes)
+            flags=(--draft --target "$GITHUB_SHA" --title "Fujifilm Express $version" --generate-notes)
             if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
             gh release create "$tag" "${flags[@]}" dist/*
           else

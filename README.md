@@ -1,16 +1,18 @@
-# Fuji Companion
+# Fujifilm Express
 
 Aplicación de Windows para fotógrafos que usan una Fujifilm X-T4. Lee la receta de cada foto, organiza la colección y ayuda en la selección, sin modificar nunca los originales.
 
 ## Instalar
 
-Descarga `fuji-companion-<versión>-windows-x64-setup.exe` de la [última versión](https://github.com/fujifilm-express/fujifilm-express-app/releases/latest) y ejecútalo. No pide permisos de administrador y se instala encima de la versión anterior. También hay un `.zip` portable.
+Descarga `fujifilm-express-<versión>-windows-x64-setup.exe` de la [última versión](https://github.com/fujifilm-express/fujifilm-express-app/releases/latest) y ejecútalo. No pide permisos de administrador y se instala encima de la versión anterior. También hay un `.zip` portable.
 
 Desde la 0.4.0 la app avisa de las versiones nuevas y se actualiza sola cuando lo pides. Al abrirse consulta GitHub, enviando solo su nombre y versión; se puede desactivar en el botón de la versión, arriba a la derecha. La copia portable avisa, pero hay que descargarla a mano.
 
 El ejecutable no lleva firma de Windows: si Windows avisa de «editor desconocido», pulsa **Más información → Ejecutar de todas formas**.
 
-La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fuji Companion`. No se borra al desinstalar; inclúyela en tus copias de seguridad.
+Antes se llamaba Fuji Companion. Al instalarla encima, conserva tu biblioteca y cambia la carpeta y los accesos directos.
+
+La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fujifilm Express`. No se borra al desinstalar; inclúyela en tus copias de seguridad.
 
 ## Qué hace
 
@@ -25,7 +27,7 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 - **Lienzos para redes:** coloca de una a cuatro fotos en el tamaño de un post o una historia de Instagram, con marco, separación y fondo blanco, negro, de color o con la propia foto difuminada. También prepara varios lienzos de una vez.
 - **Importar tarjeta:** copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Relee y compara cada copia (SHA-256), no escribe en la tarjeta, no pisa archivos y no copia vídeos. Lo que borres después no se vuelve a importar.
 - **Móvil:** galería, puntuación, álbumes, lienzos para redes, C1–C7 y recetas desde el navegador del móvil, en tu wifi. Está apagado al arrancar y cada móvil se empareja con un código. La conexión no va cifrada: solo para redes de confianza.
-- **Probar en la cámara:** guarda tus recetas como perfiles de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 por USB. Necesita un perfil creado antes con ese programa y solo escribe archivos `FujiCompanion_*.FP1`.
+- **Probar en la cámara:** guarda tus recetas como perfiles de FUJIFILM X RAW STUDIO, que revela el RAF con la X-T4 por USB. Necesita un perfil creado antes con ese programa y solo escribe archivos `FujifilmExpress_*.FP1`.
 
 ## Desarrollo
 
@@ -40,7 +42,7 @@ FUJI_DATA=/ruta/de/prueba cargo run --example server   # interfaz en http://loca
 En Windows, con las Build Tools de Visual Studio:
 
 ```powershell
-cargo run -p fuji-companion                # la aplicación
+cargo run -p fujifilm-express              # la aplicación
 pwsh packaging/windows/package.ps1         # instalador y portable en dist\release (necesita NSIS)
 ```
 

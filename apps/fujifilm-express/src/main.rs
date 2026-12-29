@@ -1,7 +1,13 @@
 // Ventana de escritorio. La interfaz pide sus datos por un protocolo propio (fuji://) que no pasa por la red.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use fuji_engine::api::{App, Native, Request, Response};
-use std::{path::PathBuf, sync::Arc};
+use fuji_engine::{
+    api::{App, Native, Request, Response},
+    paths,
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, http::header::CONTENT_TYPE};
 
 fn data_folder() -> Option<PathBuf> {
@@ -9,14 +15,16 @@ fn data_folder() -> Option<PathBuf> {
         return Some(d.into());
     }
     if cfg!(windows) {
-        return Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Fuji Companion"));
+        return Some(paths::data_folder(Path::new(&std::env::var_os(
+            "LOCALAPPDATA",
+        )?)));
     }
-    Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share/fuji-companion"))
+    Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share/fujifilm-express"))
 }
 fn fatal(message: &str) -> ! {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
-        .set_title("Fuji Companion")
+        .set_title("Fujifilm Express")
         .set_description(message)
         .show();
     std::process::exit(1)
@@ -71,7 +79,7 @@ fn main() {
                 "main",
                 WebviewUrl::CustomProtocol("fuji://localhost/".parse()?),
             )
-            .title(concat!("Fuji Companion ", env!("CARGO_PKG_VERSION")))
+            .title(concat!("Fujifilm Express ", env!("CARGO_PKG_VERSION")))
             .inner_size(1400., 900.)
             .min_inner_size(900., 600.)
             .maximized(true)
@@ -84,7 +92,7 @@ fn main() {
                 && w.state::<Arc<App>>().busy()
             {
                 let answer = rfd::MessageDialog::new()
-                    .set_title("Fuji Companion")
+                    .set_title("Fujifilm Express")
                     .set_description("Hay una importación en marcha. ¿Cerrar y detenerla?")
                     .set_buttons(rfd::MessageButtons::YesNo)
                     .show();
