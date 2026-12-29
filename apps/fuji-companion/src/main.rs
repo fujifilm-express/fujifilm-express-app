@@ -1,0 +1,99 @@
+// Ventana de escritorio. La interfaz pide sus datos por un protocolo propio (fuji://) que no pasa por la red.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use fuji_engine::api::{App, Request, Response};
+use std::{path::PathBuf, sync::Arc};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, http::header::CONTENT_TYPE};
+
+fn data_folder() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("FUJI_DATA") {
+        return Some(d.into());
+    }
+    if cfg!(windows) {
+        return Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Fuji Companion"));
+    }
+    Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share/fuji-companion"))
+}
+fn fatal(message: &str) -> ! {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Fuji Companion")
+        .set_description(message)
+        .show();
+    std::process::exit(1)
+}
+
+fn main() {
+    let run = tauri::Builder::default()
+        // Una segunda apertura trae al frente la ventana que ya existe.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .register_asynchronous_uri_scheme_protocol("fuji", |ctx, req, reply| {
+            let Some(app) = ctx
+                .app_handle()
+                .try_state::<Arc<App>>()
+                .map(|a| a.inner().clone())
+            else {
+                return reply.respond(Response::error(503, "Arrancando").into_http());
+            };
+            let r = Request {
+                method: req.method().to_string(),
+                path: req.uri().path().to_owned(),
+                query: req.uri().query().unwrap_or("").to_owned(),
+                content_type: req
+                    .headers()
+                    .get(CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_owned(),
+                body: req.into_body(),
+                ..Default::default()
+            };
+            app.clone()
+                .spawn(move || reply.respond(app.desktop_request(&r).into_http()));
+        })
+        .setup(|tauri| {
+            let data = data_folder()
+                .unwrap_or_else(|| fatal("No encuentro la carpeta de datos de tu usuario."));
+            let app = App::new(
+                &data,
+                4171,
+                Some(Box::new(|| rfd::FileDialog::new().pick_folder())),
+            )
+            .unwrap_or_else(|e| fatal(&format!("No puedo abrir la biblioteca: {e}")));
+            tauri.manage(app);
+            WebviewWindowBuilder::new(
+                tauri,
+                "main",
+                WebviewUrl::CustomProtocol("fuji://localhost/".parse()?),
+            )
+            .title(concat!("Fuji Companion ", env!("CARGO_PKG_VERSION")))
+            .inner_size(1400., 900.)
+            .min_inner_size(900., 600.)
+            .maximized(true)
+            .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
+            .build()?;
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if let WindowEvent::CloseRequested { api, .. } = e
+                && w.state::<Arc<App>>().busy()
+            {
+                let answer = rfd::MessageDialog::new()
+                    .set_title("Fuji Companion")
+                    .set_description("Hay una importación en marcha. ¿Cerrar y detenerla?")
+                    .set_buttons(rfd::MessageButtons::YesNo)
+                    .show();
+                if answer != rfd::MessageDialogResult::Yes {
+                    api.prevent_close();
+                }
+            }
+        })
+        .run(tauri::generate_context!());
+    if let Err(e) = run {
+        fatal(&format!("No he podido abrir la ventana: {e}"));
+    }
+}

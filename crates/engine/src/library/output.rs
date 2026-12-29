@@ -1,0 +1,235 @@
+//! Todo lo que genera ficheros: vistas previas, retoques, JPEG exportados y puntuaciones en XMP.
+use super::{Library, edit_tag, under};
+use crate::{
+    develop::{self, Edit},
+    error::{Error, Result, err},
+    exif, paths,
+    util::{lock, write_atomic},
+    xmp,
+};
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+impl Library {
+    /// Escribe puntuaciones pendientes en NOMBRE.xmp junto al RAF. El RAF no se toca.
+    pub fn export_xmp(&self, root: &Path) -> Result<Value> {
+        let rows = under(
+            &self.db(),
+            root,
+            "id, stem, rating, exported, raf",
+            false,
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            },
+        )?;
+        let (mut written, mut errors) = (0, Vec::new());
+        for (id, stem, rating, exported, raf) in rows {
+            let Some(rating) = rating.filter(|r| raf.is_some() && Some(*r) != exported) else {
+                continue;
+            };
+            let file = PathBuf::from(format!("{stem}.xmp"));
+            let one = || -> Result<bool> {
+                let write = rating != 0 || file.exists();
+                if write {
+                    xmp::write_rating(&file, rating)?;
+                }
+                self.db().execute(
+                    "UPDATE photos SET exported = ? WHERE id = ?",
+                    params![rating, id],
+                )?;
+                Ok(write)
+            };
+            match one() {
+                Ok(w) => written += w as i64,
+                Err(e) => errors.push(format!(
+                    "{}: {e}",
+                    file.file_name().unwrap_or_default().to_string_lossy()
+                )),
+            }
+        }
+        Ok(json!({ "written": written, "errors": errors }))
+    }
+
+    fn edit_of(&self, id: &str) -> Result<Option<String>> {
+        Ok(self
+            .db()
+            .query_row("SELECT settings FROM edits WHERE photo = ?", [id], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+    /// Guarda el retoque de una foto (null lo quita). El original no cambia: son solo ajustes.
+    pub fn save_edit(&self, id: &str, input: &Value) -> Result<Value> {
+        self.file(id)?;
+        let edit = develop::clean(input)?;
+        let text = edit.as_ref().map(|e| Value::Object(e.clone()).to_string());
+        match &text {
+            Some(t) => self.db().execute("INSERT INTO edits VALUES (?, ?) ON CONFLICT DO UPDATE SET settings = excluded.settings", [id, t])?,
+            None => self.db().execute("DELETE FROM edits WHERE photo = ?", [id])?,
+        };
+        // Las vistas de retoques anteriores ya no sirven.
+        let keep = edit_tag(text.as_deref());
+        for f in fs::read_dir(&self.cache)?.flatten() {
+            let n = f.file_name().to_string_lossy().into_owned();
+            if n.starts_with(&format!("{id}-"))
+                && n.contains("-e")
+                && (keep.is_empty() || !n.contains(&format!("{keep}-")))
+            {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+        Ok(json!({ "edit": edit }))
+    }
+    /// Aplica la luz y el color de un retoque a varias fotos, respetando el encuadre de cada una.
+    pub fn paste_tone(&self, b: &Value) -> Result<Value> {
+        let photos = b["photos"]
+            .as_array()
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| Error::new("Elige alguna foto"))?;
+        let tone = develop::clean(&b["edit"])?.unwrap_or_default();
+        for p in photos {
+            let id = p.as_str().unwrap_or("");
+            let own: Edit = self
+                .edit_of(id)?
+                .and_then(|e| serde_json::from_str(&e).ok())
+                .unwrap_or_default();
+            let mixed: Edit = own
+                .into_iter()
+                .filter(|(k, _)| !develop::is_tone(k))
+                .chain(
+                    tone.clone()
+                        .into_iter()
+                        .filter(|(k, _)| develop::is_tone(k)),
+                )
+                .collect();
+            self.save_edit(id, &Value::Object(mixed))?;
+        }
+        Ok(json!({ "changed": photos.len() }))
+    }
+    /// Exporta un JPEG con el retoque aplicado y los datos de la toma. Si el nombre existe, añade _2, _3…
+    pub fn export_photo(&self, b: &Value) -> Result<Value> {
+        let id = b["id"].as_str().unwrap_or("");
+        let file = self.file(id)?;
+        let quality = b
+            .get("quality")
+            .map_or(Some(92), Value::as_i64)
+            .filter(|q| (50..=100).contains(q))
+            .ok_or_else(|| Error::new("Calidad no válida"))? as u8;
+        let max = match b.get("maxSize") {
+            None | Some(Value::Null) => usize::MAX,
+            Some(v) => v
+                .as_u64()
+                .filter(|m| (200..=20000).contains(m))
+                .ok_or_else(|| Error::new("Tamaño no válido"))? as usize,
+        };
+        let dest = b["dest"]
+            .as_str()
+            .filter(|d| !d.trim().is_empty())
+            .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?;
+        let wanted = paths::root(dest);
+        let mut folder = paths::require_folder(
+            &wanted.parent().map(paths::show).unwrap_or_default(),
+            "la carpeta que contendrá la exportación",
+        )?;
+        folder.push(
+            wanted
+                .file_name()
+                .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?,
+        );
+        if let Some(root) = b["root"].as_str()
+            && paths::lower(&folder)
+                .starts_with(paths::lower(&dunce::canonicalize(paths::root(root))?))
+        {
+            return err(
+                "Exporta fuera de la carpeta de tu colección: si no, las copias aparecerían como fotos nuevas",
+            );
+        }
+        fs::create_dir_all(&folder)?;
+        let jpeg = exif::read_jpeg(&file)?;
+        let edit: Option<Edit> = self
+            .edit_of(id)?
+            .and_then(|e| serde_json::from_str(&e).ok());
+        let img = develop::develop(&jpeg, edit.as_ref(), max)?;
+        let data = img.jpeg(
+            quality,
+            true,
+            exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
+        )?;
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        let mut n = 1;
+        loop {
+            let name = if n == 1 {
+                format!("{stem}.jpg")
+            } else {
+                format!("{stem}_{n}.jpg")
+            };
+            let target = folder.join(&name);
+            // create_new: nunca pisa un fichero existente.
+            match fs::File::options()
+                .write(true)
+                .create_new(true)
+                .open(&target)
+            {
+                Ok(mut f) => {
+                    std::io::Write::write_all(&mut f, &data).inspect_err(|_| {
+                        let _ = fs::remove_file(&target);
+                    })?;
+                    return Ok(json!({ "name": name, "width": img.w, "height": img.h }));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// Miniatura o vista grande, generada una vez y guardada en la caché propia.
+    pub fn preview(&self, id: &str, kind: &str) -> Result<Option<Vec<u8>>> {
+        let max = match kind {
+            "thumb" => 480,
+            "large" | "base" => 2400,
+            _ => return Ok(None),
+        };
+        let row = self.db().query_row("SELECT p.file, p.size, p.mtime, e.settings FROM photos p LEFT JOIN edits e ON e.photo = p.id WHERE p.id = ?", [id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, Option<String>>(3)?))).optional()?;
+        let Some((file, size, mtime, settings)) = row else {
+            return Ok(None);
+        };
+        let settings = settings.filter(|_| kind != "base");
+        let out = self.cache.join(format!(
+            "{id}-{size}-{}{}-{kind}.jpg",
+            mtime.round() as i64,
+            edit_tag(settings.as_deref())
+        ));
+        if let Ok(d) = fs::read(&out) {
+            return Ok(Some(d));
+        }
+        // Si dos peticiones quieren la misma vista, la segunda espera a la primera.
+        let turn = lock(&self.rendering)
+            .entry(out.clone())
+            .or_default()
+            .clone();
+        let result = (|| {
+            let _one = lock(&turn);
+            if let Ok(d) = fs::read(&out) {
+                return Ok(d);
+            }
+            let edit: Option<Edit> = settings.and_then(|s| serde_json::from_str(&s).ok());
+            let data = develop::develop(&exif::read_jpeg(Path::new(&file))?, edit.as_ref(), max)?
+                .jpeg(if kind == "base" { 92 } else { 82 }, false, None)?;
+            write_atomic(&out, &data)?;
+            Ok(data)
+        })();
+        lock(&self.rendering).remove(&out);
+        result.map(Some)
+    }
+}

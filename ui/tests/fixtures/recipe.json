@@ -1,0 +1,21 @@
+{
+  "text": "Kodachrome Summer\nClassic Chrome\nDynamic Range: DR400\nHighlight: +1\nShadow: 0\nColor: +3\nNoise Reduction: −4\nSharpening: -2\nClarity: 0\nGrain Effect: Strong, Large\nColor Chrome Effect: Strong\nColor Chrome Effect Blue: Weak\nWhite Balance: 5200K, +1 Red & −5 Blue\nISO: Auto, up to ISO 6400\nExposure Compensation: +1/3 to +2/3",
+  "settings": {
+    "simulation": "Classic Chrome",
+    "monoWarmCool": null,
+    "monoMagentaGreen": null,
+    "grain": "Strong Large",
+    "colorChrome": "Strong",
+    "colorChromeBlue": "Weak",
+    "whiteBalance": "5200K",
+    "wbRed": 1,
+    "wbBlue": -5,
+    "dynamicRange": "DR400",
+    "highlight": 1,
+    "shadow": 0,
+    "color": 3,
+    "sharpness": -2,
+    "noiseReduction": -4,
+    "clarity": 0
+  }
+}
