@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TEMPLATES, applyTemplate, blank, fitTo, frame, grow, guides, linked, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, whole, zoomed } from '../layout.js';
+import { TEMPLATES, applyTemplate, blank, blocks, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -102,4 +102,29 @@ test('un borde compartido mueve a todos sus vecinos', () => {
   for (const [n, i] of items.entries()) if (n) assert.deepEqual([i.x, i.x + i.w], [d.items[n].x + 60, d.items[n].x + d.items[n].w]);
   assert.ok(slide(d, link, 9999).every((i) => i.w >= 40));
   assert.ok(linked(d, 0, 'w').alone);
+});
+test('las páginas se mueven y se repiten sin partir la foto que comparten', () => {
+  const d = doc(4, [frame(100, 0, 300, 300, 'a'), frame(1130, 0, 2060, 900, 'ancha'), frame(3340, 0, 300, 300, 'z')]);
+  assert.deepEqual(blocks(d), [[0, 1], [1, 2], [3, 1]]);
+  const at = (r) => r.doc.items.map((i) => i.x);
+  assert.deepEqual(at(movePage(d, 0, 1)), [100 + 2160, 50, 3340]);
+  assert.equal(movePage(d, 0, 1).page, 2);
+  assert.deepEqual([movePage(d, 2, 1).page, at(movePage(d, 2, 1))], [3, [100, 1130 + 1080, 3340 - 2160]]);
+  assert.equal(movePage(d, 0, -1), null);
+  assert.equal(movePage(d, 3, 1), null);
+  const back = movePage(movePage(d, 1, -1).doc, 0, 1);
+  assert.deepEqual([back.doc, back.page], [d, 1]);
+  const twice = copyPage(d, 2);
+  assert.deepEqual([twice.doc.pages, twice.page, at(twice)], [6, 4, [100, 1130, 3340 + 2160, 1130 + 2160]]);
+  assert.throws(() => copyPage(doc(20), 3), /20 páginas/);
+  assert.equal(d.pages, 4, 'no cambia el de partida');
+});
+test('dos fotos cambian de marco con su encuadre', () => {
+  const d = doc(1, [{ ...frame(0, 0, 100, 100, 'a'), zoom: 2, fx: 0.1 }, frame(200, 0, 300, 100)]), got = swap(d, 0, 1);
+  assert.deepEqual(got.items[1], { ...d.items[1], photo: 'a', zoom: 2, fx: 0.1 });
+  assert.deepEqual([got.items[0].photo, got.items[0].w, got.items[0].zoom], [null, 100, 1]);
+});
+test('los marcos se pegan a la separación de sus vecinos', () => {
+  const g = guides({ ...doc(1, [frame(100, 100, 200, 200)]), margin: 5, gap: 2 }, []);
+  assert.ok(g.x.includes(322) && g.x.includes(78) && g.y.includes(322));
 });

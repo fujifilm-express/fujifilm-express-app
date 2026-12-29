@@ -1,5 +1,5 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
-import { MAX_PAGES, TEMPLATES, applyTemplate, fitTo, frame, grow, guides, linked, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, whole, zoomed } from './layout.js';
+import { MAX_PAGES, TEMPLATES, applyTemplate, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, whole, zoomed } from './layout.js';
 import { matches, sortByDate } from './filter.js';
 import { paint } from './layouts-view.js';
 
@@ -10,7 +10,7 @@ const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y
 const TRAY = 300; // más miniaturas que estas harían lenta la bandeja
 
 export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped }) {
-  let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {};
+  let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {}, fit = false;
   let last, undo, redo; // copias del layout, como texto
   let timer, dirty = false, saving = Promise.resolve(true);
   const finger = matchMedia('(pointer:coarse)').matches;
@@ -71,10 +71,12 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   // --- Dibujo
   const chosen = el('div', 'chosen');
   chosen.append(...SIDES.map((s) => { const h = el('b'); h.dataset.side = s; return h; }));
+  const grip = Object.assign(el('span', 'grip', '⇄'), { title: 'Arrastra a otro marco para cambiar las fotos de sitio' });
+  chosen.append(grip);
   $('y-over').append(chosen);
   function draw() {
     const stage = $('y-stage');
-    scale = Math.max(0.05, Math.min((stage.clientHeight - 86) / doc.h, (stage.clientWidth - 60) / doc.w));
+    scale = Math.max(0.02, Math.min((stage.clientHeight - 86) / doc.h, (stage.clientWidth - (fit ? 170 : 60)) / (fit ? doc.pages : 1) / doc.w));
     if (sel !== null && !doc.items[sel]) { sel = null; inside = false; }
     page = Math.min(page, doc.pages - 1);
     paint($('y-paper'), doc, scale, photo, src, kind);
@@ -93,6 +95,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       chosen.style.cssText = `left:${i.x * scale}px;top:${i.y * scale}px;width:${i.w * scale}px;height:${i.h * scale}px`;
     }
     chosen.hidden = sel === null;
+    grip.hidden = inside || sel === null || !item().photo || doc.items.length < 2 || Math.min(item().w, item().h) * scale < 70;
     // El recuadro elegido no se saca nunca de la página: puede tener un dedo encima.
     for (const old of [...$('y-over').children]) if (old !== chosen) old.remove();
     $('y-over').prepend(...marks);
@@ -103,7 +106,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const list = [];
     for (let p = 0; p < doc.pages; p++) {
       const box = Object.assign(el('div'), { style: `width:${doc.w * scale}px` });
-      const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; draw(); } });
+      const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; draw(); revealPage(); } });
       pick.setAttribute('aria-pressed', p === page);
       box.append(pick);
       if (doc.pages > 1) {
@@ -119,9 +122,11 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const percent = (v, none) => (v ? `${v.toLocaleString('es', { maximumFractionDigits: 1 })} %` : none);
   function drawPanel() {
     const i = sel === null ? null : item(), has = !!(i?.photo && photo(i.photo));
+    $('y-before').disabled = !movePage(doc, page, -1); $('y-after').disabled = !movePage(doc, page, 1);
+    $('y-page-copy').disabled = doc.pages >= MAX_PAGES;
     $('y-undo').disabled = !undo.length; $('y-redo').disabled = !redo.length;
     $('y-frame').hidden = !i;
-    $('y-page-title').textContent = `Plantilla para la página ${page + 1}`;
+    $('y-page-title').textContent = `Página ${page + 1}`;
     $('y-margin').value = doc.margin; $('y-gap').value = doc.gap;
     $('y-margin-value').textContent = percent(doc.margin, 'Sin margen');
     $('y-gap-value').textContent = percent(doc.gap, 'Juntas');
@@ -175,6 +180,10 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const target = sel ?? nextEmpty(), was = target !== null && !doc.items[target].photo;
     await place(p, target);
     if (was) { sel = nextEmpty(); if (sel !== null) page = pageOf(doc, item()); draw(); reveal(); }
+  }
+  function revealPage() {
+    const s = $('y-stage'), left = page * doc.w * scale, right = left + doc.w * scale;
+    if (left < s.scrollLeft || right + 48 > s.scrollLeft + s.clientWidth) s.scrollTo({ left: Math.max(0, left - 24), behavior: 'smooth' });
   }
   function reveal() { // el marco elegido puede quedar fuera de la vista
     if (sel === null) return;
@@ -234,12 +243,40 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
 
   // --- Ratón y teclado sobre la tira
   const where = (e) => { const r = $('y-paper').getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
-  const hit = ({ x, y }) => { const n = doc.items.findLastIndex((i) => x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h); return n < 0 ? null : n; };
+  const hit = ({ x, y }, skip = null) => { const n = doc.items.findLastIndex((i, k) => k !== skip && x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h); return n < 0 ? null : n; };
   function choose(found, at) {
     if (found !== sel) inside = false;
     sel = found;
     page = found === null ? Math.min(doc.pages - 1, Math.max(0, Math.floor(at.x / doc.w))) : pageOf(doc, item());
     draw();
+  }
+  /** Lleva la foto elegida a otro marco; si allí hay una, viene a este. */
+  function trade(e) {
+    const strip = $('y-strip'), from = sel, p = photo(item().photo);
+    let ghost = null, over = null;
+    strip.setPointerCapture(e.pointerId);
+    strip.onpointermove = (m) => {
+      if (m.pointerId !== e.pointerId) return;
+      if (!ghost) {
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return;
+        ghost = Object.assign(p ? new Image() : el('div'), { id: 'y-ghost' });
+        if (p) ghost.src = src(p, 'thumb');
+        document.body.append(ghost);
+      }
+      Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
+      over = hit(where(m), from);
+      [...$('y-paper').children].forEach((f, n) => f.classList.toggle('over', n === over));
+    };
+    strip.onpointerup = strip.onpointercancel = (u) => {
+      if (u.pointerId !== e.pointerId) return;
+      strip.onpointermove = strip.onpointerup = strip.onpointercancel = null;
+      ghost?.remove();
+      for (const f of $('y-paper').children) f.classList.remove('over');
+      if (u.type === 'pointercancel' || over === null) return;
+      doc = swap(doc, from, over);
+      sel = over; page = pageOf(doc, item());
+      commit();
+    };
   }
   let pinch = null; // cómo sigue el gesto en marcha si llega un segundo dedo
   $('y-strip').onpointerdown = (e) => {
@@ -247,6 +284,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     if (!e.isPrimary) return pinch?.(e);
     e.preventDefault();
     document.activeElement?.blur?.();
+    if (e.target === grip) return trade(e);
     const from = where(e), side = e.target.dataset?.side, found = side ? sel : hit(from);
     const touch = e.pointerType === 'touch', held = touch && sel !== null && (side || e.target === chosen);
     if (touch && !held) { // con el dedo se elige al soltar: arrastrar por fuera de lo elegido desplaza la tira
@@ -358,6 +396,25 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-color').onchange = () => commit();
   $('y-white').onclick = () => { doc.background = '#ffffff'; commit(); };
   $('y-black').onclick = () => { doc.background = '#000000'; commit(); };
+  const pages = (fn) => () => {
+    try {
+      const next = fn();
+      if (!next) return;
+      ({ doc, page } = next);
+      sel = null; inside = false;
+      commit(); revealPage();
+    } catch (e) { say(e.message); }
+  };
+  $('y-before').onclick = pages(() => movePage(doc, page, -1));
+  $('y-after').onclick = pages(() => movePage(doc, page, 1));
+  $('y-page-copy').onclick = pages(() => copyPage(doc, page));
+  $('y-hole').onclick = () => {
+    const w = doc.w / 2, h = doc.h / 2;
+    doc.items.push(frame(page * doc.w + w / 2, h / 2, w, h));
+    sel = doc.items.length - 1; inside = false;
+    commit(); reveal(); tapped?.(null);
+  };
+  if ($('y-fit')) $('y-fit').onclick = () => { fit = !fit; $('y-fit').setAttribute('aria-pressed', fit); draw(); revealPage(); };
   $('y-safe').onchange = () => draw();
   $('y-add').onclick = () => { if (doc.pages >= MAX_PAGES) return; doc.pages++; page = doc.pages - 1; sel = null; inside = false; commit(); $('y-stage').scrollLeft = $('y-stage').scrollWidth; };
   function useTemplate(t) {

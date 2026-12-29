@@ -67,7 +67,7 @@
     <div id="y-grid"></div>
   </div>
   <div id="y-editor" hidden>
-    <div id="y-bar"><button id="y-back">← Layouts</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><button id="y-undo">Deshacer</button><button id="y-redo">Rehacer</button><span id="y-status" role="status"></span><button id="y-out">Exportar JPEG</button></div>
+    <div id="y-bar"><button id="y-back">← Layouts</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><button id="y-undo">Deshacer</button><button id="y-redo">Rehacer</button><span id="y-status" role="status"></span><button id="y-fit" aria-pressed="false">Ver todas las páginas</button><button id="y-out">Exportar JPEG</button></div>
     <div id="y-work">
       <div id="y-stage"><div id="y-row"><div><div id="y-strip"><div id="y-paper" class="paper"></div><div id="y-over"></div></div><div id="y-pages"></div></div><button id="y-add">+ Página</button></div></div>
       <div class="panel" id="y-panel">
@@ -77,7 +77,7 @@
           <div class="row"><button id="y-inside">Encuadrar</button><button id="y-center">Centrar</button><button id="y-whole">Ver entera</button><button id="y-empty">Quitar foto</button></div>
           <h3>Marco</h3>
           <div class="row"><button id="y-shape">Con la forma de la foto</button><button id="y-fill">Toda la página</button><button id="y-front">Adelante</button><button id="y-back-one">Atrás</button><button id="y-copy">Duplicar</button><button id="y-delete">Borrar</button></div></section>
-        <section><h2 id="y-page-title"></h2><div id="y-templates"></div></section>
+        <section><h2 id="y-page-title"></h2><div class="row"><button id="y-before">← Mover</button><button id="y-after">Mover →</button><button id="y-page-copy">Duplicar</button><button id="y-hole">+ Marco</button></div><h3>Plantillas</h3><div id="y-templates"></div></section>
         <section><h2>Espacio en todas las páginas</h2>
           <label class="slider">Margen <output id="y-margin-value"></output><input id="y-margin" type="range" min="0" max="20" step="0.5" value="5"></label>
           <label class="slider">Separación <output id="y-gap-value"></output><input id="y-gap" type="range" min="0" max="10" step="0.5" value="2"></label></section>
