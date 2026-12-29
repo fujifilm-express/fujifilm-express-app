@@ -1,6 +1,6 @@
 [package]
 name = "fuji-engine"
-description = "Motor de Fuji Companion: biblioteca, recetas, retoque, importación y acceso desde el móvil"
+description = "Motor de Fujifilm Express: biblioteca, recetas, retoque, importación y acceso desde el móvil"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

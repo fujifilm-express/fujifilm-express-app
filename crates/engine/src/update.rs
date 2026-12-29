@@ -50,7 +50,7 @@ pub fn latest(answer: &str) -> Option<String> {
     parse(version).map(|_| version.to_owned())
 }
 pub fn setup_name(version: &str) -> String {
-    format!("fuji-companion-{version}-windows-x64-setup.exe")
+    format!("fujifilm-express-{version}-windows-x64-setup.exe")
 }
 pub fn release_page(version: &str) -> String {
     format!("https://github.com/{REPO}/releases/tag/v{version}")
@@ -69,6 +69,7 @@ pub fn signed_checksum(
     let signature = minisign_verify::Signature::decode(signature.trim()).map_err(bad)?;
     key.verify(sums.as_bytes(), &signature, false)
         .map_err(bad)?;
+    // El comentario conserva el nombre antiguo de la app: es el que esperan las versiones 0.4 a 0.6.
     // Impide hacer pasar una versión antigua, también firmada, por la nueva.
     if signature.trusted_comment() != format!("fuji-companion {version} SHA256SUMS.txt") {
         return err("La firma es de otra versión. No se ha instalado nada");
@@ -91,7 +92,7 @@ fn curl(url: &str, max: u64, seconds: u32, out: Option<&Path>) -> Result<Vec<u8>
     c.args(["--proto", "=https", "--proto-redir", "=https"]);
     c.args(["--max-time", &seconds.to_string()]);
     c.args(["--max-filesize", &max.to_string()]);
-    c.args(["--user-agent", &format!("fuji-companion/{CURRENT}")]);
+    c.args(["--user-agent", &format!("fujifilm-express/{CURRENT}")]);
     if let Some(f) = out {
         c.arg("--output").arg(f);
     }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::{collections::HashSet, fs, path::PathBuf};
 
 const MODEL: &str = "X-T4";
-const PREFIX: &str = "FujiCompanion_"; // solo se reescriben archivos que empiezan así
+const PREFIX: &str = "FujifilmExpress_"; // solo se reescriben archivos que empiezan así
 const PROGRAM: &str = r"C:\Program Files\FUJIFILM X RAW STUDIO\FUJIFILM_X_RAW_STUDIO.exe";
 const FILM: [(&str, &str); 18] = [
     ("Provia", "Provia"),

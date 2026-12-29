@@ -1,6 +1,6 @@
 /target
 /dist
-/apps/fuji-companion/gen/
+/apps/fujifilm-express/gen/
 *.log
 *.pdb
 .claude/settings.local.json

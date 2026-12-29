@@ -235,3 +235,27 @@ fn smart_albums_accept_only_known_filters() {
         400
     );
 }
+
+#[test]
+fn the_library_follows_the_new_name_of_the_app() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = (
+        d.path().join("Fuji Companion"),
+        d.path().join("Fujifilm Express"),
+    );
+    let folder = || fuji_engine::paths::data_folder(d.path());
+    assert_eq!(folder(), new, "sin nada previo");
+    assert!(!new.exists());
+    put(&old.join("library.db"), b"antigua");
+    put(&old.join("previews/a.jpg"), b"vista");
+    std::fs::create_dir(&new).unwrap();
+    put(&new.join("otra.txt"), b"x");
+    assert_eq!(folder(), old, "si no se puede trasladar, se usa donde está");
+    std::fs::remove_file(new.join("otra.txt")).unwrap();
+    assert_eq!(folder(), new);
+    assert_eq!(std::fs::read(new.join("library.db")).unwrap(), b"antigua");
+    assert!(new.join("previews/a.jpg").exists() && !old.exists());
+    put(&old.join("library.db"), b"de una copia vieja");
+    assert_eq!(folder(), new, "la nueva manda");
+    assert!(old.join("library.db").exists(), "y no se borra la otra");
+}

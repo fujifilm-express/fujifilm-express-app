@@ -131,3 +131,23 @@ pub fn lower(p: &Path) -> PathBuf {
         p.into()
     }
 }
+
+/// Carpeta de la biblioteca. Hasta la 0.6 la app se llamaba Fuji Companion: la primera vez se le cambia el nombre.
+/// Si no se puede, porque algo la tiene abierta, se sigue usando la antigua y se intenta en el próximo arranque.
+pub fn data_folder(base: &Path) -> PathBuf {
+    let (new, old) = (base.join("Fujifilm Express"), base.join("Fuji Companion"));
+    let library = |p: &Path| p.join("library.db").exists();
+    if library(&new) || !library(&old) {
+        return new;
+    }
+    // Vacía no estorba; con algo dentro, `remove_dir` falla y no se pierde nada.
+    let _ = std::fs::remove_dir(&new);
+    // Tras actualizar, el instalador aún puede estar cerrándose, y está dentro de esa carpeta.
+    for wait in [0, 200, 500, 1000, 1500] {
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        if std::fs::rename(&old, &new).is_ok() {
+            return new;
+        }
+    }
+    old
+}
