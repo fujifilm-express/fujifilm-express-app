@@ -1,2 +1,7 @@
-node_modules/
+/target
+/dist
+/apps/fuji-companion/gen/
 *.log
+*.pdb
+.claude/settings.local.json
+node_modules/

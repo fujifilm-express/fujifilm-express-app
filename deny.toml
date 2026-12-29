@@ -1,0 +1,28 @@
+# Licencias y procedencia de las dependencias: `cargo deny check licenses bans sources`.
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "MPL-2.0", # dependencias de Tauri, sin modificar
+    "IJG",     # jpeg-encoder; el README lleva el aviso que pide
+]
+confidence-threshold = 0.9
+# El código propio no se publica en crates.io ni lleva licencia.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+# Los crates propios dependen unos de otros por ruta.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

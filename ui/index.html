@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuji Companion</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Fuji Companion</h1>
+  <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form>
+  <span id="status" role="status"></span>
+  <button id="import">Importar tarjeta</button>
+  <button id="phone">Móvil</button>
+  <button id="show-stats">Estadísticas</button>
+  <button id="plan">Planificar C1–C7</button>
+  <button id="export" hidden></button>
+</header>
+<main>
+  <aside>
+    <section><h2>Álbumes</h2><div id="albums"></div>
+      <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar álbum</button></div>
+      <button id="album-new">Nuevo álbum</button></section>
+    <section><h2>Etiquetas</h2><div id="tags"></div></section>
+    <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button> <button id="to-camera">Probar en la cámara</button></section>
+    <section><h2>Filtros</h2>
+      <label>Simulación<select id="f-sim"></select></label>
+      <label>Objetivo<select id="f-lens"></select></label>
+      <label>ISO<select id="f-iso"><option value="">Todos</option><option value="0-400">Hasta 400</option><option value="401-1600">401 a 1600</option><option value="1601-6400">1601 a 6400</option><option value="6401-999999">Más de 6400</option></select></label>
+      <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
+      <label>Desde<input type="date" id="f-from"></label>
+      <label>Hasta<input type="date" id="f-to"></label>
+      <label class="check"><input type="checkbox" id="f-warn"> Solo con aviso de la cámara</label>
+      <button id="clear">Quitar filtros</button>
+      <button id="save-rule" hidden>Guardar como álbum automático</button>
+    </section>
+  </aside>
+  <div id="center">
+    <div id="toolbar">
+      <input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, 28 noviembre, acros, DSCF32…">
+      <select id="sort" aria-label="Orden"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select>
+      <button id="open-calendar">Calendario</button>
+    </div>
+    <div id="grid"></div>
+    <div id="selection" hidden>
+      <strong id="sel-count"></strong>
+      <select id="sel-album" aria-label="Añadir a un álbum"></select>
+      <form id="sel-tag"><input id="sel-tag-name" list="tag-names" maxlength="80" aria-label="Etiqueta" placeholder="Etiqueta"><button>Etiquetar</button></form>
+      <button id="sel-paste" hidden>Pegar retoque</button>
+      <button id="sel-export">Exportar JPEG</button>
+      <button id="sel-remove" hidden>Quitar de este álbum</button>
+      <button id="sel-clear">Cancelar selección</button>
+    </div>
+    <datalist id="tag-names"></datalist>
+  </div>
+</main>
+<dialog id="loupe">
+  <div class="stage"><img id="big" alt=""></div>
+  <div class="panel">
+    <button id="close" aria-label="Cerrar">✕</button>
+    <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
+    <div id="l-stars"></div>
+    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-open">Abrir en mi editor</button> <button id="l-camera">Probar otra receta</button> <button id="l-copy" hidden>Copiar retoque</button></div>
+    <p id="l-message" role="status"></p>
+    <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
+    <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
+    <form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Nueva etiqueta"><button>Añadir</button></form>
+    <form id="l-form"><label>Receta<input id="l-recipe" maxlength="80"></label><button>Guardar nombre</button> <button type="button" id="l-base">Usar como base</button></form>
+    <dl id="l-settings"></dl>
+    <p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Esc</kbd> salir</p>
+  </div>
+</dialog>
+<dialog id="retouch">
+  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas>
+    <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div></div>
+  <div class="panel">
+    <button id="r-close" aria-label="Cerrar">✕</button>
+    <h2 id="r-title"></h2><p id="r-status" role="status"></p>
+    <h3>Luz</h3><div id="r-luz"></div>
+    <h3>Color</h3><div id="r-color"></div>
+    <h3>Encuadre</h3><div id="r-encuadre"></div>
+    <div class="row"><button id="r-crop-toggle">Recortar</button>
+      <select id="r-ratio" aria-label="Proporción"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select>
+      <button id="r-turn">Girar 90°</button></div>
+    <p class="keys">Doble clic en un control para ponerlo a 0.</p>
+    <div class="row"><button id="r-save">Guardar</button><button id="r-before">Ver antes</button><button id="r-reset">Restablecer</button></div>
+  </div>
+</dialog>
+<dialog id="exporter">
+  <form id="x-form">
+    <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar">✕</button></div>
+    <label>Carpeta<input id="x-dest" spellcheck="false" required></label><button type="button" data-pick="x-dest" hidden>Elegir carpeta…</button>
+    <label>Tamaño<select id="x-size"><option value="">Completo</option><option value="2048">2048 px de lado largo</option><option value="1350">1350 px de lado largo</option></select></label>
+    <label>Calidad<select id="x-quality"><option value="98">Máxima</option><option value="92" selected>Alta</option><option value="82">Ligera</option></select></label>
+    <p id="x-status" role="status"></p>
+    <button id="x-start">Exportar</button>
+  </form>
+</dialog>
+<dialog id="mobile">
+  <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar">✕</button></div>
+  <p>Con el móvil en la misma wifi puedes ver y puntuar tus fotos, consultar C1–C7 y crear recetas. Este ordenador tiene que seguir encendido y con la app abierta.</p>
+  <button id="m-toggle">Activar acceso</button>
+  <div id="m-on" hidden>
+    <p>1. Abre en el móvil: <strong id="m-url"></strong></p>
+    <p>2. Escribe este código: <strong id="m-code"></strong> <button id="m-new">Código nuevo</button> <span id="m-code-note" class="dim"></span></p>
+  </div>
+  <div id="m-paired" hidden><h3>Dispositivos emparejados</h3><ul id="m-devices"></ul></div>
+  <p id="m-firewall" class="dim" hidden>Si Windows pregunta por el cortafuegos, permite el acceso.</p>
+  <p class="dim">La conexión no va cifrada: úsala en tu wifi de casa, no en redes públicas. Se desactiva al cerrar la app.</p>
+  <p id="m-message" role="status"></p>
+</dialog>
+<dialog id="xraw">
+  <div class="bar"><h2>Probar recetas con la cámara</h2><button id="w-close" aria-label="Cerrar">✕</button></div>
+  <p>Envía tus recetas a X RAW Studio, el programa de Fujifilm. Con la X-T4 conectada por USB, es la propia cámara la que revela el RAF.</p>
+  <p id="w-photo" hidden></p>
+  <p id="w-missing" class="warn" hidden>No encuentro X RAW Studio. Instálalo desde la web de Fujifilm y ábrelo una vez.</p>
+  <div id="w-setup" hidden><strong>Solo la primera vez</strong>: hace falta un perfil hecho con tu cámara.
+    <ol><li>En la cámara, elige el modo de conexión USB «USB RAW CONV./BACKUP RESTORE» y conéctala.</li><li>En X RAW Studio, abre cualquier RAF de tu X-T4 y guarda los ajustes como perfil de usuario, con el nombre que quieras.</li><li>Vuelve aquí.</li></ol>
+    <button id="w-check">Ya lo he creado</button></div>
+  <div id="w-recipes"></div>
+  <p class="dim">El rango dinámico no puede superar el de la toma: una receta DR400 solo se aplica entera a fotos hechas en DR400.</p>
+  <p id="w-message" role="status"></p>
+  <button id="w-send">Enviar recetas</button> <button id="w-launch" hidden>Abrir X RAW Studio</button>
+</dialog>
+<dialog id="editor">
+  <form id="e-form">
+    <div class="bar"><h2 id="e-title"></h2><span id="e-status" role="status"></span><button type="button" id="e-close" aria-label="Cerrar">✕</button></div>
+    <details id="e-import"><summary>Pegar receta de una web (en inglés)</summary>
+      <textarea id="e-text" rows="8" aria-label="Texto de la receta" placeholder="Classic Chrome&#10;Dynamic Range: DR400&#10;Highlight: -1&#10;White Balance: 5200K, +1 Red &amp; -5 Blue"></textarea>
+      <button type="button" id="e-parse">Rellenar formulario</button></details>
+    <label>Nombre<input id="e-name" maxlength="80" required></label>
+    <div id="e-fields"></div>
+    <div class="bar"><button id="e-save">Guardar receta</button><button type="button" id="e-delete">Borrar receta</button></div>
+  </form>
+</dialog>
+<dialog id="calendar">
+  <div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div>
+  <div id="c-months"></div>
+</dialog>
+<dialog id="importer">
+  <div class="bar"><h2>Importar tarjeta</h2><button id="i-close" aria-label="Cerrar">✕</button></div>
+  <div id="i-cards"></div>
+  <form id="i-form">
+    <label>Tarjeta<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
+    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir carpeta…</button>
+    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir carpeta…</button>
+    <button id="i-read">Leer tarjeta</button>
+  </form>
+  <div id="i-days" hidden></div>
+  <p id="i-message" role="status"></p>
+  <progress id="i-progress" hidden></progress>
+  <button id="i-start" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button>
+</dialog>
+<dialog id="stats">
+  <div class="bar"><h2>Estadísticas</h2><button id="s-close" aria-label="Cerrar">✕</button></div>
+  <div id="s-filters"><select id="s-month" aria-label="Periodo"></select><select id="s-lens" aria-label="Objetivo"></select><select id="s-recipe" aria-label="Receta"></select>
+    <label><input type="checkbox" id="s-kept"> Solo con estrellas</label></div>
+  <div id="s-tiles"></div>
+  <div id="s-charts"></div>
+  <div id="s-tip" hidden></div>
+</dialog>
+<dialog id="planner">
+  <div class="bar"><h2>Ajustes personalizados C1–C7</h2><span id="p-status" role="status"></span>
+    <button id="p-fill">Rellenar huecos con las más usadas</button><button id="p-copy">Copiar texto</button><button id="p-print">Imprimir o PDF</button><button id="p-close" aria-label="Cerrar">✕</button></div>
+  <div class="sheet"><table id="p-table"></table></div>
+  <ul id="p-notes"></ul>
+  <p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

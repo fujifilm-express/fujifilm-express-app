@@ -1,0 +1,171 @@
+//! Biblioteca: la base de datos y lo que se sabe de cada foto. Los originales solo se leen.
+mod list;
+mod output;
+mod scan;
+mod slots;
+
+use crate::{
+    collection,
+    error::{Error, Result, err},
+    paths,
+    util::{lock, sha},
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use scan::Scan;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+};
+
+fn photo_id(stem: &str) -> String {
+    sha(stem, 20)
+}
+fn edit_tag(e: Option<&str>) -> String {
+    e.map_or(String::new(), |e| format!("-e{}", sha(e, 10)))
+}
+pub struct Library {
+    pub db: Mutex<Connection>,
+    cache: PathBuf,
+    pub scan: Mutex<Scan>,
+    rendering: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+}
+
+impl Library {
+    pub fn open(data: &Path) -> Result<Self> {
+        let cache = data.join("previews");
+        fs::create_dir_all(&cache)?;
+        let db = Connection::open(data.join("library.db"))?;
+        db.execute_batch(&format!("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;
+          CREATE TABLE IF NOT EXISTS photos (
+            id TEXT PRIMARY KEY, stem TEXT UNIQUE, file TEXT, raf TEXT, jpg TEXT, size INTEGER, mtime REAL,
+            taken TEXT, camera TEXT, lens TEXT, iso INTEGER, aperture REAL, shutter TEXT, focal REAL,
+            warnings TEXT, recipe TEXT, signature TEXT, rating INTEGER, exported INTEGER, missing INTEGER NOT NULL DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);
+          {}
+          CREATE TABLE IF NOT EXISTS edits (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, settings TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA))?;
+        // Bibliotecas de las primeras versiones, sin esta columna.
+        if !db
+            .prepare("SELECT 1 FROM pragma_table_info('photos') WHERE name = 'missing'")?
+            .exists([])?
+        {
+            db.execute_batch("ALTER TABLE photos ADD COLUMN missing INTEGER NOT NULL DEFAULT 0")?;
+        }
+        if cfg!(windows) {
+            convert_wsl_paths(&db)?;
+        }
+        Ok(Self {
+            db: Mutex::new(db),
+            cache,
+            scan: Mutex::default(),
+            rendering: Mutex::default(),
+        })
+    }
+    pub fn db(&self) -> MutexGuard<'_, Connection> {
+        lock(&self.db)
+    }
+    pub fn scan_state(&self) -> MutexGuard<'_, Scan> {
+        lock(&self.scan)
+    }
+    pub fn status(&self) -> Value {
+        let s = self.scan_state();
+        json!({ "running": s.running, "total": s.total, "done": s.done, "errors": s.errors, "root": s.root.as_deref().map(paths::show) })
+    }
+
+    pub fn rate(&self, b: &Value) -> Result<Value> {
+        let rating = b["rating"]
+            .as_i64()
+            .filter(|r| (-1..=5).contains(r))
+            .ok_or_else(|| Error::new("Puntuación no válida"))?;
+        if self.db().execute(
+            "UPDATE photos SET rating = ? WHERE id = ?",
+            params![rating, b["id"].as_str()],
+        )? == 0
+        {
+            return err("Foto desconocida");
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    pub fn file(&self, id: &str) -> Result<PathBuf> {
+        self.db()
+            .query_row("SELECT file FROM photos WHERE id = ?", [id], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::new("Foto desconocida"))
+    }
+}
+
+fn pairs(db: &Connection, sql: &str) -> Result<Vec<(String, String)>> {
+    Ok(db
+        .prepare(sql)?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<std::result::Result<_, _>>()?)
+}
+fn column(db: &Connection, sql: &str) -> Result<Vec<String>> {
+    Ok(db
+        .prepare(sql)?
+        .query_map([], |r| r.get(0))?
+        .collect::<std::result::Result<_, _>>()?)
+}
+fn under<T>(
+    db: &Connection,
+    root: &Path,
+    cols: &str,
+    with_missing: bool,
+    f: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+) -> Result<Vec<T>> {
+    let mut prefix = paths::show(root);
+    if !prefix.ends_with(std::path::MAIN_SEPARATOR) {
+        prefix.push(std::path::MAIN_SEPARATOR);
+    }
+    let mut q = db.prepare(&format!(
+        "SELECT {cols} FROM photos WHERE substr(stem, 1, ?1) = ?2 {} ORDER BY taken, stem",
+        if with_missing { "" } else { "AND missing = 0" }
+    ))?;
+    Ok(
+        q.query_map(params![prefix.chars().count() as i64, prefix], f)?
+            .collect::<std::result::Result<_, _>>()?,
+    )
+}
+
+/// Una biblioteca hecha con la versión de WSL guarda /mnt/c/…: pasa sus rutas a C:\… sin perder nada de cada foto.
+pub fn convert_wsl_paths(db: &Connection) -> Result<usize> {
+    let win = |p: &str| -> Option<String> {
+        let r = p.strip_prefix("/mnt/")?;
+        let (d, rest) = r.split_once('/')?;
+        (d.len() == 1).then(|| format!("{}:\\{}", d.to_uppercase(), rest.replace('/', "\\")))
+    };
+    type Paths = (String, String, String, Option<String>, Option<String>);
+    let rows: Vec<Paths> = db
+        .prepare("SELECT id, stem, file, raf, jpg FROM photos WHERE stem LIKE '/mnt/_/%'")?
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
+        .collect::<std::result::Result<_, _>>()?;
+    let tx = db.unchecked_transaction()?;
+    let mut n = 0;
+    for (id, stem, file, raf, jpg) in rows {
+        let Some(new) = win(&stem) else { continue };
+        n += tx.execute(
+            "UPDATE OR IGNORE photos SET id = ?, stem = ?, file = ?, raf = ?, jpg = ? WHERE id = ?",
+            params![
+                photo_id(&new),
+                new,
+                win(&file),
+                raf.as_deref().and_then(win),
+                jpg.as_deref().and_then(win),
+                id
+            ],
+        )?;
+    }
+    tx.commit()?;
+    Ok(n)
+}

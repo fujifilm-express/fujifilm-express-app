@@ -1,0 +1,11 @@
+//! Pruebas de integración del motor, en un solo binario.
+//! `clippy.toml` ya permite `unwrap` en las pruebas, pero no en las funciones que las ayudan.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod develop;
+mod importer;
+mod library;
+mod mobile;
+mod recipes;
+mod support;
+mod xraw;

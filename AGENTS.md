@@ -1,0 +1,53 @@
+# Normas para quien trabaje en Fuji Companion
+
+Adaptadas de las de [Rewind OS](https://github.com/rewind-os/rewind-os-app). El código y los textos van en español; los identificadores, en inglés.
+
+## Estructura
+
+Una capa no puede depender de otra superior.
+
+| Carpeta | Contenido |
+|---|---|
+| `crates/engine` | Todo lo que hace la app: biblioteca, recetas, EXIF, retoque, importación, móvil y rutas (`api.rs`). Sin ventana, se prueba en cualquier sistema |
+| `apps/fuji-companion` | La ventana de Windows (Tauri). Solo conecta el motor con el sistema |
+| `ui` | Interfaz del ordenador y del móvil: HTML, CSS y JavaScript sin dependencias ni compilación |
+| `assets/app-icon` | Icono |
+| `packaging/windows` | Instalador (NSIS) y `package.ps1` |
+
+La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único que escucha en la red es `mobile.rs`, apagado al arrancar.
+
+## Reglas
+
+1. **Los originales no se tocan.** RAF y JPEG se abren solo para leer. Junto a ellos solo se escribe el `.xmp`, y solo cuando lo pide el usuario.
+2. Nada pisa un archivo que ya exista: ni la importación ni las exportaciones. Se escribe en un temporal y se renombra.
+3. Una copia de la tarjeta no se da por buena sin releerla y compararla.
+4. La **firma de una receta** (`recipe::signature`) es la clave en las bibliotecas de los usuarios: su formato no puede cambiar.
+5. Los cambios en la base de datos deben abrir bibliotecas anteriores sin perder datos.
+6. El móvil solo llega a las rutas de `App::phone`. Una ruta nueva que abra carpetas, programas o exporte se queda en el ordenador.
+7. Un archivo nuevo de `ui/` hay que añadirlo a `DESKTOP` o `PHONE` en `api.rs`: va dentro del ejecutable.
+8. El retoque se calcula dos veces: `ui/develop.js` para la vista previa y `develop.rs` para exportar. Si cambia uno, cambia el otro, y los casos de `ui/tests/fixtures`.
+9. El código que no es de prueba no usa `unwrap`, `expect` ni `panic!`. `unsafe` solo para las llamadas a Windows de `paths.rs`.
+10. Lo que falla o se omite se cuenta al usuario; nunca se presenta como hecho.
+11. Una dependencia nueva debe tener una licencia aceptada en `deny.toml`.
+12. Ni datos personales ni rutas de nadie en el código, las pruebas o los registros.
+
+## Comprobaciones
+
+```sh
+cargo fmt --all --check
+cargo clippy -p fuji-engine --all-targets -- -D warnings
+cargo test
+(cd ui && node --test)
+cargo deny check licenses bans sources
+```
+
+La ventana se compila y se comprueba en Windows (`cargo clippy --workspace`), en local o en la CI.
+No se borra ni se debilita una prueba para que pase.
+
+## Cambios y versiones
+
+- Ramas: `feature/`, `bugfix/`, `refactor/`, `docs/`, `test/` o `chore/`. Un pull request por cambio.
+- La versión vive solo en `[workspace.package]` de `Cargo.toml`. Un sufijo (`0.4.0-rc.1`) la publica como preliminar.
+- Para publicar: sube la versión en `main` y lleva `main` a la rama `release` (`git push origin main:release`). `release.yml` compila, prueba el instalador y crea la release `v<versión>` con el instalador, el portable y `SHA256SUMS.txt`.
+- Publicar no se deshace con otro commit: pregunta antes de llevar nada a `release`.
+- Los pull requests que tocan `packaging/` o `release.yml` hacen un ensayo, sin publicar.

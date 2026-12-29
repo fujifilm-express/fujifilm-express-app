@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, centeredCrop, turnCrop } from '../develop.js';
+
+const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
+
+test('sin ajustes no cambia ni un píxel', () => {
+  assert.deepEqual(applyTone(ramp(), 3, {}), ramp());
+  for (const t of toneTables({})) t.forEach((v, i) => assert.ok(Math.abs(v - i) < 0.01));
+  assert.equal(cleanEdit({ exposure: 0, angle: 0, turns: 4, crop: { x: 0, y: 0, w: 1, h: 1 } }), null);
+});
+test('las curvas nunca invierten tonos, ni con todo al extremo', () => {
+  const ends = (k) => { const s = SLIDERS.find((x) => x.key === k); return [s.min, 0, s.max]; };
+  for (const exposure of ends('exposure')) for (const contrast of ends('contrast')) for (const highlights of ends('highlights')) for (const shadows of ends('shadows')) for (const temperature of ends('temperature'))
+    for (const t of toneTables({ exposure, contrast, highlights, shadows, temperature })) for (let i = 1; i < 256; i++) assert.ok(t[i] >= t[i - 1] - 1e-3, JSON.stringify({ exposure, contrast, highlights, shadows, temperature, i }));
+});
+test('cada control actúa en su sentido', () => {
+  const mid = (e, c = 1) => toneTables(e)[c][128];
+  assert.ok(mid({ exposure: 1 }) > 150 && mid({ exposure: -1 }) < 110);
+  assert.ok(toneTables({ shadows: 100 })[0][60] > 75 && Math.abs(toneTables({ shadows: 100 })[0][230] - 230) < 3);
+  assert.ok(toneTables({ highlights: -100 })[0][200] < 180 && Math.abs(toneTables({ highlights: -100 })[0][30] - 30) < 3);
+  assert.ok(mid({ temperature: 50 }, 0) > 128 && mid({ temperature: 50 }, 2) < 128);
+  const grey = applyTone(Uint8Array.from([200, 100, 50]), 3, { saturation: -100 });
+  assert.ok(grey[0] === grey[1] && grey[1] === grey[2]);
+  assert.deepEqual([...applyTone(Uint8Array.from([0, 0, 0, 9, 255, 255, 255, 9]), 4, { exposure: 2, contrast: 100 })], [0, 0, 0, 9, 255, 255, 255, 9]); // alfa intacto
+});
+test('recorte: límites, proporción y giro', () => {
+  const near = (a, b) => assert.ok(Object.keys(b).every((k) => Math.abs(a[k] - b[k]) < 1e-9), JSON.stringify([a, b]));
+  near(dragCrop(0.2, 0.2, 5, 5, null), { x: 0.2, y: 0.2, w: 0.8, h: 0.8 });
+  near(dragCrop(0.8, 0.8, 0.3, 0.7, 2), { x: 0.3, y: 0.55, w: 0.5, h: 0.25 });
+  near(dragCrop(0.9, 0.5, 2, 0.6, 1), { x: 0.9, y: 0.5, w: 0.1, h: 0.1 });
+  near(centeredCrop(0.5), { x: 0.25, y: 0, w: 0.5, h: 1 });
+  let c = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }; const first = c;
+  for (let i = 0; i < 4; i++) c = turnCrop(c);
+  near(c, first);
+  assert.throws(() => cleanEdit({ exposure: 'x' })); assert.throws(() => cleanEdit({ crop: { x: NaN, y: 0, w: 1, h: 1 } }));
+  assert.deepEqual(cleanEdit({ exposure: 99, crop: { x: 0.9, y: 0, w: 0.5, h: 1 }, otra: 1 }), { exposure: 2, crop: { x: 0.5, y: 0, w: 0.5, h: 1 } });
+});
+// El motor en Rust comprueba estos mismos valores: la vista previa y el JPEG exportado deben coincidir.
+test('las curvas son las que usa la exportación', () => {
+  for (const { edit, curves } of JSON.parse(readFileSync(new URL('fixtures/tone.json', import.meta.url))))
+    toneTables(edit).forEach((t, c) => curves[c].forEach((v, i) => assert.ok(Math.abs(t[i * 15] - v) < 0.05, `${JSON.stringify(edit)} ${c} ${i}`)));
+});
