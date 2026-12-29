@@ -7,7 +7,7 @@
 <body>
 <header>
   <h1>Fuji Companion</h1>
-  <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button>Abrir</button></form>
+  <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form>
   <span id="status" role="status"></span>
   <button id="import">Importar tarjeta</button>
   <button id="phone">Móvil</button>
@@ -88,7 +88,7 @@
 <dialog id="exporter">
   <form id="x-form">
     <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar">✕</button></div>
-    <label>Carpeta<input id="x-dest" spellcheck="false" required></label>
+    <label>Carpeta<input id="x-dest" spellcheck="false" required></label><button type="button" data-pick="x-dest" hidden>Elegir carpeta…</button>
     <label>Tamaño<select id="x-size"><option value="">Completo</option><option value="2048">2048 px de lado largo</option><option value="1350">1350 px de lado largo</option></select></label>
     <label>Calidad<select id="x-quality"><option value="98">Máxima</option><option value="92" selected>Alta</option><option value="82">Ligera</option></select></label>
     <p id="x-status" role="status"></p>
@@ -108,6 +108,7 @@
       <p>Para deshacerlo:</p><pre id="m-undo"></pre></details>
   </div>
   <div id="m-paired" hidden><h3>Dispositivos emparejados</h3><ul id="m-devices"></ul></div>
+  <p id="m-firewall" class="dim" hidden>Si Windows pregunta por el cortafuegos, permite el acceso.</p>
   <p class="dim">La conexión no va cifrada: úsala en tu wifi de casa, no en redes públicas. Se desactiva al cerrar la app.</p>
   <p id="m-message" role="status"></p>
 </dialog>
@@ -144,8 +145,8 @@
   <div id="i-cards"></div>
   <form id="i-form">
     <label>Tarjeta<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
-    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label>
-    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label>
+    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir carpeta…</button>
+    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir carpeta…</button>
     <button id="i-read">Leer tarjeta</button>
   </form>
   <div id="i-days" hidden></div>

@@ -448,6 +448,18 @@ document.onkeydown = (e) => {
   e.preventDefault();
 };
 
+// En la app de escritorio, las carpetas se eligen con la ventana de Windows.
+const { native } = await api('/api/app').catch(() => ({ native: false }));
+$('m-firewall').hidden = !native;
+for (const b of document.querySelectorAll('[data-pick]')) {
+  b.hidden = !native;
+  b.onclick = guard(async () => {
+    const { path } = await api('/api/pick-folder', {});
+    if (!path) return;
+    $(b.dataset.pick).value = path;
+    if (b.dataset.pick === 'path') await openFolder(path);
+  });
+}
 $('path').value = localStorage.getItem('folder') ?? '';
 await guard(load)(); // recetas guardadas, aunque aún no haya carpeta
 if ($('path').value) guard(openFolder)($('path').value);

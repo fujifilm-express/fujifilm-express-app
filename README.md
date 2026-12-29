@@ -1,5 +1,17 @@
 # Fuji Companion
 
+## Aplicación para Windows
+
+`desktop/` contiene la aplicación instalable: motor en Rust (`desktop/core`) y ventana con Tauri (`desktop/app`). La interfaz es la misma de `public/`.
+
+- Compilar desde WSL: `desktop/scripts/windows.sh`. Necesita Rust con el destino `x86_64-pc-windows-msvc`, Visual Studio Build Tools con el SDK de Windows y `makensis`. El instalador queda en `desktop/dist/`.
+- Pruebas del motor: `cd desktop && cargo test`.
+- Interfaz en un navegador: `cd desktop && FUJI_DATA=/ruta/de/prueba cargo run --example server`.
+- Trasladar la biblioteca de la versión de WSL: `node desktop/scripts/trasladar.mjs`.
+- La biblioteca está en `%LOCALAPPDATA%\Fuji Companion` y no se borra al desinstalar.
+
+La versión original en Node (`src/`, `npm start`) se conserva hasta dar por buena la nueva; lo que sigue describe las funciones de ambas.
+
 Galería web local para fotos de Fujifilm: lee la receta de cada foto, agrupa por look y permite seleccionar con el teclado.
 
     npm install

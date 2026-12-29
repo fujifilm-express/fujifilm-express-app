@@ -1,0 +1,168 @@
+//! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
+use crate::{error::{Error, Result, err}, exif};
+use fast_image_resize::{PixelType, ResizeAlg, ResizeOptions, Resizer, FilterType, images::{Image as Buf, ImageRef}};
+use rayon::prelude::*;
+use serde_json::{Map, Value, json};
+use zune_jpeg::{JpegDecoder, zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions}};
+
+pub type Edit = Map<String, Value>;
+const SLIDERS: [(&str, f64, f64, f64); 8] = [("exposure", -2., 2., 0.05), ("contrast", -100., 100., 1.), ("highlights", -100., 100., 1.), ("shadows", -100., 100., 1.),
+    ("temperature", -100., 100., 1.), ("tint", -100., 100., 1.), ("saturation", -100., 100., 1.), ("angle", -15., 15., 0.1)];
+pub fn is_tone(k: &str) -> bool { k != "angle" && SLIDERS.iter().any(|s| s.0 == k) }
+fn get(e: &Edit, k: &str) -> f64 { e.get(k).and_then(Value::as_f64).unwrap_or(0.) }
+fn js_round(v: f64) -> f64 { (v + 0.5).floor() }
+
+/// Valida y normaliza un retoque. None si no cambia nada.
+pub fn clean(input: &Value) -> Result<Option<Edit>> {
+    let mut out = Edit::new();
+    let number = |v: &Value, m: &str| v.as_f64().filter(|n| n.is_finite()).ok_or_else(|| Error::new(m));
+    for (key, min, max, step) in SLIDERS {
+        let Some(v) = input.get(key).filter(|v| !v.is_null()) else { continue };
+        let r = js_round(js_round(number(v, "Retoque no válido")?.clamp(min, max) / step) * step * 100.) / 100.;
+        if r != 0. { out.insert(key.into(), crate::recipe::num(r)); }
+    }
+    let turns = match input.get("turns") { None | Some(Value::Null) => 0, Some(v) => v.as_i64().ok_or_else(|| Error::new("Retoque no válido"))? }.rem_euclid(4);
+    if turns != 0 { out.insert("turns".into(), json!(turns)); }
+    if let Some(c) = input.get("crop").filter(|c| !c.is_null()) {
+        let at = |k: &str| c.get(k).ok_or_else(|| Error::new("Recorte no válido")).and_then(|v| number(v, "Recorte no válido"));
+        let (x, y, w, h) = (at("x")?, at("y")?, at("w")?.clamp(0.05, 1.), at("h")?.clamp(0.05, 1.));
+        let r = |v: f64| (v * 1e5).round() / 1e5;
+        let (cx, cy, w, h) = (r(x.clamp(0., 1. - w)), r(y.clamp(0., 1. - h)), r(w), r(h));
+        if w < 0.9995 || h < 0.9995 { out.insert("crop".into(), { let n = crate::recipe::num; json!({ "x": n(cx), "y": n(cy), "w": n(w), "h": n(h) }) }); }
+    }
+    Ok((!out.is_empty()).then_some(out))
+}
+
+/// Mayor marco con la proporción original que cabe en la imagen girada, sin esquinas vacías.
+fn frame_size(width: usize, height: usize, e: &Edit) -> (usize, usize) {
+    let (w, h) = if get(e, "turns") as i64 % 2 == 1 { (height as f64, width as f64) } else { (width as f64, height as f64) };
+    let a = get(e, "angle").abs().to_radians();
+    let zoom = a.cos() + a.sin() * (w / h).max(h / w);
+    (((w / zoom).floor() as usize).max(1), ((h / zoom).floor() as usize).max(1))
+}
+fn crop_pixels((fw, fh): (usize, usize), e: &Edit) -> (usize, usize, usize, usize) {
+    let Some(c) = e.get("crop") else { return (0, 0, fw, fh) };
+    let px = |k: &str, n: usize| js_round(c.get(k).and_then(Value::as_f64).unwrap_or(0.) * n as f64) as usize;
+    let (x, y) = (px("x", fw).min(fw - 1), px("y", fh).min(fh - 1));
+    (x, y, px("w", fw).clamp(1, fw - x), px("h", fh).clamp(1, fh - y))
+}
+
+fn curve(mut v: f64, e: &Edit) -> f64 {
+    let (s, h, c) = (get(e, "shadows") / 100., get(e, "highlights") / 100., get(e, "contrast") / 100.);
+    v += s * if s > 0. { 2.2 } else { 0.9 } * v * (1. - v).powi(3);
+    v += h * if h > 0. { 0.9 } else { 2.2 } * (1. - v) * v.powi(3);
+    v + c * if c > 0. { 0.9 } else { 1.2 } * v * (1. - v) * (2. * v - 1.)
+}
+fn gain(x: f64, g: f64) -> f64 {
+    if g <= 1. { return x * g; }
+    let (k, v) = (1. - 0.5 * (1. - 1. / g), x * g);
+    if v <= k { return v; }
+    let (t, m) = ((v - k) / (g - k), (g - k) / (1. - k));
+    k + (1. - k) * m * t / (1. + (m - 1.) * t)
+}
+fn tables(e: &Edit) -> [[f32; 256]; 3] {
+    let (t, n) = (get(e, "temperature") / 100., get(e, "tint") / 100.);
+    let g = [(0.35 * t).exp2(), (-0.25 * n).exp2(), (-0.35 * t).exp2()];
+    let luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2];
+    g.map(|v| {
+        let k = v / luma * get(e, "exposure").exp2();
+        std::array::from_fn(|i| {
+            let v = i as f64 / 255.;
+            let lin = gain(if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }, k);
+            let gam = if lin <= 0.0031308 { lin * 12.92 } else { 1.055 * lin.powf(1. / 2.4) - 0.055 };
+            (curve(gam, e).clamp(0., 1.) * 255.) as f32
+        })
+    })
+}
+
+/// Imagen RGB de 8 bits.
+pub struct Rgb { pub w: usize, pub h: usize, pub px: Vec<u8> }
+impl Rgb {
+    fn build(w: usize, h: usize, f: impl Fn(usize, usize) -> [u8; 3] + Sync) -> Self {
+        let mut px = vec![0; w * h * 3];
+        px.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| for (x, p) in row.chunks_exact_mut(3).enumerate() { p.copy_from_slice(&f(x, y)); });
+        Self { w, h, px }
+    }
+    fn at(&self, x: usize, y: usize) -> [u8; 3] { let i = (y * self.w + x) * 3; [self.px[i], self.px[i + 1], self.px[i + 2]] }
+    fn oriented(self, o: u8) -> Self {
+        let (w, h) = (self.w, self.h);
+        let (nw, nh) = if o >= 5 { (h, w) } else { (w, h) };
+        match o {
+            2 => Self::build(nw, nh, |x, y| self.at(w - 1 - x, y)), 3 => Self::build(nw, nh, |x, y| self.at(w - 1 - x, h - 1 - y)),
+            4 => Self::build(nw, nh, |x, y| self.at(x, h - 1 - y)), 5 => Self::build(nw, nh, |x, y| self.at(y, x)),
+            6 => Self::build(nw, nh, |x, y| self.at(y, h - 1 - x)), 7 => Self::build(nw, nh, |x, y| self.at(w - 1 - y, h - 1 - x)),
+            8 => Self::build(nw, nh, |x, y| self.at(w - 1 - y, x)), _ => self,
+        }
+    }
+    fn resized(self, w: usize, h: usize) -> Result<Self> {
+        if (w, h) == (self.w, self.h) { return Ok(self); }
+        let bad = |_| Error::new("No he podido redimensionar la imagen");
+        let src = ImageRef::new(self.w as u32, self.h as u32, &self.px, PixelType::U8x3).map_err(|_| Error::new("Imagen no válida"))?;
+        let mut dst = Buf::new(w as u32, h as u32, PixelType::U8x3);
+        Resizer::new().resize(&src, &mut dst, &ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3))).map_err(bad)?;
+        Ok(Self { w, h, px: dst.into_vec() })
+    }
+    /// Gira en el sentido del reloj alrededor del centro y se queda con el recorte (x, y, w, h) del marco fw × fh. Interpolación bicúbica.
+    fn rotated(&self, degrees: f64, (fw, fh): (usize, usize), (cx, cy, cw, ch): (usize, usize, usize, usize)) -> Self {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let weights = |t: f64| [((-0.5 * t + 1.) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1., ((-1.5 * t + 2.) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+        Self::build(cw, ch, |x, y| {
+            let (dx, dy) = ((x + cx) as f64 + 0.5 - fw as f64 / 2., (y + cy) as f64 + 0.5 - fh as f64 / 2.);
+            let (sx, sy) = (cos * dx + sin * dy + self.w as f64 / 2. - 0.5, -sin * dx + cos * dy + self.h as f64 / 2. - 0.5);
+            let (ix, iy) = (sx.floor(), sy.floor());
+            let (kx, ky) = (weights(sx - ix), weights(sy - iy));
+            let mut sum = [0.; 3];
+            for (j, wy) in ky.iter().enumerate() { for (i, wx) in kx.iter().enumerate() {
+                let p = self.at((ix as i64 + i as i64 - 1).clamp(0, self.w as i64 - 1) as usize, (iy as i64 + j as i64 - 1).clamp(0, self.h as i64 - 1) as usize);
+                for c in 0..3 { sum[c] += p[c] as f64 * wx * wy; }
+            } }
+            sum.map(|v| (v + 0.5).clamp(0., 255.) as u8)
+        })
+    }
+    fn cropped(self, (x, y, w, h): (usize, usize, usize, usize)) -> Self {
+        if (x, y, w, h) == (0, 0, self.w, self.h) { return self; }
+        Self::build(w, h, |i, j| self.at(x + i, y + j))
+    }
+    fn tone(&mut self, e: &Edit) {
+        if !e.keys().any(|k| is_tone(k)) { return; }
+        let ([r, g, b], sat) = (tables(e), 1. + get(e, "saturation") as f32 / 100.);
+        self.px.par_chunks_mut(self.w * 3).for_each(|row| for p in row.chunks_exact_mut(3) {
+            let v = [r[p[0] as usize], g[p[1] as usize], b[p[2] as usize]];
+            let l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+            for c in 0..3 { p[c] = ((if sat == 1. { v[c] } else { l + (v[c] - l) * sat }) + 0.5).clamp(0., 255.) as u8; }
+        });
+    }
+    pub fn jpeg(&self, quality: u8, full_chroma: bool, exif: Option<&[u8]>) -> Result<Vec<u8>> {
+        let bad = |_| Error::new("No he podido guardar el JPEG");
+        let mut out = Vec::new();
+        let mut enc = jpeg_encoder::Encoder::new(&mut out, quality);
+        enc.set_sampling_factor(if full_chroma { jpeg_encoder::SamplingFactor::F_1_1 } else { jpeg_encoder::SamplingFactor::F_2_2 });
+        if let Some(x) = exif { enc.add_app_segment(1, x.to_vec()).map_err(bad)?; }
+        enc.encode(&self.px, self.w as u16, self.h as u16, jpeg_encoder::ColorType::Rgb).map_err(bad)?;
+        Ok(out)
+    }
+}
+
+/// Decodifica, retoca y reduce un JPEG. max_side limita el lado largo del resultado; nunca amplía.
+pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB).set_max_width(30000).set_max_height(30000);
+    let mut dec = JpegDecoder::new_with_options(ZCursor::new(jpeg), options);
+    let px = dec.decode().map_err(|_| Error::new("No puedo leer el JPEG de esta foto"))?;
+    let (w, h) = dec.dimensions().ok_or_else(|| Error::new("JPEG no válido"))?;
+    if px.len() != w * h * 3 { return err("JPEG no válido"); }
+    let o = exif::orientation(jpeg);
+    let none = Edit::new();
+    let e = edit.unwrap_or(&none);
+    let (ow, oh) = if o >= 5 { (h, w) } else { (w, h) };
+    let full = crop_pixels(frame_size(ow, oh, e), e);
+    let scale = (max_side as f64 / full.2.max(full.3) as f64).min(1.);
+    let fit = |n: usize| (js_round(n as f64 * scale) as usize).max(1);
+    // Reducir antes de girar: menos píxeles que mover.
+    let mut img = Rgb { w, h, px }.resized(fit(w), fit(h))?.oriented(o);
+    let frame = frame_size(img.w, img.h, e);
+    img = img.oriented([1, 6, 3, 8][get(e, "turns") as usize & 3]);
+    let crop = crop_pixels(frame, e);
+    img = if get(e, "angle") != 0. { img.rotated(get(e, "angle"), frame, crop) } else { img.cropped(crop) };
+    img.tone(e);
+    Ok(img)
+}
