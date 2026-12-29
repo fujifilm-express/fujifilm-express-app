@@ -31,3 +31,8 @@ test('orden y calendario', () => {
   assert.deepEqual(months.map((m) => [m.month, m.blanks, m.days.length]), [['2026-11', 6, 30], ['2024-02', 3, 29]]); // 1 nov 2026 domingo, 1 feb 2024 jueves
   assert.equal(months[0].days[29].photos[0].id, 'b');
 });
+test('origen: editadas u originales', () => {
+  assert.ok(matches(photo({ edited: true }), { edited: 'yes' }, ctx));
+  assert.ok(!matches(photo(), { edited: 'yes' }, ctx));
+  assert.ok(matches(photo(), { edited: 'no' }, ctx) && !matches(photo({ edited: true }), { edited: 'no' }, ctx));
+});

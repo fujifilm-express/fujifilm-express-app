@@ -26,6 +26,7 @@ export function matches(p, c, ctx) {
   if (c.lens && p.lens !== c.lens) return false;
   if (c.iso) { const [a, b] = c.iso.split('-').map(Number); if (!(p.iso >= a && p.iso <= b)) return false; }
   if (c.rating && !(c.rating === 'none' ? p.rating === 0 : c.rating === 'reject' ? p.rating === -1 : p.rating >= Number(c.rating))) return false;
+  if (c.edited && !!p.edited !== (c.edited === 'yes')) return false;
   if (c.warn && !p.warnings.length) return false;
   if (c.from || c.to) { const d = dayOf(p); if (!d || (c.from && d < c.from) || (c.to && d > c.to)) return false; }
   return !c.text || plain(c.text).split(/\s+/).every((w) => {

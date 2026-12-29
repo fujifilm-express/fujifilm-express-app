@@ -4,6 +4,7 @@
 
 mod canvas;
 mod develop;
+mod editors;
 mod importer;
 mod library;
 mod mobile;

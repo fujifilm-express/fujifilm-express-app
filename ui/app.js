@@ -8,6 +8,7 @@ import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, toneOnly } from './retouch-view.js';
 import { setupXraw, openXraw } from './xraw-view.js';
 import { openCanvas } from './canvas-view.js';
+import { setupEditors, drawEdited } from './editors-view.js';
 import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,6 +48,8 @@ async function openFolder(path) {
 async function load() {
   const currentId = state.shown[state.current]?.id;
   Object.assign(state, await api('/api/photos?root=' + encodeURIComponent(state.root ?? '')));
+  if (!state.edited) $('f-edited').value = '';
+  drawEdited(state);
   options('f-sim', state.recipes.map((r) => r.settings.simulation));
   options('f-lens', state.photos.map((p) => p.lens));
   render();
@@ -61,7 +64,7 @@ function options(id, values) {
   if ($(id).selectedIndex < 0) $(id).value = '';
 }
 
-const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-from', 'f-to'];
+const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-edited', 'f-from', 'f-to'];
 const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.recipe, warn: $('f-warn').checked, ...Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()])) });
 const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
 const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
@@ -130,6 +133,7 @@ function card(p, i) {
   img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
   const top = el('div', 'top');
   if (p.edit) c.classList.add('edited');
+  if (p.edited) c.classList.add('finished');
   top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
   const look = el('div', 'look', recipeOf(p)?.name ?? 'Sin datos de receta');
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
@@ -194,7 +198,7 @@ function drawLoupe() {
   $('big').src = src(p, 'large'); $('big').alt = p.name;
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
-  $('l-name').textContent = `${p.name} (${p.formats.join(' + ')})`;
+  $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? ', editada' : ''})`;
   $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
   $('l-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('l-warn').textContent = [...p.warnings, p.reducedRange && `Hecha en ${p.reducedRange}: con ISO ${p.iso} la cámara no llega a ${r.settings.dynamicRange}`].filter(Boolean).join(' · ');
@@ -287,6 +291,10 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
 setupPhone({ api });
+const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt('Carpeta'));
+const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });
+$('l-send').onclick = inLoupe((p) => editors.open([p]));
+$('sel-send').onclick = () => editors.open(state.shown.filter((p) => state.selected.has(p.id)));
 // Al volver a esta ventana, recoge lo que se haya hecho desde el móvil.
 window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) await load(); }));
 $('to-camera').onclick = () => openXraw(null);
@@ -331,7 +339,7 @@ $('x-form').onsubmit = async (e) => {
   $('x-status').textContent = errors.length ? `${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? `Guardada como ${last.name} (${last.width} × ${last.height})` : `${done} fotos exportadas`;
 };
 setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
-$('show-stats').onclick = () => openStats(state.photos, state.recipes);
+$('show-stats').onclick = () => openStats(state.photos.filter((p) => !p.edited), state.recipes);
 $('plan').onclick = guard(async () => { drawPlanner(await api('/api/slots')); $('planner').showModal(); });
 $('p-fill').onclick = plannerAction(async () => drawPlanner(await api('/api/slots/fill', { root: state.root })));
 $('p-copy').onclick = plannerAction(async () => {
@@ -382,7 +390,7 @@ $('e-delete').onclick = editorAction(async () => {
   await load();
 });
 
-for (const id of ['f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
+for (const id of ['f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-edited', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
 let typing;
 $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
 $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
@@ -444,7 +452,7 @@ $('loupe').onclose = () => {
   document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || $('canvas').open || $('xraw').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || $('xraw').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));

@@ -3,6 +3,7 @@ pub mod camera;
 pub mod canvas;
 pub mod collection;
 pub mod develop;
+pub mod editors;
 pub mod error;
 pub mod exif;
 pub mod importer;

@@ -132,6 +132,18 @@ pub fn lower(p: &Path) -> PathBuf {
     }
 }
 
+/// Si `p` está dentro de `root`, su ruta escrita a partir de `root`. Compara las carpetas reales: en Windows una
+/// misma ruta se puede escribir con otras mayúsculas o con nombres cortos.
+pub fn within(p: &Path, root: &Path) -> Option<PathBuf> {
+    let real = |x: &Path| dunce::canonicalize(x).unwrap_or_else(|_| x.into());
+    let (p, r) = (real(p), real(root));
+    lower(&p).starts_with(lower(&r)).then(|| {
+        root.components()
+            .chain(p.components().skip(r.components().count()))
+            .collect()
+    })
+}
+
 /// Carpeta de la biblioteca. Hasta la 0.6 la app se llamaba Fuji Companion: la primera vez se le cambia el nombre.
 /// Si no se puede, porque algo la tiene abierta, se sigue usando la antigua y se intenta en el próximo arranque.
 pub fn data_folder(base: &Path) -> PathBuf {

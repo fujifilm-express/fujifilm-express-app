@@ -13,7 +13,10 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Default, Clone)]
@@ -110,17 +113,48 @@ impl Library {
                 }
             }
             let _done = Done(me.clone());
-            if let Err(e) = me.run_scan(&r) {
+            if let Err(e) = me.run_scan(&r, true) {
                 me.scan_state().errors.push(e.message);
+            }
+            match me.edited_folder() {
+                Ok(Some(f)) if paths::within(&f, &r).is_none() => {
+                    if let Err(e) = me.run_scan(&f, true) {
+                        me.scan_state()
+                            .errors
+                            .push(format!("Carpeta de fotos editadas: {e}"));
+                    }
+                }
+                Err(e) => me.scan_state().errors.push(e.message),
+                _ => {}
             }
         });
         Ok(json!({ "root": paths::show(&root) }))
     }
 
-    fn run_scan(&self, root: &Path) -> Result<()> {
+    /// Recoge lo que un editor haya dejado o quitado en su carpeta. Devuelve si ha cambiado algo.
+    pub fn watch_edited(&self) -> Result<bool> {
+        let Some(folder) = self.edited_folder()? else {
+            return Ok(false);
+        };
+        if self.scan_state().running {
+            return Ok(false);
+        }
+        // Dentro de la colección, con la misma escritura que ella: si no, cada foto saldría dos veces.
+        let root = self.scan_state().root.clone();
+        let folder = root
+            .and_then(|r| paths::within(&folder, &r))
+            .unwrap_or(folder);
+        self.run_scan(&folder, false)
+    }
+
+    /// Con `report` cuenta el avance y los errores en el estado que ve la ventana.
+    fn run_scan(&self, root: &Path, report: bool) -> Result<bool> {
         let mut found = Vec::new();
         find_photos(root, &mut found)?;
-        self.scan_state().total = found.len();
+        if report {
+            self.scan_state().total += found.len();
+        }
+        let changed = AtomicBool::new(false);
         type Known = (String, i64, f64, Option<String>, Option<String>);
         let old: HashMap<String, Known> = {
             let db = self.db();
@@ -137,7 +171,12 @@ impl Library {
                 let (size, time) = (m.len() as i64, mtime_ms(&m));
                 // Windows y WSL dan la misma fecha con distinta precisión.
                 let same = old.get(&p.stem).is_some_and(|o| o.1 == size && (o.2 - time).abs() < 2. && o.3.as_deref() == Some(&p.file) && o.4 == p.jpg);
-                if !same { self.index(p, size, time)?; }
+                // Un editor puede estar aún escribiéndola: se lee en la próxima vuelta.
+                let fresh = !report && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 2));
+                if !same && !fresh {
+                    self.index(p, size, time)?;
+                    changed.store(true, Ordering::Relaxed);
+                }
                 if let Some(r) = p.xmp.as_ref().and_then(|x| xmp::read_rating(x)) {
                     // Solo adopta la puntuación externa si aquí no se ha puesto ninguna.
                     self.db().execute("UPDATE photos SET rating = ?1, exported = ?1 WHERE stem = ?2 AND rating IS NULL", params![r, p.stem])?;
@@ -145,6 +184,7 @@ impl Library {
                 Ok(())
             };
             let r = one();
+            if !report { return; }
             let mut s = self.scan_state();
             if let Err(e) = r { s.errors.push(format!("{}: {e}", Path::new(&p.file).file_name().unwrap_or_default().to_string_lossy())); }
             s.done += 1;
@@ -155,14 +195,20 @@ impl Library {
         let tx = db.transaction()?;
         for stem in under(&tx, root, "stem", true, |r| r.get::<_, String>(0))? {
             let gone = !alive.contains(stem.as_str());
-            if gone && tx.execute("DELETE FROM photos WHERE stem = ? AND rating IS NULL AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags) AND id NOT IN (SELECT photo FROM edits)", [&stem])? > 0 { continue; }
-            tx.execute(
+            if gone && tx.execute("DELETE FROM photos WHERE stem = ? AND rating IS NULL AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags) AND id NOT IN (SELECT photo FROM edits)", [&stem])? > 0 {
+                changed.store(true, Ordering::Relaxed);
+                continue;
+            }
+            let hidden = tx.execute(
                 "UPDATE photos SET missing = ?1 WHERE stem = ?2 AND missing <> ?1",
                 params![gone as i64, stem],
             )?;
+            if hidden > 0 {
+                changed.store(true, Ordering::Relaxed);
+            }
         }
         tx.commit()?;
-        Ok(())
+        Ok(changed.into_inner())
     }
 
     fn index(&self, p: &Found, size: i64, mtime: f64) -> Result<()> {

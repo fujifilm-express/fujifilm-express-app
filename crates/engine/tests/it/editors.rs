@@ -1,0 +1,239 @@
+//! El puente con Lightroom y Capture One: palabras clave, envío y carpeta de fotos editadas.
+use crate::support::*;
+use fuji_engine::{editors, xmp};
+use serde_json::json;
+use std::{fs, path::Path};
+
+fn words(w: &[&str]) -> Vec<String> {
+    w.iter().map(|s| (*s).to_owned()).collect()
+}
+/// Cambia la fecha del archivo: la app espera a que un editor termine de escribir.
+fn finished(file: &Path) {
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+}
+
+#[test]
+fn keywords_respect_what_the_editor_wrote() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("a.xmp");
+    let added = xmp::write(&f, None, &words(&["Sol & mar", "Verano"]), &[]).unwrap();
+    assert_eq!(added, words(&["Sol & mar", "Verano"]));
+    assert_eq!(
+        (xmp::read_keywords(&f), xmp::read_rating(&f)),
+        (added, None)
+    );
+    // Como lo guarda Lightroom: con sus ajustes, su jerarquía y un «>» dentro de un atributo.
+    fs::write(&f, r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="r"><rdf:Description rdf:about="" xmlns:dc="d" crs:Name="a > b" xmp:Rating="2">
+   <dc:subject>
+    <rdf:Bag>
+     <rdf:li>boda</rdf:li>
+     <rdf:li>Verano</rdf:li>
+    </rdf:Bag>
+   </dc:subject>
+   <lr:hierarchicalSubject><rdf:Bag><rdf:li>gente|boda</rdf:li><rdf:li>Verano</rdf:li></rdf:Bag></lr:hierarchicalSubject>
+  </rdf:Description></rdf:RDF></x:xmpmeta>"#).unwrap();
+    let added = xmp::write(
+        &f,
+        Some(4),
+        &words(&["Boda", "Invierno"]),
+        &words(&["Verano"]),
+    )
+    .unwrap();
+    assert_eq!(added, words(&["Invierno"]), "«boda» ya estaba");
+    assert_eq!(xmp::read_keywords(&f), words(&["boda", "Invierno"]));
+    let t = fs::read_to_string(&f).unwrap();
+    assert!(t.contains(r#"crs:Name="a > b""#) && t.contains("gente|boda") && !t.contains("Verano"));
+    assert_eq!(xmp::read_rating(&f), Some(4));
+    // Etiqueta sin cerrar y sin palabras clave: se añaden dentro.
+    fs::write(&f, r#"<rdf:Description a="1>2"><otro/></rdf:Description>"#).unwrap();
+    xmp::write(&f, None, &words(&["x"]), &[]).unwrap();
+    let t = fs::read_to_string(&f).unwrap();
+    assert!(
+        t.starts_with(r#"<rdf:Description a="1>2">"#) && t.ends_with("<otro/></rdf:Description>")
+    );
+    assert_eq!(xmp::read_keywords(&f), words(&["x"]));
+}
+
+#[test]
+fn tags_and_recipe_reach_the_sidecar_and_can_be_removed() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    let jpeg = quadrants(Some(&exif(
+        "2026:11:28 10:00:00",
+        640,
+        1,
+        &classic_chrome(),
+    )));
+    for n in ["A", "B"] {
+        put(&root.join(format!("{n}.RAF")), &raf(&jpeg));
+    }
+    let v = scan(&app, &root);
+    let a = find(&v, "A").unwrap();
+    assert_eq!(a["pending"], false, "la receta sola no cuenta como cambio");
+    let id = a["id"].clone();
+    let recipe = v["recipes"][0].clone();
+    call(
+        &app,
+        "POST",
+        "/api/recipe",
+        json!({ "signature": recipe["signature"], "name": "Verano, suave" }),
+    );
+    let tag = |add: bool| {
+        call(
+            &app,
+            "POST",
+            "/api/tags",
+            json!({ "photos": [id], "tag": "Playa", "add": add }),
+        )
+    };
+    let export = || call(&app, "POST", "/api/export", json!({ "root": root })).1;
+    tag(true);
+    assert_eq!(find(&scan(&app, &root), "A").unwrap()["pending"], true);
+    assert_eq!(export(), json!({ "written": 1, "errors": [] }));
+    assert_eq!(
+        xmp::read_keywords(&root.join("A.xmp")),
+        words(&["Playa", "Verano suave"])
+    );
+    assert_eq!(find(&scan(&app, &root), "A").unwrap()["pending"], false);
+    assert_eq!(export()["written"], 0);
+    // Una palabra puesta en el editor se queda; la que puso la app se va con la etiqueta.
+    xmp::write(&root.join("A.xmp"), None, &words(&["del editor"]), &[]).unwrap();
+    tag(false);
+    assert_eq!(export()["written"], 1);
+    assert_eq!(
+        xmp::read_keywords(&root.join("A.xmp")),
+        words(&["Verano suave", "del editor"])
+    );
+    assert!(!root.join("B.xmp").exists());
+    assert_eq!(fs::read(root.join("A.RAF")).unwrap(), raf(&jpeg));
+}
+
+#[test]
+fn finds_installed_editors_and_checks_before_sending() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(editors::find(d.path()).is_empty());
+    for f in [
+        "Adobe/Adobe Lightroom Classic/Otro.exe",
+        "Capture One/Capture One 22/CaptureOne.exe",
+        "Capture One/Capture One 23/CaptureOne.exe",
+    ] {
+        put(&d.path().join(f), b"x");
+    }
+    let found = editors::find(d.path());
+    assert_eq!(
+        found.iter().map(|e| e.id).collect::<Vec<_>>(),
+        ["captureone"],
+        "la carpeta de Lightroom sin el programa no cuenta"
+    );
+    assert!(
+        found[0]
+            .exe
+            .starts_with(d.path().join("Capture One/Capture One 23"))
+    );
+    let f = d.path().join("a.raf");
+    assert!(editors::check(&[]).is_err());
+    assert!(
+        editors::check(std::slice::from_ref(&f)).is_err(),
+        "no existe"
+    );
+    put(&f, b"x");
+    assert!(editors::check(std::slice::from_ref(&f)).is_ok());
+    assert!(editors::check(&vec![f; 30_000]).is_err(), "demasiadas");
+}
+
+#[test]
+fn edited_photos_join_the_gallery_with_the_recipe_of_their_original() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("editadas"));
+    let taken = "2026:11:28 10:00:00";
+    let full = exif(taken, 640, 1, &classic_chrome());
+    put(&root.join("DSCF1.RAF"), &raf(&quadrants(Some(&full))));
+    fs::create_dir_all(&out).unwrap();
+    let set = |p: &Path| call(&app, "POST", "/api/edited", json!({ "path": p }));
+    let check = || call(&app, "POST", "/api/edited/check", json!({})).1;
+    assert_eq!(check()["changed"], false, "sin carpeta no hace nada");
+    scan(&app, &root);
+    assert_eq!(set(d.path()).0, 400, "contiene la colección");
+    assert_eq!(set(&d.path().join("no")).0, 400);
+    assert_eq!(set(&out).0, 200);
+    // El editor ha quitado los datos de Fuji, pero no la fecha.
+    let done = out.join("DSCF1-Editar.jpg");
+    put(&done, &quadrants(Some(&exif(taken, 640, 1, &vec![]))));
+    assert_eq!(check()["changed"], false, "aún se está escribiendo");
+    finished(&done);
+    assert_eq!(check()["changed"], true);
+    assert_eq!(check()["changed"], false);
+    let list = || {
+        let q = root
+            .to_str()
+            .unwrap()
+            .replace('\\', "%5C")
+            .replace(':', "%3A");
+        call(&app, "GET", &format!("/api/photos?root={q}"), json!(null)).1
+    };
+    let v = list();
+    let (e, o) = (
+        find(&v, "DSCF1-Editar").unwrap(),
+        find(&v, "DSCF1").unwrap(),
+    );
+    assert_eq!((&e["edited"], &o["edited"]), (&json!(true), &json!(false)));
+    assert!(o["recipe"].is_string());
+    assert_eq!(e["recipe"], o["recipe"]);
+    // Al volver a leer la colección siguen ahí; si la carpeta desaparece, no se pierde lo anotado.
+    call(
+        &app,
+        "POST",
+        "/api/rate",
+        json!({ "id": e["id"], "rating": 5 }),
+    );
+    assert_eq!(
+        find(&scan(&app, &root), "DSCF1-Editar").unwrap()["rating"],
+        5
+    );
+    fs::rename(&out, d.path().join("otra")).unwrap();
+    assert_eq!(call(&app, "POST", "/api/edited/check", json!({})).0, 400);
+    assert!(find(&list(), "DSCF1-Editar").is_some());
+    assert_eq!(set(Path::new("")).0, 200);
+    assert!(find(&list(), "DSCF1-Editar").is_none());
+}
+
+#[test]
+fn an_edited_folder_inside_the_collection_does_not_repeat_photos() {
+    let (d, app) = setup();
+    let root = d.path().join("Fotos");
+    photo(&root.join("a.jpg"), 1);
+    photo(&root.join("Editadas/b.jpg"), 2);
+    // Otra forma de escribir la misma carpeta.
+    #[cfg(windows)]
+    let other = d.path().join("FOTOS");
+    #[cfg(unix)]
+    let other = {
+        let link = d.path().join("enlace");
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        link
+    };
+    scan(&app, &other);
+    let set = |p: &Path| call(&app, "POST", "/api/edited", json!({ "path": p })).0;
+    assert_eq!(set(&root), 400, "es la propia colección");
+    assert_eq!(set(&root.join("Editadas")), 200);
+    finished(&root.join("a.jpg"));
+    photo(&root.join("Editadas/c.jpg"), 3);
+    finished(&root.join("Editadas/c.jpg"));
+    let changed = call(&app, "POST", "/api/edited/check", json!({})).1;
+    assert_eq!(changed["changed"], true);
+    let v = scan(&app, &other);
+    let mut seen: Vec<_> = v["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["edited"] == true))
+        .collect();
+    seen.sort();
+    assert_eq!(seen, [("a", false), ("b", true), ("c", true)]);
+}
