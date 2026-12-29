@@ -87,6 +87,7 @@ const DESKTOP: &[(&str, &str)] = files![
     "layout.js",
     "layouts-view.js",
     "layout-editor.js",
+    "layout-preview.js",
     "layout-export.js",
     "layout.css",
     "style.css"
@@ -105,6 +106,7 @@ const PHONE: &[(&str, &str)] = files![
     "layout.js",
     "layouts-view.js",
     "layout-editor.js",
+    "layout-preview.js",
     "layout.css"
 ];
 fn file(set: &[(&str, &'static str)], path: &str) -> Option<Response> {
