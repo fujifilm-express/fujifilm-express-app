@@ -242,6 +242,7 @@ impl Library {
     pub fn preview(&self, id: &str, kind: &str) -> Result<Option<Vec<u8>>> {
         let max = match kind {
             "thumb" => 480,
+            "medium" => 1200, // los layouts en el móvil, con muchas fotos a la vez
             "large" | "base" => 2400,
             _ => return Ok(None),
         };

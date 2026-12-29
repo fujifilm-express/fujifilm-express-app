@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TEMPLATES, applyTemplate, blank, fitTo, frame, guides, moveTo, pageOf, pan, part, removePage, resize } from '../layout.js';
+import { TEMPLATES, applyTemplate, blank, fitTo, frame, grow, guides, linked, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
 // El motor en Rust comprueba estos mismos valores: lo que se ve debe ser lo que se exporta.
 test('la foto se encuadra en su marco como en el motor', () => {
-  for (const { photo, item, part: want } of JSON.parse(readFileSync(new URL('fixtures/layout.json', import.meta.url))))
-    assert.deepEqual(part(...photo, item), want, JSON.stringify([photo, item]));
+  for (const { photo, item, part: from, to } of JSON.parse(readFileSync(new URL('fixtures/layout.json', import.meta.url))))
+    assert.deepEqual(part(...photo, item), { from, to }, JSON.stringify([photo, item]));
 });
 test('arrastrar dentro del marco sigue al ratón y no enseña huecos', () => {
   const i = { ...frame(0, 0, 500, 500), zoom: 2 }, to = { ...i, ...pan(3000, 2000, i, 60, -9999) };
-  const s = 500 / 2000 * 2, seen = (x) => -part(3000, 2000, x)[0] * s;
+  const s = 500 / 2000 * 2, seen = (x) => -part(3000, 2000, x).from[0] * s;
   assert.ok(Math.abs(seen(to) - seen(i) - 60) <= 1);
   assert.equal(to.fy, 1);
 });
@@ -43,7 +43,7 @@ test('el marco toma la forma de la foto sin salirse', () => {
   assert.deepEqual([i.x, i.y, i.w, i.h], [54, 351, 972, 648]);
 });
 test('los marcos se pegan a páginas y a otros marcos', () => {
-  const d = doc(2, [frame(0, 0, 200, 200), frame(400, 500, 300, 300)]), g = guides(d, 0);
+  const d = doc(2, [frame(0, 0, 200, 200), frame(400, 500, 300, 300)]), g = guides(d, [0]);
   const near = moveTo(d.items[0], 604, 497, g, 8); // borde izquierdo de la página central y borde de arriba del otro
   assert.deepEqual([near.x, near.y], [600, 500]);
   assert.deepEqual(moveTo(d.items[0], 640, 580, g, 3).lines, { x: null, y: null });
@@ -56,4 +56,50 @@ test('tirar de una esquina mantiene la forma; de un lado, no', () => {
   assert.deepEqual([edge.x, edge.y, edge.w, edge.h], [100, 100, 350, 200]);
   assert.equal(resize(i, 's', 0, -900).h, 40, 'no se da la vuelta');
   assert.equal(resize(i, 'e', 0, 0, { lines: { x: [405], y: [] }, tol: 8 }).w, 305);
+});
+test('pellizcar cambia el tamaño desde el centro, con límites', () => {
+  const i = frame(100, 100, 300, 200);
+  assert.deepEqual(grow(i, 2, 9999, 9999), { x: -50, y: 0, w: 600, h: 400 });
+  assert.equal(grow(i, 0.01, 9999, 9999).h, 40);
+  assert.equal(grow(i, 50, 600, 9999).w, 600);
+});
+test('una foto alejada se ve entera, deja fondo y sigue al ratón', () => {
+  const i = { ...frame(0, 0, 500, 500) };
+  i.zoom = whole(3000, 2000, i);
+  const { from, to } = part(3000, 2000, i);
+  assert.deepEqual(from, [0, 0, 3000, 2000]);
+  assert.ok(to[2] >= 499 && Math.abs(to[3] - 333) <= 1 && Math.abs(to[1] - 84) <= 1, String(to));
+  const moved = { ...i, ...pan(3000, 2000, i, 0, 40) };
+  assert.ok(Math.abs(part(3000, 2000, moved).to[1] - to[1] - 40) <= 1);
+  assert.equal(pan(3000, 2000, i, 0, 9999).fy, 1);
+  assert.deepEqual([zoomed(1.01), zoomed(0), zoomed(9), zoomed(0.5)], [1, 0.1, 4, 0.5]);
+});
+const spaced = (d, margin, gap) => Object.assign(d, { margin, gap });
+test('cambiar margen y separación equivale a poner la plantilla con ellos, y conserva los encuadres', () => {
+  for (const { id } of TEMPLATES) {
+    const at = (m, g) => spaced(applyTemplate(doc(2), 0, id, m, g).doc, m, g), start = at(5, 2);
+    Object.assign(start.items[0], { photo: 'a', fx: 0.2, zoom: 1.7 });
+    for (const [m, g] of [[0, 0], [12, 0], [20, 10], [5, 2]]) {
+      const got = space(start, m, g);
+      got.items.forEach((i, n) => { for (const k of 'xywh') assert.ok(Math.abs(i[k] - at(m, g).items[n][k]) <= 2, `${id} ${m} ${g} ${k}`); });
+      assert.deepEqual([got.items[0].photo, got.items[0].fx, got.items[0].zoom, got.margin, got.gap], ['a', 0.2, 1.7, m, g]);
+      const guess = spacing(got, 9, g);
+      assert.ok(Math.abs(guess.margin - m) < 0.2 && Math.abs(guess.gap - g) < 0.2, `${id} ${JSON.stringify(guess)}`);
+    }
+  }
+});
+test('con el margen, una foto sola conserva su forma y la que llega al borde no se mueve', () => {
+  const d = spaced(doc(2, [frame(54, 351, 972, 648, 'a'), frame(1080, 0, 1080, 1350, 'b')]), 5, 2), got = space(d, 15, 2);
+  assert.ok(Math.abs(got.items[0].w / got.items[0].h - 1.5) < 0.01 && Math.abs(got.items[0].x - 162) <= 1);
+  assert.deepEqual(got.items[1], d.items[1]);
+});
+test('un borde compartido mueve a todos sus vecinos', () => {
+  const d = spaced(applyTemplate(doc(1), 0, 'left3', 5, 2).doc, 5, 2);
+  const link = linked(d, 0, 'e');
+  assert.equal(link.before.length + link.after.length, d.items.length);
+  const items = slide(d, link, 60);
+  assert.equal(items[0].w, d.items[0].w + 60);
+  for (const [n, i] of items.entries()) if (n) assert.deepEqual([i.x, i.x + i.w], [d.items[n].x + 60, d.items[n].x + d.items[n].w]);
+  assert.ok(slide(d, link, 9999).every((i) => i.w >= 40));
+  assert.ok(linked(d, 0, 'w').alone);
 });

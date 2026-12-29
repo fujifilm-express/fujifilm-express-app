@@ -2,6 +2,7 @@ import { defaults, parseRecipeText } from './options.js';
 import { dayOf, timeOf, dayLabel, matches, sortByDate } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
+import { setupLayouts } from './layouts-view.js';
 import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
 
@@ -18,7 +19,7 @@ async function request(url, options, read) {
     data = await (res.ok ? read(res) : res.json());
   } catch { throw new Error('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.'); }
   if (res.status === 401) showPair();
-  if (!res.ok) throw new Error(data.error);
+  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
   return data;
 }
 const api = (url, body) => request(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, (r) => r.json());
@@ -102,12 +103,12 @@ function drawGrid() {
   drawPicked();
 }
 
-// Elegir de dos a cuatro fotos para un lienzo; el orden en que se tocan es el de los huecos.
-const MOST = 4;
+// Elegir fotos para un lienzo o para un layout; el orden en que se tocan es el de los huecos o las páginas.
+const MOST = 20, CANVAS = 4;
 let picked = null;
 function drawPicked() {
   if (picked) picked = picked.filter((id) => state.photos.some((p) => p.id === id));
-  $('pick').hidden = !!picked || state.photos.length < 2;
+  $('pick').hidden = !!picked || !state.photos.length;
   $('picking').hidden = !picked || state.tab !== 'photos';
   $('app').classList.toggle('picking', !!picked);
   for (const c of document.querySelectorAll('.cell')) {
@@ -115,24 +116,28 @@ function drawPicked() {
     if (n < 0) delete c.dataset.pick; else c.dataset.pick = n + 1;
     if (picked) c.setAttribute('aria-pressed', n >= 0); else c.removeAttribute('aria-pressed');
   }
-  $('pick-count').textContent = picked?.length ? plural(picked.length, 'elegida', 'elegidas') : `Toca de 2 a ${MOST} fotos`;
-  $('pick-go').disabled = !(picked?.length >= 2);
+  $('pick-count').textContent = picked?.length ? plural(picked.length, 'foto', 'fotos') : 'Toca las fotos';
+  $('pick-go').disabled = !picked?.length || picked.length > CANVAS;
+  $('pick-layout').disabled = !picked?.length;
 }
 function pick(id) {
   if (picked.includes(id)) picked = picked.filter((x) => x !== id);
   else if (picked.length < MOST) picked.push(id);
-  else return say(`Caben ${MOST} fotos como mucho`);
+  else return say(`Un layout tiene como mucho ${MOST} páginas`);
   drawPicked();
 }
 $('pick').onclick = () => { picked = []; drawPicked(); };
 $('pick-cancel').onclick = () => { picked = null; drawPicked(); };
-$('pick-go').onclick = () => openLayout(picked.map((id) => state.photos.find((p) => p.id === id)));
+const chosen = () => picked.map((id) => state.photos.find((p) => p.id === id));
+$('pick-go').onclick = () => openLayout(chosen());
+$('pick-layout').onclick = () => layouts.create(chosen());
 
 function showTab(tab) {
   state.tab = tab;
-  for (const t of ['photos', 'slots', 'recipes']) $(`tab-${t}`).hidden = t !== tab;
+  for (const t of ['photos', 'slots', 'recipes', 'layouts']) $(`tab-${t}`).hidden = t !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   drawPicked();
+  if (tab === 'layouts' && !layouts.editing()) layouts.sync();
   scrollTo(0, 0);
 }
 
@@ -144,7 +149,13 @@ function openViewer(i) {
   history.pushState({ viewer: true }, ''); // el gesto de «atrás» del móvil vuelve a la galería
   drawViewer();
 }
-addEventListener('popstate', () => {
+addEventListener('popstate', async () => {
+  if (layouts.editing()) {
+    const top = [...document.querySelectorAll('dialog[open]')].pop();
+    if (top) top.close();
+    if (top || !await layouts.close()) history.pushState({ layout: true }, '');
+    return;
+  }
   if ($('viewer').hidden) return;
   const open = [...document.querySelectorAll('dialog[open]')].pop(); // encima del visor, «atrás» solo cierra la ventana
   if (open) { open.close(); history.pushState({ viewer: true }, ''); return; }
@@ -258,6 +269,52 @@ const openLayout = (photos) => openCanvas({ photos, single: true, url: (p) => sr
 $('v-canvas').onclick = () => openLayout([state.shown[state.current]]);
 $('k-close').onclick = () => $('result').close();
 
+// Layouts: el mismo editor que en el ordenador. Los JPEG se envían al móvil y allí no se guarda nada.
+function part(name) {
+  for (const b of $('y-tabs').children) b.setAttribute('aria-pressed', b.dataset.part === name);
+  for (const d of $('y-parts').children) d.hidden = d.dataset.part !== name;
+  $('y-parts').scrollTop = 0;
+}
+for (const b of $('y-tabs').children) b.onclick = () => part(b.dataset.part);
+const layouts = setupLayouts({
+  api, state, src, kind: 'medium', exportPages: makePages, back: () => history.back(),
+  context: () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) }),
+  tapped: (item) => { if (item) part(item.photo ? 'frame' : 'tray'); },
+  opened: (on) => {
+    document.body.style.overflow = on ? 'hidden' : '';
+    if (!on) return;
+    picked = null;
+    part('tray');
+    if (state.tab !== 'layouts') showTab('layouts');
+    if (!history.state?.layout) history.pushState({ layout: true }, '');
+  },
+});
+let making = null;
+async function makePages({ id, name, doc, photo }) {
+  const job = making = {}, stamp = Date.now(), total = doc.pages; // el sello evita ver un JPEG anterior de la misma página
+  const empty = doc.items.filter((i) => !i.photo).length, gone = doc.items.filter((i) => i.photo && (!photo(i.photo) || photo(i.photo).missing)).length;
+  $('g-title').textContent = name;
+  $('g-warn').textContent = [empty && `${plural(empty, 'marco vacío', 'marcos vacíos')}: en el JPEG se verá el fondo.`, gone && `El ordenador no encuentra ${plural(gone, 'foto', 'fotos')}.`].filter(Boolean).join(' ');
+  $('g-pages').replaceChildren();
+  $('ready').showModal();
+  let made = 0;
+  const failed = [];
+  for (let page = 0; page < total; page++) {
+    if (making !== job) return;
+    $('g-status').textContent = `Creando la página ${page + 1} de ${total}…`;
+    const url = `/layout?id=${id}&page=${page}&v=${stamp}`;
+    try { await request(url, undefined, (r) => r.blob()); } catch (e) { failed.push(`Página ${page + 1}: ${e.message}`); continue; }
+    if (making !== job) return;
+    const box = el('figure'), number = String(page + 1).padStart(2, '0');
+    box.append(Object.assign(new Image(), { src: url, alt: `Página ${page + 1}` }), Object.assign(el('a', 'main', total > 1 ? `Descargar la página ${page + 1}` : 'Descargar JPEG'), { href: url, download: `${name.replace(/[\\/:*?"<>|]/g, '-')}${total > 1 ? `_${number}` : ''}.jpg` }));
+    $('g-pages').append(box);
+    made++;
+  }
+  $('g-status').textContent = [failed.length || total > 1 ? `${made} de ${plural(total, 'página lista', 'páginas listas')}.` : '', ...failed].filter(Boolean).join(' ');
+}
+$('g-close').onclick = () => $('ready').close();
+$('ready').onclose = () => { making = null; };
+
 // C1–C7 y recetas
 function drawSlots() {
   const at = (n) => state.slots.find((s) => s.slot === n);
@@ -325,8 +382,12 @@ $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(drawGrid
 $('r-close').onclick = () => $('recipe').close();
 $('e-close').onclick = () => $('editor').close();
 // Al volver a la página, recoge lo que se haya cambiado en el ordenador.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && $('pair').hidden && !document.querySelector('dialog[open]')) guard(load)(); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !$('pair').hidden || document.querySelector('dialog[open]')) return;
+  await guard(load)();
+  if (state.tab === 'layouts' && $('pair').hidden) await layouts.sync();
+});
 
 showTab('photos');
-if (history.state?.viewer) history.replaceState(null, '');
+if (history.state?.viewer || history.state?.layout) history.replaceState(null, '');
 await guard(load)();

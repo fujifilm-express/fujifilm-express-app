@@ -16,7 +16,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
     const box = paper.children[n] ?? paper.appendChild(el('div', 'frame'));
     Object.assign(box.style, { left: `${item.x * scale}px`, top: `${item.y * scale}px`, width: `${item.w * scale}px`, height: `${item.h * scale}px` });
     const p = item.photo && photo(item.photo);
-    box.classList.toggle('empty', !p);
+    box.classList.toggle('vacant', !p);
     box.dataset.text = item.photo && !p ? 'Foto no disponible' : '';
     if (!p) return box.replaceChildren();
     const img = box.firstChild ?? box.appendChild(Object.assign(new Image(), { draggable: false }));
@@ -24,28 +24,36 @@ export function paint(paper, doc, scale, photo, src, kind) {
     const place = () => {
       const { naturalWidth: w, naturalHeight: h } = img;
       if (!w) return;
-      const [x, y, cw, ch] = part(w, h, item), kx = item.w / cw * scale, ky = item.h / ch * scale;
-      Object.assign(img.style, { width: `${w * kx}px`, height: `${h * ky}px`, left: `${-x * kx}px`, top: `${-y * ky}px` });
+      const { from: [x, y, cw, ch], to: [tx, ty, tw, th] } = part(w, h, item), kx = tw / cw * scale, ky = th / ch * scale;
+      Object.assign(img.style, { width: `${w * kx}px`, height: `${h * ky}px`, left: `${tx * scale - x * kx}px`, top: `${ty * scale - y * ky}px` });
     };
     img.alt = p.name;
     img.onload = place;
-    img.onerror = () => { img.remove(); box.classList.add('empty'); box.dataset.text = `No puedo leer ${p.name}`; };
-    if (img.dataset.url !== url) { img.dataset.url = url; img.src = url; } else place();
+    if (img.dataset.url === url) return place();
+    // Primero la miniatura, que ya está en la bandeja; la buena la sustituye al llegar.
+    img.dataset.url = url;
+    img.dataset.wait = '1';
+    img.src = src(p, 'thumb');
+    const good = new Image();
+    good.onload = () => { if (img.dataset.url === url) { delete img.dataset.wait; img.src = url; } };
+    good.onerror = () => { if (img.dataset.url !== url) return; img.remove(); box.classList.add('vacant'); box.dataset.text = `No puedo leer ${p.name}`; };
+    good.src = url;
   });
 }
 
-export function setupLayouts({ api, state, src, context, exportFolder }) {
-  let layouts = [], extra = {}, starting = [], exporting = null;
+/** `kind`: tamaño de las fotos del editor. `opened` avisa al entrar en él y al salir; `tapped`, al tocar un marco. */
+export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped }) {
+  let layouts = [], extra = {}, starting = [];
   // La versión de la galería es la más reciente; las fotos de otras carpetas llegan con los layouts.
   const photo = (id) => state.photos.find((p) => p.id === id) ?? extra[id];
   const say = (t) => { $('y-message').textContent = t; };
   const guard = (fn) => async (...a) => { try { say(''); await fn(...a); } catch (e) { say(e.message); } };
-  const editor = setupEditor({ api, state, src, context, photo, back: guard(list), exportPages: openExport });
+  const editor = setupEditor({ api, state, src, kind, context, photo, tapped, back: back ?? guard(list), exportPages: (l) => exportPages({ ...l, photo, say: editor.say }) });
 
   async function read() { ({ layouts, photos: extra } = await api('/api/layouts')); }
   async function list() {
     await read();
-    $('y-editor').hidden = true;
+    if (!$('y-editor').hidden) { $('y-editor').hidden = true; opened?.(false); }
     $('y-list').hidden = false;
     $('y-none').hidden = layouts.length > 0;
     $('y-grid').replaceChildren(...layouts.map((l) => {
@@ -67,6 +75,7 @@ export function setupLayouts({ api, state, src, context, exportFolder }) {
   function show(l) {
     $('y-list').hidden = true;
     $('y-editor').hidden = false;
+    opened?.(true);
     editor.open(l);
   }
 
@@ -87,14 +96,16 @@ export function setupLayouts({ api, state, src, context, exportFolder }) {
     $('y-create').showModal();
     $('n-name').select();
   }
-  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(`No puedo leer ${p.name}`)); i.src = src(p, 'large'); });
+  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(`No puedo leer ${p.name}`)); i.src = src(p, kind); });
   $('n-form').onsubmit = async (e) => {
     e.preventDefault();
     if ($('n-save').disabled) return;
     $('n-save').disabled = true;
     try {
       const f = FORMATS.find((x) => x.id === $('n-format').value) ?? { w: Number($('n-w').value), h: Number($('n-h').value) };
-      const d = blank(f.w, f.h, starting.length || Number($('n-pages').value)), m = Math.round(Math.min(f.w, f.h) * 0.05);
+      const d = blank(f.w, f.h, starting.length || Number($('n-pages').value)), used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
+      Object.assign(d, { margin: used('y-margin'), gap: used('y-gap') });
+      const m = Math.round(Math.min(f.w, f.h) * d.margin / 100);
       const sizes = await Promise.all(starting.map(natural));
       d.items = starting.map((p, n) => fitTo(frame(n * d.w + m, m, d.w - 2 * m, d.h - 2 * m, p.id), ...sizes[n]));
       const name = $('n-name').value, { id } = await api('/api/layouts', { name, doc: d });
@@ -108,46 +119,20 @@ export function setupLayouts({ api, state, src, context, exportFolder }) {
   $('n-close').onclick = () => $('y-create').close();
   $('y-new').onclick = () => create();
 
-  function openExport({ id, name, doc }) {
-    const empty = doc.items.filter((i) => !i.photo).length, bare = Array.from({ length: doc.pages }, (_, p) => p).filter((p) => !doc.items.some((i) => i.photo && i.x < (p + 1) * doc.w && i.x + i.w > p * doc.w && i.y < doc.h && i.y + i.h > 0));
-    exporting = { id, pages: doc.pages };
-    $('o-title').textContent = `Exportar ${name}`;
-    $('o-dest').value = exportFolder();
-    $('o-info').textContent = `${plural(doc.pages, 'JPEG', 'JPEG')} de ${doc.w} × ${doc.h}, numerados en orden.`;
-    const gone = new Set(doc.items.filter((i) => i.photo && (!photo(i.photo) || photo(i.photo).missing)).map((i) => photo(i.photo)?.name ?? 'una foto'));
-    $('o-warn').textContent = [gone.size && `No encuentro ${[...gone].slice(0, 3).join(', ')}: su página no se podrá exportar.`, empty && `${plural(empty, 'marco vacío', 'marcos vacíos')}: en el JPEG se verá el fondo.`, bare.length && `Sin fotos: ${bare.length === 1 ? 'página' : 'páginas'} ${bare.map((p) => p + 1).join(', ')}.`].filter(Boolean).join(' ');
-    $('o-status').textContent = '';
-    $('o-start').disabled = false;
-    $('y-export').showModal();
+  /** Recoge lo que se haya cambiado en otro dispositivo, sin tocar lo que esté a medias aquí. */
+  async function sync() {
+    if (document.querySelector('dialog[open]')) return;
+    if ($('y-editor').hidden) return list();
+    if (!editor.current().idle) return;
+    await read();
+    const now = editor.current(), l = layouts.find((x) => x.id === now.id);
+    if (!now.idle) return;
+    if (!l) { await list(); say('El layout abierto se ha borrado en otro dispositivo'); }
+    else if (l.rev > now.rev) { editor.open(l); editor.say('Actualizado con los cambios del otro dispositivo'); }
+    else editor.refresh();
   }
-  $('o-close').onclick = () => $('y-export').close();
-  $('y-export').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la página en curso
-  $('o-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const job = exporting, dest = $('o-dest').value;
-    if ($('o-start').disabled) return;
-    $('o-start').disabled = true;
-    localStorage.setItem('export-dest', dest);
-    let stem, first, done = 0;
-    try {
-      for (let page = 0; page < job.pages; page++) {
-        if (exporting !== job) { editor.say(`Exportación detenida: ${done} de ${job.pages} páginas`); return; }
-        $('o-status').textContent = `Exportando ${page + 1} de ${job.pages}…`;
-        const r = await api('/api/export-layout', { id: job.id, page, dest, root: state.root, stem });
-        stem = r.stem; first ??= r.name; done++;
-      }
-      $('o-status').textContent = done === 1 ? `Guardada como ${first}` : `${done} páginas guardadas, desde ${first}`;
-    } catch (err) { $('o-status').textContent = `${done ? `${plural(done, 'página guardada', 'páginas guardadas')}. ` : ''}${err.message}`; }
-    finally { if (exporting === job || !exporting) $('o-start').disabled = false; }
+  return {
+    create, sync: guard(sync), leave: editor.leave, editing: () => !$('y-editor').hidden,
+    close: async () => { if (!await editor.leave()) return false; await guard(list)(); return true; },
   };
-
-  const tab = async (name) => {
-    if (name === 'photos' && !$('y-editor').hidden && !await editor.leave()) return;
-    document.body.classList.toggle('in-layouts', name === 'layouts');
-    $('layouts').hidden = name !== 'layouts';
-    for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false');
-    if (name === 'layouts') { if ($('y-editor').hidden) await guard(list)(); else editor.refresh(); }
-  };
-  for (const b of $('tabs').children) b.onclick = () => tab(b.dataset.tab);
-  return { create: async (photos) => { await tab('layouts'); create(photos); } };
 }

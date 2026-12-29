@@ -61,6 +61,7 @@ fn phone_needs_pairing_and_has_few_routes() {
         "/api/export",
         "/api/export-jpeg",
         "/api/export-canvas",
+        "/api/export-layout",
         "/api/import/start",
         "/api/xraw/send",
         "/api/mobile/code",
@@ -68,6 +69,30 @@ fn phone_needs_pairing_and_has_few_routes() {
     ] {
         assert_eq!(ask("POST", p, json!({}), cookie, ip).status, 404, "{p}");
     }
+    // Los layouts se editan desde el móvil, y sus páginas se le envían sin guardarlas en el ordenador.
+    let doc = json!({ "w": 400, "h": 500, "pages": 1, "background": "#ffffff", "items": [] });
+    let made = ask(
+        "POST",
+        "/api/layouts",
+        json!({ "name": "Del móvil", "doc": doc }),
+        cookie,
+        ip,
+    );
+    assert_eq!(made.status, 200);
+    let page = |query: &str, cookie: &str| {
+        app.mobile_request(&Request {
+            method: "GET".into(),
+            path: "/layout".into(),
+            query: query.into(),
+            cookie: cookie.into(),
+            host: ip.into(),
+            ..Default::default()
+        })
+    };
+    let jpeg = page("id=1&page=0", cookie);
+    assert_eq!((jpeg.status, jpeg.kind), (200, "image/jpeg"));
+    assert_eq!(page("id=1&page=1", cookie).status, 400);
+    assert_eq!(page("id=1&page=0", "").status, 401);
     app.mobile.new_code().unwrap();
     let good = app.mobile.status(&app.lib).unwrap()["code"]["value"]
         .as_str()

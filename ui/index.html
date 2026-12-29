@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fujifilm Express</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<title>Fujifilm Express</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css">
 </head>
 <body>
 <header>
@@ -73,10 +73,12 @@
       <div class="panel" id="y-panel">
         <p id="y-hint" class="dim"></p>
         <section id="y-frame"><h2 id="y-frame-title"></h2>
-          <label class="slider">Ampliar <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="1" max="4" step="0.01"></label>
-          <div class="row"><button id="y-inside">Encuadrar</button><button id="y-center">Centrar</button><button id="y-shape">Marco con la forma de la foto</button><button id="y-fill">Ocupar toda la página</button></div>
-          <div class="row"><button id="y-front">Adelante</button><button id="y-back-one">Atrás</button><button id="y-copy">Duplicar</button><button id="y-empty">Quitar foto</button><button id="y-delete">Borrar marco</button></div></section>
-        <section><h2 id="y-page-title"></h2><div id="y-templates"></div>
+          <label class="slider">Tamaño de la foto <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="0.1" max="4" step="0.01"></label>
+          <div class="row"><button id="y-inside">Encuadrar</button><button id="y-center">Centrar</button><button id="y-whole">Ver entera</button><button id="y-empty">Quitar foto</button></div>
+          <h3>Marco</h3>
+          <div class="row"><button id="y-shape">Con la forma de la foto</button><button id="y-fill">Toda la página</button><button id="y-front">Adelante</button><button id="y-back-one">Atrás</button><button id="y-copy">Duplicar</button><button id="y-delete">Borrar</button></div></section>
+        <section><h2 id="y-page-title"></h2><div id="y-templates"></div></section>
+        <section><h2>Espacio en todas las páginas</h2>
           <label class="slider">Margen <output id="y-margin-value"></output><input id="y-margin" type="range" min="0" max="20" step="0.5" value="5"></label>
           <label class="slider">Separación <output id="y-gap-value"></output><input id="y-gap" type="range" min="0" max="10" step="0.5" value="2"></label></section>
         <section><h2>Fondo</h2><div class="row"><button id="y-white">Blanco</button><button id="y-black">Negro</button><input id="y-color" type="color" aria-label="Otro color de fondo"></div>

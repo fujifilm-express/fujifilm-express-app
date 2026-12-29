@@ -16,7 +16,7 @@ use std::path::Path;
 
 /// Cada foto va en su fila: si se mueve de carpeta, su marco la sigue; si desaparece de la biblioteca, queda vacío.
 pub const SCHEMA: &str = "
-  CREATE TABLE IF NOT EXISTS layouts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS layouts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
   CREATE TABLE IF NOT EXISTS layout_photos (
     layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, item INTEGER NOT NULL,
     photo TEXT REFERENCES photos(id) ON DELETE SET NULL ON UPDATE CASCADE, PRIMARY KEY (layout, item));";
@@ -25,21 +25,23 @@ impl Library {
     pub fn layouts(&self) -> Result<Value> {
         let db = self.db();
         let mut layouts = Vec::new();
-        let mut q = db
-            .prepare("SELECT id, name, updated, doc FROM layouts ORDER BY updated DESC, id DESC")?;
+        let mut q = db.prepare(
+            "SELECT id, name, updated, doc, rev FROM layouts ORDER BY updated DESC, id DESC",
+        )?;
         let rows = q.query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, i64>(2)?,
                 r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
             ))
         })?;
         let mut held = db.prepare(
             "SELECT item, photo FROM layout_photos WHERE layout = ? AND photo IS NOT NULL",
         )?;
         for row in rows {
-            let (id, name, updated, doc) = row?;
+            let (id, name, updated, doc, rev) = row?;
             let mut doc: Value = serde_json::from_str(&doc)?;
             for p in held.query_map([id], |r| {
                 Ok((r.get::<_, i64>(0)? as usize, r.get::<_, String>(1)?))
@@ -49,7 +51,9 @@ impl Library {
                     i["photo"] = json!(photo);
                 }
             }
-            layouts.push(json!({ "id": id, "name": name, "updated": updated, "doc": doc }));
+            layouts.push(
+                json!({ "id": id, "name": name, "updated": updated, "rev": rev, "doc": doc }),
+            );
         }
         // Pueden ser de otra carpeta que la abierta, así que sus datos van aparte.
         let mut photos = Map::new();
@@ -76,7 +80,8 @@ impl Library {
         Ok(json!({ "layouts": layouts, "photos": photos }))
     }
 
-    /// Guarda un layout nuevo o, con `id`, los cambios de uno que ya existe.
+    /// Guarda un layout nuevo o, con `id`, los cambios de uno que ya existe. `rev` es la revisión de la que parten:
+    /// si el ordenador y el móvil editan a la vez, ninguno pisa lo del otro.
     pub fn save_layout(&self, b: &Value) -> Result<Value> {
         let name: String = b["name"]
             .as_str()
@@ -107,11 +112,14 @@ impl Library {
                     .as_i64()
                     .ok_or_else(|| Error::new("Layout desconocido"))?;
                 if tx.execute(
-                    "UPDATE layouts SET name = ?, updated = unixepoch(), doc = ? WHERE id = ?",
-                    params![name, doc, id],
+                    "UPDATE layouts SET name = ?, updated = unixepoch(), doc = ?, rev = rev + 1 WHERE id = ? AND rev = ?",
+                    params![name, doc, id, b["rev"].as_i64()],
                 )? == 0
                 {
-                    return err("Ese layout ya no existe");
+                    return Err(Error::status(
+                        409,
+                        "Este layout se ha cambiado o borrado en otro dispositivo",
+                    ));
                 }
                 tx.execute("DELETE FROM layout_photos WHERE layout = ?", [id])?;
                 id
@@ -128,8 +136,9 @@ impl Library {
                 return err("Una de las fotos ya no está en la biblioteca");
             }
         }
+        let rev: i64 = tx.query_row("SELECT rev FROM layouts WHERE id = ?", [id], |r| r.get(0))?;
         tx.commit()?;
-        Ok(json!({ "id": id }))
+        Ok(json!({ "id": id, "rev": rev }))
     }
     pub fn delete_layout(&self, b: &Value) -> Result<Value> {
         if self
@@ -142,17 +151,21 @@ impl Library {
         Ok(json!({ "ok": true }))
     }
 
-    /// Exporta una página, contada desde 0. La primera elige un nombre libre para todas, que se devuelve en `stem`.
-    pub fn export_layout(&self, b: &Value) -> Result<Value> {
+    /// El JPEG de una página, contada desde 0, con el retoque de cada foto. No escribe nada en el disco.
+    pub fn layout_page(
+        &self,
+        id: &Value,
+        page: &Value,
+    ) -> Result<(Layout, String, usize, Vec<u8>)> {
         let all = self.layouts()?;
         let saved = all["layouts"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|l| l["id"] == b["id"])
+            .find(|l| l["id"] == *id)
             .ok_or_else(|| Error::new("Ese layout ya no existe"))?;
         let layout = Layout::read(&saved["doc"])?;
-        let page = b["page"]
+        let page = page
             .as_u64()
             .map(|p| p as usize)
             .filter(|p| *p < layout.pages)
@@ -174,6 +187,12 @@ impl Library {
             layout.paste(&mut out, &photo, item, page)?;
         }
         let data = out.jpeg(95, true, None)?;
+        let name = saved["name"].as_str().unwrap_or("").to_owned();
+        Ok((layout, name, page, data))
+    }
+    /// Exporta una página. La primera elige un nombre libre para todas, que se devuelve en `stem`.
+    pub fn export_layout(&self, b: &Value) -> Result<Value> {
+        let (layout, name, page, data) = self.layout_page(&b["id"], &b["page"])?;
         let folder = export_folder(b)?;
         let file = |stem: &str, page: usize| {
             if layout.pages == 1 {
@@ -185,7 +204,7 @@ impl Library {
         let stem = match b["stem"].as_str() {
             Some(s) => file_name(s),
             None => {
-                let base = file_name(saved["name"].as_str().unwrap_or(""));
+                let base = file_name(&name);
                 let taken = |s: &str| {
                     (0..layout.pages).any(|p| folder.join(format!("{}.jpg", file(s, p))).exists())
                 };
