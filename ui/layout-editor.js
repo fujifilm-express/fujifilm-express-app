@@ -111,11 +111,6 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; draw(); revealPage(); } });
       pick.setAttribute('aria-pressed', p === page);
       box.append(pick);
-      if (doc.pages > 1) {
-        const x = Object.assign(el('button', '', '✕'), { onclick: () => { doc = removePage(doc, p); sel = null; inside = false; commit(); say(`Página ${p + 1} quitada. Puedes deshacerlo.`); } });
-        x.setAttribute('aria-label', `Quitar la página ${p + 1}`);
-        box.append(x);
-      }
       list.push(box);
     }
     $('y-pages').replaceChildren(...list);
@@ -127,6 +122,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-before').disabled = !movePage(doc, page, -1); $('y-after').disabled = !movePage(doc, page, 1);
     $('y-keep').disabled = !doc.items.some((i) => pageOf(doc, i) === page);
     $('y-page-copy').disabled = doc.pages >= MAX_PAGES;
+    $('y-page-delete').disabled = doc.pages === 1 && !doc.items.length;
     $('y-undo').disabled = !undo.length; $('y-redo').disabled = !redo.length;
     $('y-frame').hidden = !i;
     $('y-page-title').textContent = `Página ${page + 1}`;
@@ -415,6 +411,13 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   };
   $('y-before').onclick = pages(() => movePage(doc, page, -1));
   $('y-after').onclick = pages(() => movePage(doc, page, 1));
+  $('y-page-delete').onclick = () => {
+    const only = doc.pages === 1, n = page + 1;
+    doc = removePage(doc, page);
+    page = Math.min(page, doc.pages - 1); sel = null; inside = false;
+    commit(); revealPage();
+    say(only ? 'Página vaciada. Puedes deshacerlo.' : `Página ${n} borrada. Puedes deshacerlo.`);
+  };
   $('y-page-copy').onclick = pages(() => copyPage(doc, page));
   $('y-hole').onclick = () => {
     const w = doc.w / 2, h = doc.h / 2;

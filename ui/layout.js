@@ -152,11 +152,22 @@ export function slide(d, link, by) {
   const move = Math.round(clamp(by, Math.min(0, -small(before)), Math.max(0, small(after))));
   return d.items.map((i, k) => (before.includes(k) ? { ...i, [size]: i[size] + move } : after.includes(k) ? { ...i, [axis]: i[axis] + move, [size]: i[size] - move } : i));
 }
-/** Quita una página con sus marcos; las siguientes ocupan su sitio. */
+/**
+ * Quita una página con sus marcos; las siguientes ocupan su sitio. Un marco que pasa a otra página se queda en ella con la parte
+ * que tenía allí, salvo que ocupe más en la que se quita. Si es la única, solo se vacía.
+ */
 export function removePage(doc, page) {
-  const d = structuredClone(doc), before = doc.items.map((i) => pageOf(doc, i));
-  d.items = d.items.filter((_, n) => before[n] !== page);
-  before.filter((p) => p !== page).forEach((p, n) => { if (p > page) d.items[n].x -= d.w; });
+  const d = structuredClone(doc), from = page * d.w, to = from + d.w;
+  if (d.pages === 1) return { ...d, items: [] };
+  const map = (x) => (x <= from ? x : x >= to ? x - d.w : from);
+  d.items = d.items.filter((i) => {
+    if (isText(i)) return pageOf(doc, i) !== page;
+    const inside = Math.min(i.x + i.w, to) - Math.max(i.x, from);
+    return inside <= i.w / 2 && (inside <= 2 || i.w - inside >= MIN);
+  }).map((i) => {
+    const x = map(i.x);
+    return isText(i) ? { ...i, x: pageOf(doc, i) > page ? i.x - d.w : i.x } : { ...i, x, w: map(i.x + i.w) - x };
+  });
   d.pages--;
   return d;
 }
