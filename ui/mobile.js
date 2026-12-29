@@ -3,6 +3,7 @@ import { dayOf, timeOf, dayLabel, matches, sortByDate } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
+import { isHole } from './layout.js';
 import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
 
@@ -279,7 +280,7 @@ for (const b of $('y-tabs').children) b.onclick = () => part(b.dataset.part);
 const layouts = setupLayouts({
   api, state, src, kind: 'medium', exportPages: makePages, back: () => history.back(),
   context: () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) }),
-  tapped: (item) => { if (item) part(item.photo ? 'frame' : 'tray'); },
+  tapped: (item) => { if (item) part(isHole(item) ? 'tray' : 'frame'); },
   opened: (on) => {
     document.body.style.overflow = on ? 'hidden' : '';
     if (!on) return;
@@ -292,7 +293,7 @@ const layouts = setupLayouts({
 let making = null;
 async function makePages({ id, name, doc, photo }) {
   const job = making = {}, stamp = Date.now(), total = doc.pages; // el sello evita ver un JPEG anterior de la misma página
-  const empty = doc.items.filter((i) => !i.photo).length, gone = doc.items.filter((i) => i.photo && (!photo(i.photo) || photo(i.photo).missing)).length;
+  const empty = doc.items.filter(isHole).length, gone = doc.items.filter((i) => i.photo && (!photo(i.photo) || photo(i.photo).missing)).length;
   $('g-title').textContent = name;
   $('g-warn').textContent = [empty && `${plural(empty, 'marco vacío', 'marcos vacíos')}: en el JPEG se verá el fondo.`, gone && `El ordenador no encuentra ${plural(gone, 'foto', 'fotos')}.`].filter(Boolean).join(' ');
   $('g-pages').replaceChildren();

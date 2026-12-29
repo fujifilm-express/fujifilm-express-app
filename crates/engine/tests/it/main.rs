@@ -12,5 +12,6 @@ mod mobile;
 mod presets;
 mod recipes;
 mod support;
+mod text;
 mod update;
 mod xraw;

@@ -203,6 +203,9 @@ impl Library {
         let mut out = layout.blank();
         // De una en una: cada foto a tamaño completo ocupa bastante memoria.
         for item in layout.on_page(page) {
+            if let Some(t) = &item.text {
+                layout.write(&mut out, t, item, page)?;
+            }
             let Some(id) = &item.photo else { continue };
             let name = || {
                 all["photos"][id]["name"]

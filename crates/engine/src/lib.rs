@@ -13,6 +13,7 @@ pub mod mobile;
 pub mod paths;
 pub mod presets;
 pub mod recipe;
+pub mod text;
 pub mod update;
 pub mod util;
 #[cfg(windows)]

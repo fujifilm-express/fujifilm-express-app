@@ -1,6 +1,7 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
 import { FORMATS } from './canvas.js';
-import { MAX_PAGES, blank, fitTo, frame, part } from './layout.js';
+import { MAX_PAGES, blank, fitTo, frame, isHole, isText, part } from './layout.js';
+import { LINE, family } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +16,15 @@ export function paint(paper, doc, scale, photo, src, kind) {
   doc.items.forEach((item, n) => {
     const box = paper.children[n] ?? paper.appendChild(el('div', 'frame'));
     Object.assign(box.style, { left: `${item.x * scale}px`, top: `${item.y * scale}px`, width: `${item.w * scale}px`, height: `${item.h * scale}px` });
+    if (isText(item)) {
+      if (!box.classList.contains('words')) box.replaceChildren();
+      box.className = `frame words${item.text ? '' : ' vacant'}`;
+      box.dataset.text = item.text ? '' : 'Texto';
+      Object.assign(box.style, { font: `${item.size * scale}px/${LINE} ${family(item.font)}`, color: item.color, textAlign: item.align });
+      if (box.textContent !== item.text) box.textContent = item.text;
+      return;
+    }
+    if (box.classList.contains('words')) { box.classList.remove('words'); box.replaceChildren(); }
     const p = item.photo && photo(item.photo);
     box.classList.toggle('vacant', !p);
     box.dataset.text = item.photo && !p ? 'Foto no disponible' : '';
@@ -61,7 +71,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
       paint(paper, l.doc, 150 / l.doc.h, photo, src, 'thumb');
       for (let p = 1; p < l.doc.pages; p++) view.append(Object.assign(el('i'), { style: `left:${p * l.doc.w * 150 / l.doc.h}px` }));
       view.prepend(paper);
-      const used = l.doc.items.filter((i) => i.photo).length, empty = l.doc.items.length - used;
+      const used = l.doc.items.filter((i) => i.photo).length, empty = l.doc.items.filter(isHole).length;
       open.append(view, el('strong', '', l.name), el('span', 'dim', [sizeName(l.doc), plural(l.doc.pages, 'página', 'páginas'), plural(used, 'foto', 'fotos'), empty && plural(empty, 'hueco', 'huecos')].filter(Boolean).join(' · ')));
       open.onclick = () => show(l);
       const tools = el('div', 'row');

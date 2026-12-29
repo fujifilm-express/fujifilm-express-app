@@ -7,6 +7,10 @@ export const MIN = 40; // lado mínimo de un marco
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 export const frame = (x, y, w, h, photo = null) => ({ photo, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), fx: 0.5, fy: 0.5, zoom: 1 });
+/** Un marco es para una foto o para un texto. */
+export const isText = (i) => i.text != null;
+/** Un marco que espera su foto. */
+export const isHole = (i) => !i.photo && !isText(i);
 export const blank = (w, h, pages = 1) => ({ w, h, pages, background: '#ffffff', items: [] });
 
 const MIN_ZOOM = 0.1, MAX_ZOOM = 4;
@@ -44,17 +48,17 @@ export function applyTemplate(doc, page, id, margin, gap) {
     const m = Math.round(Math.min(d.w, d.h) * margin / 100);
     holes[0] = [m, m, d.w * 2 - 2 * m, d.h - 2 * m];
   }
-  const mine = d.items.filter((i) => pageOf(d, i) === page), photos = mine.filter((i) => i.photo).map((i) => i.photo);
-  d.items = d.items.filter((i) => !mine.includes(i));
-  d.items.push(...holes.map(([x, y, w, h], n) => frame(page * d.w + x, y, w, h, photos[n] ?? null)));
+  const words = d.items.filter((i) => isText(i) && pageOf(d, i) === page), mine = d.items.filter((i) => !isText(i) && pageOf(d, i) === page), photos = mine.filter((i) => i.photo).map((i) => i.photo);
+  d.items = d.items.filter((i) => !mine.includes(i) && !words.includes(i));
+  d.items.push(...holes.map(([x, y, w, h], n) => frame(page * d.w + x, y, w, h, photos[n] ?? null)), ...words); // el texto, siempre delante
   return { doc: d, left: Math.max(0, photos.length - holes.length) };
 }
 const pixels = (d, pct) => Math.round(Math.min(d.w, d.h) * pct / 100);
 /** Margen y separación que ya tiene un layout guardado sin ellos, en tanto por ciento del lado corto. */
 export function spacing(d, margin, gap) {
-  const inside = d.items.flatMap((i) => [mod(i.x, d.w), mod(-i.x - i.w, d.w), i.y, d.h - i.y - i.h]).filter((v) => v >= 0);
+  const frames = d.items.filter((i) => !isText(i)), inside = frames.flatMap((i) => [mod(i.x, d.w), mod(-i.x - i.w, d.w), i.y, d.h - i.y - i.h]).filter((v) => v >= 0);
   const between = [];
-  for (const a of d.items) for (const b of d.items) {
+  for (const a of frames) for (const b of frames) {
     if (a === b || pageOf(d, a) !== pageOf(d, b)) continue;
     if (overlap(a, b, 'y') && b.x >= a.x + a.w) between.push(b.x - a.x - a.w);
     if (overlap(a, b, 'x') && b.y >= a.y + a.h) between.push(b.y - a.y - a.h);
@@ -79,10 +83,15 @@ function reshape(doc, to) {
     Object.assign(i, { x, y, w: Math.max(8, Math.round(right) - x), h: Math.max(8, Math.round(bottom) - y) });
   };
   doc.items.forEach((o, n) => {
+    if (isText(o)) { // un texto no sigue los márgenes: solo cambia con la medida de la página
+      const k = Math.min(d.w / doc.w, d.h / doc.h), cx = (o.x + o.w / 2) * d.w / doc.w, cy = (o.y + o.h / 2) * d.h / doc.h;
+      if (d.w !== doc.w || d.h !== doc.h) Object.assign(d.items[n], { size: o.size * k, x: Math.round(cx - o.w * k / 2), y: Math.round(cy - o.h * k / 2), w: Math.max(8, Math.round(o.w * k)), h: Math.max(8, Math.round(o.h * k)) });
+      return;
+    }
     const i = d.items[n], first = Math.floor(o.x / doc.w), last = Math.ceil((o.x + o.w) / doc.w) - 1;
     const x = o.x - first * doc.w, near = (a, b) => Math.abs(a - b) <= 2;
     const inside = first === last && x >= m0 - 2 && x + o.w <= doc.w - m0 + 2 && o.y >= m0 - 2 && o.y + o.h <= doc.h - m0 + 2;
-    const alone = doc.items.every((b) => b === o || pageOf(doc, b) !== pageOf(doc, o));
+    const alone = doc.items.every((b) => b === o || isText(b) || pageOf(doc, b) !== pageOf(doc, o));
     if (inside && alone && !(near(o.w, doc.w - 2 * m0) && near(o.h, doc.h - 2 * m0))) { // una foto sola conserva su forma
       const kx = (d.w - 2 * m1) / (doc.w - 2 * m0), ky = (d.h - 2 * m1) / (doc.h - 2 * m0), k = Math.min(kx, ky);
       const cx = first * d.w + d.w / 2 + (x + o.w / 2 - doc.w / 2) * kx, cy = d.h / 2 + (o.y + o.h / 2 - doc.h / 2) * ky;
@@ -95,24 +104,29 @@ function reshape(doc, to) {
 /** Cambia el margen y la separación de todas las páginas. */
 export const space = (doc, margin, gap) => reshape(doc, { margin, gap });
 
-/** Los marcos de una página, y de las que comparten foto con ella, sin sus fotos. */
+/** Los marcos y textos de una página, y de las que comparten foto con ella, sin sus fotos. */
 export function toTemplate(doc, page) {
   const list = blocks(doc), [first, pages] = list[blockAt(list, page)];
   const items = doc.items.filter((i) => { const p = pageOf(doc, i); return p >= first && p < first + pages; });
   if (!items.length) throw new Error('Esta página no tiene marcos que guardar');
-  return { w: doc.w, h: doc.h, pages, background: doc.background, margin: doc.margin, gap: doc.gap, items: items.map((i) => frame(i.x - first * doc.w, i.y, i.w, i.h)) };
+  return { w: doc.w, h: doc.h, pages, background: doc.background, margin: doc.margin, gap: doc.gap, items: items.map((i) => (isText(i) ? { ...i, x: i.x - first * doc.w } : frame(i.x - first * doc.w, i.y, i.w, i.h))) };
 }
 /** Pone una plantilla propia desde una página, adaptada a la medida del layout. Si no hay nada más, trae también su margen, separación y fondo. */
 export function applyOwn(doc, page, own) {
-  const d = structuredClone(doc), mine = d.items.filter((i) => { const p = pageOf(d, i); return p >= page && p < page + own.pages; });
+  const d = structuredClone(doc), here = d.items.filter((i) => { const p = pageOf(d, i); return p >= page && p < page + own.pages; }), words = here.filter(isText), mine = here.filter((i) => !isText(i));
   if (page + own.pages > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
   const photos = mine.filter((i) => i.photo).map((i) => i.photo);
   d.pages = Math.max(d.pages, page + own.pages);
-  d.items = d.items.filter((i) => !mine.includes(i));
+  d.items = d.items.filter((i) => !here.includes(i));
   if (!d.items.length) for (const k of ['margin', 'gap', 'background']) d[k] = own[k] ?? d[k];
   const { items } = reshape({ ...own, margin: own.margin ?? 0, gap: own.gap ?? 0 }, { w: d.w, h: d.h, margin: d.margin, gap: d.gap });
-  d.items.push(...items.map((i, n) => frame(page * d.w + i.x, i.y, i.w, i.h, photos[n] ?? null)));
-  return { doc: d, left: Math.max(0, photos.length - items.length) };
+  let n = 0;
+  for (const i of items) {
+    if (!isText(i)) d.items.push(frame(page * d.w + i.x, i.y, i.w, i.h, photos[n++] ?? null));
+    else if (!words.length) d.items.push({ ...i, x: page * d.w + i.x }); // si la página ya tiene texto, se queda el suyo
+  }
+  d.items.push(...words);
+  return { doc: d, left: Math.max(0, photos.length - n) };
 }
 
 /** Marcos que comparten un borde: los de este lado (`same`) y los de enfrente (`other`), a la distancia de la separación. */
@@ -125,7 +139,7 @@ export function linked(d, n, side) {
   for (let grown = true; grown;) {
     grown = false;
     d.items.forEach((i, k) => {
-      if (before.includes(k) || after.includes(k) || pageOf(d, i) !== page) return;
+      if (before.includes(k) || after.includes(k) || isText(i) || pageOf(d, i) !== page) return;
       const touches = (list) => list.some((j) => overlap(d.items[j], i, cross));
       if (Math.abs(to(i) - line) <= 2 && touches(after)) { before.push(k); grown = true; } else if (Math.abs(from(i) - line - g) <= 2 && touches(before)) { after.push(k); grown = true; }
     });
@@ -197,8 +211,8 @@ export function fitTo(i, w, h) {
 }
 
 /** Cambia de tamaño desde el centro, sin cambiar de forma. */
-export function grow(i, k, maxW, maxH) {
-  const by = clamp(k, MIN / Math.min(i.w, i.h), Math.max(1, Math.min(maxW / i.w, maxH / i.h)));
+export function grow(i, k, maxW, maxH, min = MIN) {
+  const by = clamp(k, min / Math.min(i.w, i.h), Math.max(1, Math.min(maxW / i.w, maxH / i.h)));
   const w = Math.round(i.w * by), h = Math.round(i.h * by);
   return { x: Math.round(i.x + (i.w - w) / 2), y: Math.round(i.y + (i.h - h) / 2), w, h };
 }
@@ -222,7 +236,7 @@ export function moveTo(i, x, y, lines, tol) {
   return { x: Math.round(x + (sx?.by ?? 0)), y: Math.round(y + (sy?.by ?? 0)), lines: { x: sx?.at ?? null, y: sy?.at ?? null } };
 }
 /** Cambia el tamaño desde un lado o una esquina (n, s, e, w, ne…). Las esquinas mantienen la forma, salvo con `free`. */
-export function resize(i, side, dx, dy, { free = false, lines, tol = 0, maxW = Infinity, maxH = Infinity } = {}) {
+export function resize(i, side, dx, dy, { free = false, lines, tol = 0, maxW = Infinity, maxH = Infinity, min = MIN } = {}) {
   const west = side.includes('w'), north = side.includes('n'), across = west || side.includes('e'), down = north || side.includes('s');
   const keep = across && down && !free, shown = { x: null, y: null };
   const edge = (at, d, set, axis) => {
@@ -231,12 +245,12 @@ export function resize(i, side, dx, dy, { free = false, lines, tol = 0, maxW = I
     return at + d + (near?.by ?? 0);
   };
   let { w, h } = i;
-  if (across) { const e = edge(west ? i.x : i.x + i.w, dx, lines?.x, 'x'); w = clamp(west ? i.x + i.w - e : e - i.x, MIN, maxW); }
+  if (across) { const e = edge(west ? i.x : i.x + i.w, dx, lines?.x, 'x'); w = clamp(west ? i.x + i.w - e : e - i.x, min, maxW); }
   if (keep) {
     const ratio = i.w / i.h;
-    w = clamp(w, Math.max(MIN, MIN * ratio), Math.min(maxW, maxH * ratio));
+    w = clamp(w, Math.max(min, min * ratio), Math.min(maxW, maxH * ratio));
     h = w / ratio;
-  } else if (down) { const e = edge(north ? i.y : i.y + i.h, dy, lines?.y, 'y'); h = clamp(north ? i.y + i.h - e : e - i.y, MIN, maxH); }
+  } else if (down) { const e = edge(north ? i.y : i.y + i.h, dy, lines?.y, 'y'); h = clamp(north ? i.y + i.h - e : e - i.y, min, maxH); }
   w = Math.round(w); h = Math.round(h);
   return { x: west ? i.x + i.w - w : i.x, y: north ? i.y + i.h - h : i.y, w, h, lines: shown };
 }

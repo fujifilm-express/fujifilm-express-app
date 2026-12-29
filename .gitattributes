@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.ico binary
 *.png binary
+*.ttf binary
 # Ficheros firmados: sus bytes no pueden cambiar.
 crates/engine/tests/fixtures/update/** -text
 packaging/minisign.pub -text
