@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, sortByDate, calendarMonths } from '../filter.js';
+import { matches, sortByDate, calendarMonths, seriesOf, coverOf } from '../filter.js';
 
 const photo = (o) => ({ id: 'x', name: 'DSCF0001', folder: '2026/2026-11-28', taken: '2026:11:28 16:42:00', lens: 'XF35', camera: 'X-T4', iso: 160, rating: 0, warnings: [], recipe: 'r', albums: [], tags: [], ...o });
 const ctx = { recipes: new Map([['r', { id: 'r', name: 'Verano', settings: { simulation: 'Acros+R' } }]]),
@@ -35,4 +35,16 @@ test('origen: editadas u originales', () => {
   assert.ok(matches(photo({ edited: true }), { edited: 'yes' }, ctx));
   assert.ok(!matches(photo(), { edited: 'yes' }, ctx));
   assert.ok(matches(photo(), { edited: 'no' }, ctx) && !matches(photo({ edited: true }), { edited: 'no' }, ctx));
+});
+test('series: seguidas, de la misma cámara y objetivo, en los dos sentidos', () => {
+  const at = (id, time, o) => photo({ id, taken: `2026:11:28 ${time}`, ...o });
+  const list = [at('a', '10:00:58'), at('b', '10:01:01'), at('e', '10:01:01', { edited: true }), at('c', '10:01:04'), at('d', '10:01:08'), at('f', '10:01:09', { lens: 'XF56' }),
+    at('g', '23:59:59'), at('h', '00:00:01', { taken: '2026:11:29 00:00:01' }), photo({ id: 'n', taken: null }), photo({ id: 'm', taken: null })];
+  for (const [photos, ids] of [[list, 'abc'], [list.toReversed(), 'cba']]) {
+    const s = seriesOf(photos);
+    assert.deepEqual([...s.keys()].sort(), ['a', 'b', 'c']);
+    assert.equal(s.get('b').map((p) => p.id).join(''), ids);
+  }
+  assert.equal(coverOf([at('a', '1', { rating: -1 }), at('b', '1'), at('c', '1')]).id, 'b');
+  assert.equal(coverOf([at('a', '1'), at('b', '1', { rating: 3 }), at('c', '1', { rating: 3 })]).id, 'b');
 });

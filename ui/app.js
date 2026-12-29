@@ -1,10 +1,10 @@
-import { setupIcons, setupMenus } from './icons.js';
+import { icon, setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
 import { defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
 import { openStats } from './stats-view.js';
-import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate } from './filter.js';
+import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, toneOnly } from './retouch-view.js';
 import { setupXraw, openXraw } from './xraw-view.js';
@@ -24,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupIcons();
 setupMenus();
-const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1 };
+const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1, series: new Map(), unfolded: new Set() };
 
 async function api(url, body) {
   const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -118,10 +118,12 @@ function render() {
   const cells = [];
   const perDay = Map.groupBy(state.shown, dayOf);
   let last;
+  state.series = $('series').getAttribute('aria-pressed') === 'true' ? seriesOf(state.shown) : new Map();
   state.shown.forEach((p, i) => {
     const day = dayOf(p);
     if (day !== last || !i) { cells.push(dayHeader(day, perDay.get(day))); last = day; }
-    cells.push(card(p, i));
+    const s = state.series.get(p.id);
+    if (!s || isOpen(s) || s[0] === p) cells.push(card(p, i));
   });
   $('grid').replaceChildren(...cells);
   if (!state.shown.length) {
@@ -144,10 +146,18 @@ function dayHeader(day, photos) {
   return h;
 }
 
+// Una serie cerrada ocupa una sola tarjeta, la de su mejor foto.
+const isOpen = (s) => s.some((p) => state.unfolded.has(p.id));
+const folded = (p) => { const s = state.series.get(p.id); return s && !isOpen(s) ? s : null; };
+const cardOf = (p) => p && document.querySelector(`.card[data-id="${(folded(p)?.[0] ?? p).id}"]`);
+
 function card(p, i) {
-  const picked = state.selected.has(p.id);
+  const series = state.series.get(p.id), pile = folded(p), id = p.id;
+  if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
+  const mine = pile ?? [p], count = mine.filter((x) => state.selected.has(x.id)).length, picked = count > 0;
   const c = el('div', 'card' + (p.rating < 0 ? ' rejected' : '') + (picked ? ' picked' : ''));
-  c.dataset.id = p.id;
+  c.dataset.id = pile ? pile[0].id : id;
+  if (pile) c.classList.add('pile'); else if (series) c.classList.add('unfolded');
   const open = el('button', 'open');
   const img = el('img');
   img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
@@ -159,17 +169,30 @@ function card(p, i) {
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
   open.append(img, top, look);
   open.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
-  const box = Object.assign(el('input'), { type: 'checkbox', checked: picked });
-  box.setAttribute('aria-label', `Seleccionar ${p.name}`);
+  const box = Object.assign(el('input'), { type: 'checkbox', checked: count === mine.length, indeterminate: picked && count < mine.length });
+  box.setAttribute('aria-label', pile ? `Seleccionar las ${pile.length} de la serie` : `Seleccionar ${p.name}`);
   box.onclick = (e) => {
     // Con Mayús se marca todo el tramo desde la última foto pulsada.
     const from = e.shiftKey && state.anchor ? state.shown.findIndex((x) => x.id === state.anchor) : i;
-    for (let n = Math.min(from < 0 ? i : from, i); n <= Math.max(from, i); n++) state.selected[box.checked ? 'add' : 'delete'](state.shown[n].id);
+    for (let n = Math.min(from < 0 ? i : from, i); n <= Math.max(from, i); n++) for (const x of folded(state.shown[n]) ?? [state.shown[n]]) state.selected[box.checked ? 'add' : 'delete'](x.id);
     state.anchor = p.id;
     render();
-    document.querySelector(`.card[data-id="${p.id}"] input`)?.focus();
+    cardOf(p)?.querySelector('input').focus();
   };
   c.append(open, box);
+  if (series && (pile || series[0] === p)) {
+    const n = el('button', 'fold', String(series.length));
+    n.title = pile ? `Ver las ${series.length} de la serie` : 'Recoger la serie';
+    n.setAttribute('aria-label', n.title);
+    n.setAttribute('aria-expanded', String(!pile));
+    n.prepend(icon('stack'));
+    n.onclick = () => {
+      for (const x of series) state.unfolded[pile ? 'add' : 'delete'](x.id);
+      render();
+      cardOf(series[0])?.querySelector('.fold').focus();
+    };
+    c.append(n);
+  }
   return c;
 }
 
@@ -228,6 +251,9 @@ function drawLoupe() {
     b.onclick = () => rate(p.rating === n ? 0 : n);
     return b;
   }));
+  const series = state.series.get(p.id);
+  $('l-series').hidden = !series;
+  if (series) $('l-series').firstChild.textContent = `Serie: ${series.indexOf(p) + 1} de ${series.length}`;
   $('l-camera').hidden = !p.formats.includes('RAF');
   $('l-copy').hidden = !Object.keys(toneOnly(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
@@ -243,34 +269,67 @@ function drawLoupe() {
 }
 
 const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
-const rated = []; // lo puntuado, para deshacerlo
+const rated = []; // lo puntuado, para deshacerlo; cada paso puede ser de varias fotos
 let saving = Promise.resolve(); // en orden, aunque se puntúe más rápido de lo que se guarda
-/** Puntúa la foto que se ve, o `back`, la que se deshace. Se enseña al momento y, si no se puede guardar, se avisa y vuelve atrás. */
-function rate(rating, back) {
-  const p = back ?? state.shown[state.current], before = { rating: p.rating, pending: p.pending };
-  const show = (now) => {
-    Object.assign(p, now);
-    document.querySelector(`.card[data-id="${p.id}"]`)?.replaceWith(card(p, state.shown.indexOf(p)));
+/** Puntúa `changes`, [foto, puntuación]. Se enseña al momento y la que no se pueda guardar vuelve atrás, con un aviso. */
+function apply(changes) {
+  const show = (rows) => {
+    for (const [p, now] of rows) {
+      Object.assign(p, now);
+      if (state.shown.includes(p)) cardOf(p)?.replaceWith(card(p, state.shown.indexOf(p)));
+    }
     summary();
     if ($('loupe').open) drawLoupe();
   };
-  if (!back) rated.push({ id: p.id, rating: p.rating });
-  if (!back && rating && $('l-next').checked && state.shown[state.current + 1]) state.current++;
-  show({ rating, pending: p.formats.includes('RAF') });
-  saving = saving.then(() => api('/api/rate', { id: p.id, rating })).catch((e) => {
-    show(before);
-    $('l-message').textContent = `${p.name} se queda como estaba: ${e.message}`;
-  });
+  const before = new Map(changes.map(([p]) => [p, { rating: p.rating, pending: p.pending }]));
+  show(changes.map(([p, rating]) => [p, { rating, pending: p.formats.includes('RAF') }]));
+  for (const [p, rating] of changes) {
+    saving = saving.then(() => api('/api/rate', { id: p.id, rating })).catch((e) => {
+      show([[p, before.get(p)]]);
+      $('l-message').textContent = `${p.name} se queda como estaba: ${e.message}`;
+    });
+  }
   return saving;
 }
-async function undoRating() {
-  const last = rated.pop(), p = last && state.photos.find((x) => x.id === last.id);
-  if (!p) return;
-  const i = state.shown.indexOf(p);
-  if (i >= 0) state.current = i;
-  await rate(last.rating, p);
-  $('l-message').textContent = `Deshecho: ${p.name}, ${stars(p.rating) || 'sin puntuar'}`;
+function rate(rating) {
+  const p = state.shown[state.current];
+  rated.push([{ id: p.id, rating: p.rating }]);
+  if (rating && $('l-next').checked && state.shown[state.current + 1]) state.current++;
+  return apply([[p, rating]]);
 }
+/** Descarta el resto de la serie, menos lo que ya tenga estrellas, y pasa a la foto siguiente a la serie. */
+function keepThis() {
+  const p = state.shown[state.current], series = state.series.get(p.id);
+  if (!series) return;
+  const changes = series.filter((x) => x !== p && x.rating === 0).map((x) => [x, -1]);
+  if (p.rating < 0) changes.unshift([p, 0]);
+  if (changes.length) rated.push([p, ...changes.map(([x]) => x).filter((x) => x !== p)].map((x) => ({ id: x.id, rating: x.rating })));
+  const after = Math.max(...series.map((x) => state.shown.indexOf(x))) + 1;
+  if (state.shown[after]) state.current = after;
+  const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
+  const saved = apply(changes);
+  drawLoupe();
+  $('l-message').textContent = `${p.name}: ${n} ${n === 1 ? 'descartada' : 'descartadas'}${stay ? `, ${stay} con estrellas ${stay === 1 ? 'se queda' : 'se quedan'}` : ''}`;
+  return saved;
+}
+async function undoRating() {
+  const back = (rated.pop() ?? []).map(({ id, rating }) => [state.photos.find((x) => x.id === id), rating]).filter(([p]) => p);
+  if (!back.length) return;
+  const [p, rating] = back[0], i = state.shown.indexOf(p);
+  if (i >= 0) state.current = i;
+  const saved = apply(back);
+  $('l-message').textContent = `Deshecho: ${back.length > 1 ? `serie de ${p.name}` : `${p.name}, ${stars(rating) || 'sin puntuar'}`}`;
+  await saved;
+}
+$('l-keep').onclick = () => { $('l-keep').blur(); keepThis(); };
+$('series').setAttribute('aria-pressed', String(localStorage.getItem('series') !== 'no'));
+$('series').onclick = () => {
+  const on = $('series').getAttribute('aria-pressed') !== 'true';
+  localStorage.setItem('series', on ? '' : 'no');
+  $('series').setAttribute('aria-pressed', String(on));
+  state.unfolded.clear();
+  render();
+};
 $('l-next').checked = localStorage.getItem('next') === 'yes';
 $('l-next').onchange = () => { localStorage.setItem('next', $('l-next').checked ? 'yes' : ''); $('l-next').blur(); };
 
@@ -533,7 +592,7 @@ $('loupe').onclose = () => {
   zoom.off();
   const id = state.shown[state.current]?.id;
   render(); // reaplica filtros tras puntuar
-  document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
+  cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };
 document.onkeydown = (e) => {
   if (!$('loupe').open || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
@@ -542,6 +601,7 @@ document.onkeydown = (e) => {
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));
   else if (e.key.toLowerCase() === 'x') rate(-1);
+  else if (e.key.toLowerCase() === 'q') keepThis();
   else if (e.key.toLowerCase() === 'z') zoom.toggle();
   else if (e.key === 'Escape' && zoom.on) zoom.off();
   else return;

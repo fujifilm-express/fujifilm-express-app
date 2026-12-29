@@ -132,3 +132,8 @@ aside .recipe.version{margin-left:4px;width:calc(100% - 32px)}#d-recipes .recipe
 @media(max-width:760px){#cam{flex-direction:column}#cam-nav{display:flex;overflow-x:auto;width:auto;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line)}#cam-nav button{width:auto;white-space:nowrap}}
 #loupe .stage{position:relative;overflow:hidden;user-select:none}#big{cursor:zoom-in;touch-action:none}.stage.loading #big{cursor:progress}.stage.zoom #big{position:absolute;max-width:none;max-height:none;cursor:grab}.stage.zoom #big:active{cursor:grabbing}#l-stars+.check{display:block;margin:0 0 14px;color:var(--dim)}
 #b-list{width:100%;margin-bottom:10px;padding:4px}#b-list option{padding:5px 6px}#b-folder{margin:18px 0 8px;overflow-wrap:anywhere}#backups .row{display:flex;gap:8px}#b-message:empty{display:none}
+#series[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.fold{position:absolute;right:8px;top:8px;display:inline-flex;align-items:center;gap:5px;padding:2px 8px;font-size:13px;background:#111c;border-color:#fff5;color:#fff}.fold:hover,.fold[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}.fold .ic{width:14px;height:14px}
+.card.pile{overflow:visible;margin:0 6px 6px 0;box-shadow:3px 3px 0 -1px var(--panel),3px 3px 0 0 var(--line),6px 6px 0 -1px var(--panel),6px 6px 0 0 var(--line)}.card.pile.picked{box-shadow:0 0 0 1px var(--accent),4px 4px 0 0 var(--accent)}.card.pile img{border-radius:4px 4px 0 0}
+.card.unfolded{border-top:2px solid var(--accent)}
+#l-series{align-items:center;margin-bottom:10px}#l-series[hidden]{display:none}#l-series button{margin-left:auto}
