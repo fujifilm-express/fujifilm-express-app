@@ -49,6 +49,29 @@ export function sortByDate(photos, oldestFirst) {
   return photos.toSorted((a, b) => (!a.taken - !b.taken) || (key(a) < key(b) ? -dir : dir));
 }
 
+const SERIES_GAP = 3; // segundos entre una foto y la siguiente
+const seconds = (p) => Date.parse(p.taken.slice(0, 19).replace(/^(\d+):(\d+):(\d+) /, '$1-$2-$3T') + 'Z') / 1000;
+
+/**
+ * Series: fotos seguidas del mismo día, cámara y objetivo. Recibe las fotos ya ordenadas por fecha, en cualquier sentido,
+ * y devuelve un Map de id a su serie, solo de las que tienen más de una. Las editadas llevan la hora de su original: van aparte.
+ */
+export function seriesOf(photos) {
+  const last = new Map(), out = new Map();
+  for (const p of photos) {
+    if (p.edited || !p.taken) continue;
+    const key = `${dayOf(p)}|${p.camera}|${p.lens}`, s = last.get(key);
+    if (s && Math.abs(seconds(p) - seconds(s.at(-1))) <= SERIES_GAP) {
+      s.push(p);
+      for (const x of s) out.set(x.id, s);
+    } else last.set(key, [p]);
+  }
+  return out;
+}
+
+/** La que representa a la serie: la mejor puntuada y, si empatan, la primera. */
+export const coverOf = (series) => series.reduce((a, b) => (b.rating > a.rating ? b : a));
+
 /** Meses con fotos, del más reciente al más antiguo: [{ month, blanks, days: [{ day, photos }] }]. La semana empieza en lunes. */
 export function calendarMonths(photos) {
   const days = Map.groupBy(photos.filter(dayOf), dayOf);
