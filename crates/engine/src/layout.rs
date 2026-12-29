@@ -126,7 +126,12 @@ impl Layout {
     pub fn on_page(&self, page: usize) -> impl Iterator<Item = &Item> {
         let (from, to) = ((page * self.w) as i64, ((page + 1) * self.w) as i64);
         self.items.iter().filter(move |i| {
-            i.x < to && i.x + i.w as i64 > from && i.y < self.h as i64 && i.y + i.h as i64 > 0
+            // La sombra de un texto puede asomar en la página de al lado.
+            let r = i.text.as_ref().map_or(0, |t| t.reach().ceil() as i64);
+            i.x - r < to
+                && i.x + i.w as i64 + r > from
+                && i.y - r < self.h as i64
+                && i.y + i.h as i64 + r > 0
         })
     }
     pub fn blank(&self) -> Rgb {
