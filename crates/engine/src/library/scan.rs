@@ -117,7 +117,7 @@ impl Library {
                 me.scan_state().errors.push(e.message);
             }
             match me.edited_folder() {
-                Ok(Some(f)) if !f.starts_with(&r) => {
+                Ok(Some(f)) if paths::within(&f, &r).is_none() => {
                     if let Err(e) = me.run_scan(&f, true) {
                         me.scan_state()
                             .errors
@@ -139,6 +139,11 @@ impl Library {
         if self.scan_state().running {
             return Ok(false);
         }
+        // Dentro de la colección, con la misma escritura que ella: si no, cada foto saldría dos veces.
+        let root = self.scan_state().root.clone();
+        let folder = root
+            .and_then(|r| paths::within(&folder, &r))
+            .unwrap_or(folder);
         self.run_scan(&folder, false)
     }
 

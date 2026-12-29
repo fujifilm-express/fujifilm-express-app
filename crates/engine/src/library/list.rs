@@ -118,9 +118,9 @@ impl Library {
         };
         let edited = edited_folder(&db)?;
         if let (Some(folder), Some(r)) = (&edited, root) {
-            if folder.starts_with(r) {
+            if let Some(folder) = paths::within(folder, r) {
                 for p in &mut rows {
-                    p.edited = Path::new(&p.stem).starts_with(folder);
+                    p.edited = Path::new(&p.stem).starts_with(&folder);
                 }
             } else {
                 rows.extend(

@@ -202,3 +202,38 @@ fn edited_photos_join_the_gallery_with_the_recipe_of_their_original() {
     assert_eq!(set(Path::new("")).0, 200);
     assert!(find(&list(), "DSCF1-Editar").is_none());
 }
+
+#[test]
+fn an_edited_folder_inside_the_collection_does_not_repeat_photos() {
+    let (d, app) = setup();
+    let root = d.path().join("Fotos");
+    photo(&root.join("a.jpg"), 1);
+    photo(&root.join("Editadas/b.jpg"), 2);
+    // Otra forma de escribir la misma carpeta.
+    #[cfg(windows)]
+    let other = d.path().join("FOTOS");
+    #[cfg(unix)]
+    let other = {
+        let link = d.path().join("enlace");
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        link
+    };
+    scan(&app, &other);
+    let set = |p: &Path| call(&app, "POST", "/api/edited", json!({ "path": p })).0;
+    assert_eq!(set(&root), 400, "es la propia colección");
+    assert_eq!(set(&root.join("Editadas")), 200);
+    finished(&root.join("a.jpg"));
+    photo(&root.join("Editadas/c.jpg"), 3);
+    finished(&root.join("Editadas/c.jpg"));
+    let changed = call(&app, "POST", "/api/edited/check", json!({})).1;
+    assert_eq!(changed["changed"], true);
+    let v = scan(&app, &other);
+    let mut seen: Vec<_> = v["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["edited"] == true))
+        .collect();
+    seen.sort();
+    assert_eq!(seen, [("a", false), ("b", true), ("c", true)]);
+}

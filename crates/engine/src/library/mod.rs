@@ -109,7 +109,7 @@ impl Library {
             "la carpeta de fotos editadas",
         )?)));
         if let Some(root) = &self.scan_state().root
-            && paths::lower(root).starts_with(paths::lower(Path::new(&folder)))
+            && paths::within(root, Path::new(&folder)).is_some()
         {
             return err(
                 "Esa carpeta contiene toda tu colección. Elige la que usa tu editor para exportar",
