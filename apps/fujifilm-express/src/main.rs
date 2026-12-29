@@ -66,9 +66,16 @@ fn main() {
         .setup(|tauri| {
             let data = data_folder()
                 .unwrap_or_else(|| fatal("No encuentro la carpeta de datos de tu usuario."));
-            let handle = tauri.handle().clone();
+            let (handle, owner) = (tauri.handle().clone(), tauri.handle().clone());
             let native = Native {
-                pick_folder: Box::new(|| rfd::FileDialog::new().pick_folder()),
+                // Con la ventana como dueña, el selector no puede quedarse detrás de ella.
+                pick_folder: Box::new(move || {
+                    let dialog = rfd::FileDialog::new();
+                    match owner.get_webview_window("main") {
+                        Some(w) => dialog.set_parent(&w).pick_folder(),
+                        None => dialog.pick_folder(),
+                    }
+                }),
                 quit: Box::new(move || handle.exit(0)),
             };
             let app = App::new(&data, 4171, Some(native))

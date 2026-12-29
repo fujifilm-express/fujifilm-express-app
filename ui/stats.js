@@ -48,9 +48,9 @@ export function computeStats(photos, recipes) {
 
   const judged = new Map();
   for (const p of photos) if (p.rating && p.recipe) {
-    const j = judged.get(p.recipe) ?? { total: 0, kept: 0 };
+    const name = names.get(p.recipe), j = judged.get(name) ?? { total: 0, kept: 0 };
     j.total++; if (p.rating > 0) j.kept++;
-    judged.set(p.recipe, j);
+    judged.set(name, j);
   }
   const rated = photos.filter((p) => p.rating);
   return {
@@ -67,6 +67,6 @@ export function computeStats(photos, recipes) {
     speed: trim(SPEED_BINS.map(([a, b, label]) => ({ label, value: speeds.filter((s) => s >= a && s < b).length }))),
     hours: hours.size ? Array.from({ length: 24 }, (_, h) => ({ label: `${h} h`, value: hours.get(h) ?? 0 })) : [],
     months: monthRows,
-    keepRate: [...judged].filter(([, j]) => j.total >= MIN_JUDGED).map(([id, j]) => ({ label: names.get(id), value: Math.round((100 * j.kept) / j.total), of: j.total })).sort((a, b) => b.value - a.value),
+    keepRate: [...judged].filter(([, j]) => j.total >= MIN_JUDGED).map(([label, j]) => ({ label, value: Math.round((100 * j.kept) / j.total), of: j.total })).sort((a, b) => b.value - a.value),
   };
 }

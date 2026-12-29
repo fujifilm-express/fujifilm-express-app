@@ -1,3 +1,4 @@
+import { families, familyOf } from './recipe-groups.js';
 import { MIN_JUDGED, computeStats, monthOf, monthLabel } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
@@ -58,7 +59,7 @@ function chart(title, rows, { kind = 'columns', total, unit, note } = {}) {
 function draw() {
   const { recipes } = data;
   const photos = data.photos.filter((p) => (!$('s-month').value || monthOf(p) === $('s-month').value) && (!$('s-lens').value || p.lens === $('s-lens').value)
-    && (!$('s-recipe').value || p.recipe === $('s-recipe').value) && (!$('s-kept').checked || p.rating > 0));
+    && (!$('s-recipe').value || familyOf(data.families, $('s-recipe').value)?.versions.some((v) => v.id === p.recipe)) && (!$('s-kept').checked || p.rating > 0));
   const s = computeStats(photos, recipes);
   if (!s.total) {
     $('s-tiles').replaceChildren();
@@ -83,11 +84,11 @@ function draw() {
 }
 
 export function openStats(photos, recipes) {
-  data = { photos, recipes };
+  data = { photos, recipes, families: families(recipes, photos) };
   const fill = (id, all, rows) => { const keep = $(id).value; $(id).replaceChildren(new Option(all, ''), ...rows.map(([v, t]) => new Option(t, v))); $(id).value = keep; if ($(id).selectedIndex < 0) $(id).value = ''; };
   fill('s-month', 'Todo el periodo', [...new Set(photos.map(monthOf).filter(Boolean))].sort().reverse().map((m) => [m, monthLabel(m)]));
   fill('s-lens', 'Todos los objetivos', [...new Set(photos.map((p) => p.lens).filter(Boolean))].sort().map((l) => [l, l]));
-  fill('s-recipe', 'Todas las recetas', recipes.filter((r) => r.count).map((r) => [r.id, r.name]));
+  fill('s-recipe', 'Todas las recetas', data.families.filter((f) => f.count).map((f) => [f.versions[0].id, f.name]));
   $('s-tip').hidden = true;
   $('stats').showModal();
   draw();

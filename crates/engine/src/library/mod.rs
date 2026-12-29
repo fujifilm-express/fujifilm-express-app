@@ -134,6 +134,12 @@ impl Library {
         Ok(json!({ "edited": folder }))
     }
 
+    /// Carpeta donde exporta Capture One si no se le cambia, junto a la colección abierta.
+    pub fn suggest_edited(&self) -> Option<String> {
+        let root = self.scan_state().root.clone()?;
+        let folder = root.parent()?.join("Capture One").join("Exports");
+        folder.is_dir().then(|| paths::show(&folder))
+    }
     pub fn file(&self, id: &str) -> Result<PathBuf> {
         self.db()
             .query_row("SELECT file FROM photos WHERE id = ?", [id], |r| {
