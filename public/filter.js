@@ -1,0 +1,57 @@
+// Filtros y agrupación de la galería, sin interfaz. Los álbumes automáticos guardan estos mismos criterios.
+export const dayOf = (p) => p.taken?.match(/^(\d{4}):(\d\d):(\d\d)/)?.slice(1).join('-') ?? null;
+export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
+export const dayLabel = (d) => new Date(`${d}T12:00`).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+const texts = new WeakMap(); // las fotos son objetos nuevos en cada carga, así que nunca queda anticuado
+function searchText(p, ctx) {
+  if (!texts.has(p)) {
+    const day = dayOf(p), r = ctx.recipes.get(p.recipe);
+    texts.set(p, plain([p.name, p.folder, p.lens, p.camera, r?.name, r?.settings.simulation, day, day && dayLabel(day), ...p.tags,
+      ...p.albums.map((id) => ctx.albums.get(id)?.name)].filter(Boolean).join(' ')));
+  }
+  return texts.get(p);
+}
+
+/** c: criterios; ctx: { recipes, albums } como Map por id. Un criterio vacío no filtra. */
+export function matches(p, c, ctx) {
+  if (c.album) {
+    const a = ctx.albums.get(c.album);
+    if (!a || !(a.rule ? matches(p, { ...a.rule, album: null }, ctx) : p.albums.includes(a.id))) return false;
+  }
+  if (c.recipe && p.recipe !== c.recipe) return false;
+  if (c.tag && !p.tags.includes(c.tag)) return false;
+  if (c.sim && ctx.recipes.get(p.recipe)?.settings.simulation !== c.sim) return false;
+  if (c.lens && p.lens !== c.lens) return false;
+  if (c.iso) { const [a, b] = c.iso.split('-').map(Number); if (!(p.iso >= a && p.iso <= b)) return false; }
+  if (c.rating && !(c.rating === 'none' ? p.rating === 0 : c.rating === 'reject' ? p.rating === -1 : p.rating >= Number(c.rating))) return false;
+  if (c.warn && !p.warnings.length) return false;
+  if (c.from || c.to) { const d = dayOf(p); if (!d || (c.from && d < c.from) || (c.to && d > c.to)) return false; }
+  return !c.text || plain(c.text).split(/\s+/).every((w) => {
+    const t = searchText(p, ctx);
+    // «28» es un día, no parte de DSCF2811.
+    return /^\d{1,2}$/.test(w) ? new RegExp(`(?<!\\d)${w}(?!\\d)`).test(t) : t.includes(w);
+  });
+}
+
+export const isActive = (c) => Object.values(c).some(Boolean);
+
+/** Ordena por fecha; las fotos sin fecha van siempre al final. */
+export function sortByDate(photos, oldestFirst) {
+  const key = (p) => `${p.taken ?? ''} ${p.name}`;
+  const dir = oldestFirst ? 1 : -1;
+  return photos.toSorted((a, b) => (!a.taken - !b.taken) || (key(a) < key(b) ? -dir : dir));
+}
+
+/** Meses con fotos, del más reciente al más antiguo: [{ month, blanks, days: [{ day, photos }] }]. La semana empieza en lunes. */
+export function calendarMonths(photos) {
+  const days = Map.groupBy(photos.filter(dayOf), dayOf);
+  return [...new Set([...days.keys()].map((d) => d.slice(0, 7)))].sort().reverse().map((month) => {
+    const [y, m] = month.split('-').map(Number);
+    return {
+      month, blanks: (new Date(y, m - 1, 1).getDay() + 6) % 7,
+      days: Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => { const day = `${month}-${String(i + 1).padStart(2, '0')}`; return { day, photos: days.get(day) ?? [] }; }),
+    };
+  });
+}

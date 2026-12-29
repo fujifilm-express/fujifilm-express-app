@@ -16,24 +16,49 @@
 </header>
 <main>
   <aside>
+    <section><h2>Álbumes</h2><div id="albums"></div>
+      <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar álbum</button></div>
+      <button id="album-new">Nuevo álbum</button></section>
+    <section><h2>Etiquetas</h2><div id="tags"></div></section>
     <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button></section>
     <section><h2>Filtros</h2>
       <label>Simulación<select id="f-sim"></select></label>
       <label>Objetivo<select id="f-lens"></select></label>
       <label>ISO<select id="f-iso"><option value="">Todos</option><option value="0-400">Hasta 400</option><option value="401-1600">401 a 1600</option><option value="1601-6400">1601 a 6400</option><option value="6401-999999">Más de 6400</option></select></label>
       <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
+      <label>Desde<input type="date" id="f-from"></label>
+      <label>Hasta<input type="date" id="f-to"></label>
       <label class="check"><input type="checkbox" id="f-warn"> Solo con aviso de la cámara</label>
       <button id="clear">Quitar filtros</button>
+      <button id="save-rule" hidden>Guardar como álbum automático</button>
     </section>
   </aside>
-  <div id="grid"></div>
+  <div id="center">
+    <div id="toolbar">
+      <input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar: playa, 28 noviembre, acros, DSCF32…">
+      <select id="sort" aria-label="Orden"><option value="">Más recientes primero</option><option value="old">Más antiguas primero</option></select>
+      <button id="open-calendar">Calendario</button>
+    </div>
+    <div id="grid"></div>
+    <div id="selection" hidden>
+      <strong id="sel-count"></strong>
+      <select id="sel-album" aria-label="Añadir a un álbum"></select>
+      <form id="sel-tag"><input id="sel-tag-name" list="tag-names" maxlength="80" aria-label="Etiqueta" placeholder="Etiqueta"><button>Etiquetar</button></form>
+      <button id="sel-remove" hidden>Quitar de este álbum</button>
+      <button id="sel-clear">Cancelar selección</button>
+    </div>
+    <datalist id="tag-names"></datalist>
+  </div>
 </main>
 <dialog id="loupe">
   <div class="stage"><img id="big" alt=""></div>
   <div class="panel">
     <button id="close" aria-label="Cerrar">✕</button>
-    <h2 id="l-name"></h2><p id="l-exif"></p><p id="l-warn"></p>
+    <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
+    <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
+    <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
+    <form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Nueva etiqueta"><button>Añadir</button></form>
     <form id="l-form"><label>Receta<input id="l-recipe" maxlength="80"></label><button>Guardar nombre</button> <button type="button" id="l-base">Usar como base</button></form>
     <dl id="l-settings"></dl>
     <p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Esc</kbd> salir</p>
@@ -49,6 +74,10 @@
     <div id="e-fields"></div>
     <div class="bar"><button id="e-save">Guardar receta</button><button type="button" id="e-delete">Borrar receta</button></div>
   </form>
+</dialog>
+<dialog id="calendar">
+  <div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div>
+  <div id="c-months"></div>
 </dialog>
 <dialog id="importer">
   <div class="bar"><h2>Importar tarjeta</h2><button id="i-close" aria-label="Cerrar">✕</button></div>

@@ -8,6 +8,7 @@ import { normalizePath, removableDrives } from './paths.js';
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/options.js': ['options.js', 'text/javascript'], '/stats.js': ['stats.js', 'text/javascript'],
+  '/filter.js': ['filter.js', 'text/javascript'], '/collection-view.js': ['collection-view.js', 'text/javascript'],
   '/import-view.js': ['import-view.js', 'text/javascript'], '/stats-view.js': ['stats-view.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 
 export function createServer(lib) {
@@ -21,6 +22,10 @@ export function createServer(lib) {
     'POST /api/slot': (b) => lib.setSlot(b.slot, typeof b.signature === 'string' ? b.signature : null),
     'POST /api/slots/fill': (b) => lib.fillSlots(normalizePath(String(b.root ?? ''))),
     'POST /api/recipes': (b) => lib.saveRecipe(b.name, b.settings, typeof b.replaces === 'string' ? b.replaces : null),
+    'POST /api/albums': (b) => lib.collection.saveAlbum(b),
+    'POST /api/albums/delete': (b) => lib.collection.deleteAlbum(b.id),
+    'POST /api/albums/photos': (b) => lib.collection.setAlbum(b),
+    'POST /api/tags': (b) => lib.collection.setTag(b),
     'GET /api/cards': () => removableDrives(),
     'GET /api/import': () => lib.importer.state,
     'POST /api/import/read': (b) => lib.importer.read(b),
@@ -55,7 +60,7 @@ export function createServer(lib) {
       if (req.method === 'POST') {
         if (!/^application\/json/.test(req.headers['content-type'] ?? '')) return json(415, { error: 'Se espera JSON' });
         let raw = '';
-        for await (const c of req) { raw += c; if (raw.length > 1e5) return json(413, { error: 'Demasiado grande' }); }
+        for await (const c of req) { raw += c; if (raw.length > 1e6) return json(413, { error: 'Demasiado grande' }); }
         body = JSON.parse(raw);
       }
       json(200, await route(body, url.searchParams));

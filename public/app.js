@@ -1,10 +1,12 @@
 import { FIELDS, applies, defaults, parseRecipeText } from './options.js';
 import { openStats } from './stats-view.js';
+import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate } from './filter.js';
+import { sideList, chips, openCalendar } from './collection-view.js';
 import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const state = { root: null, photos: [], recipes: [], slots: [], recipe: null, shown: [], current: -1 };
+const state = { root: null, photos: [], recipes: [], slots: [], albums: [], recipe: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1 };
 
 async function api(url, body) {
   const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -33,7 +35,7 @@ const settingRows = (s) => [['Simulación', s.simulation], ['Mono: cálido/frío
 async function openFolder(path) {
   const { root } = await api('/api/scan', { path });
   state.root = root;
-  state.recipe = null;
+  state.recipe = state.album = state.tag = null;
   state.scanning = true;
   localStorage.setItem('folder', path);
   let s, lastLoad = Date.now();
@@ -65,19 +67,30 @@ function options(id, values) {
   if ($(id).selectedIndex < 0) $(id).value = '';
 }
 
-function matches(p) {
-  const rating = $('f-rating').value, iso = $('f-iso').value.split('-').map(Number);
-  return (!state.recipe || p.recipe === state.recipe)
-    && (!$('f-sim').value || recipeOf(p)?.settings.simulation === $('f-sim').value)
-    && (!$('f-lens').value || p.lens === $('f-lens').value)
-    && (!$('f-iso').value || (p.iso >= iso[0] && p.iso <= iso[1]))
-    && (!rating || (rating === 'none' ? p.rating === 0 : rating === 'reject' ? p.rating === -1 : p.rating >= Number(rating)))
-    && (!$('f-warn').checked || p.warnings.length > 0);
-}
+const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-from', 'f-to'];
+const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.recipe, warn: $('f-warn').checked, ...Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()])) });
+const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
+const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
 
 function render() {
   const scroll = $('grid').scrollTop;
-  state.shown = state.photos.filter(matches);
+  const ctx = context();
+  if (!ctx.albums.has(state.album)) state.album = null;
+  const tags = new Map();
+  for (const p of state.photos) for (const t of p.tags) tags.set(t, (tags.get(t) ?? 0) + 1);
+  if (!tags.has(state.tag)) state.tag = null;
+  const c = criteria();
+  state.shown = sortByDate(state.photos.filter((p) => matches(p, c, ctx)), $('sort').value === 'old');
+  const visible = new Set(state.shown.map((p) => p.id));
+  for (const id of state.selected) if (!visible.has(id)) state.selected.delete(id); // nunca actuar sobre fotos ocultas
+
+  sideList($('albums'), state.albums.map((a) => ({ name: a.name, auto: !!a.rule, active: state.album === a.id, onclick: toggle('album', a.id),
+    count: state.photos.filter((p) => matches(p, { album: a.id }, ctx)).length })), 'Selecciona fotos en la galería para crear el primero.');
+  $('album-tools').hidden = !state.album;
+  const names = [...tags].sort(([a], [b]) => a.localeCompare(b, 'es'));
+  sideList($('tags'), names.map(([name, count]) => ({ name, count, active: state.tag === name, onclick: toggle('tag', name) })), 'Sin etiquetas todavía.');
+  $('tag-names').replaceChildren(...names.map(([name]) => new Option(name)));
+  $('save-rule').hidden = !!state.album || !isActive(c);
   $('recipes').replaceChildren(...state.recipes.map((r) => {
     const b = el('button', 'recipe' + (r.named ? '' : ' unnamed'));
     b.setAttribute('aria-pressed', state.recipe === r.id);
@@ -85,27 +98,89 @@ function render() {
     const slot = state.slots.find((s) => s.signature === r.signature);
     if (slot) b.append(el('span', 'slot', `C${slot.slot}`));
     b.append(el('span', 'label', r.name), el('span', '', r.count));
-    b.onclick = () => { if (!r.count) return openEditor(r); state.recipe = state.recipe === r.id ? null : r.id; render(); };
+    b.onclick = () => { if (!r.count) return openEditor(r); toggle('recipe', r.id)(); };
     return b;
   }));
-  $('grid').replaceChildren(...state.shown.map((p, i) => card(p, i)));
+
+  const cells = [];
+  const perDay = Map.groupBy(state.shown, dayOf);
+  let last;
+  state.shown.forEach((p, i) => {
+    const day = dayOf(p);
+    if (day !== last || !i) { cells.push(dayHeader(day, perDay.get(day))); last = day; }
+    cells.push(card(p, i));
+  });
+  $('grid').replaceChildren(...cells);
   if (!state.shown.length) $('grid').append(el('p', 'empty', state.photos.length ? 'Ninguna foto coincide con los filtros.' : 'Abre una carpeta con RAF o JPEG de tu cámara. Los originales no se modifican.'));
   $('grid').scrollTop = scroll;
+  drawSelection();
   summary();
 }
 
+function dayHeader(day, photos) {
+  const h = el('div', 'day-head');
+  if (day) h.dataset.day = day;
+  const all = photos.every((p) => state.selected.has(p.id));
+  const pick = el('button', '', all ? 'Quitar selección' : 'Seleccionar día');
+  pick.onclick = () => { for (const p of photos) state.selected[all ? 'delete' : 'add'](p.id); render(); };
+  h.append(el('h2', '', day ? dayLabel(day) : 'Sin fecha'), el('span', '', `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`), pick);
+  return h;
+}
+
 function card(p, i) {
-  const c = el('button', 'card' + (p.rating < 0 ? ' rejected' : ''));
+  const picked = state.selected.has(p.id);
+  const c = el('div', 'card' + (p.rating < 0 ? ' rejected' : '') + (picked ? ' picked' : ''));
   c.dataset.id = p.id;
+  const open = el('button', 'open');
   const img = el('img');
   img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
   const top = el('div', 'top');
-  top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)));
+  top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
   const look = el('div', 'look', recipeOf(p)?.name ?? 'Sin datos de receta');
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
-  c.append(img, top, look);
-  c.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
+  open.append(img, top, look);
+  open.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
+  const box = Object.assign(el('input'), { type: 'checkbox', checked: picked });
+  box.setAttribute('aria-label', `Seleccionar ${p.name}`);
+  box.onclick = (e) => {
+    // Con Mayús se marca todo el tramo desde la última foto pulsada.
+    const from = e.shiftKey && state.anchor ? state.shown.findIndex((x) => x.id === state.anchor) : i;
+    for (let n = Math.min(from < 0 ? i : from, i); n <= Math.max(from, i); n++) state.selected[box.checked ? 'add' : 'delete'](state.shown[n].id);
+    state.anchor = p.id;
+    render();
+    document.querySelector(`.card[data-id="${p.id}"] input`)?.focus();
+  };
+  c.append(open, box);
   return c;
+}
+
+const NEW = 'new';
+function albumOptions(select, label, skip = []) {
+  select.replaceChildren(new Option(label, ''), ...state.albums.filter((a) => !a.rule && !skip.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option('Nuevo álbum…', NEW));
+}
+
+function drawSelection() {
+  const n = state.selected.size;
+  $('selection').hidden = !n;
+  if (!n) return;
+  $('sel-count').textContent = `${n} ${n === 1 ? 'seleccionada' : 'seleccionadas'}`;
+  albumOptions($('sel-album'), 'Añadir a un álbum…');
+  $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
+}
+
+/** Añade fotos al álbum elegido en un desplegable, creándolo antes si hace falta. */
+async function addToAlbum(select, photos) {
+  let id = select.value;
+  select.value = '';
+  if (!id) return;
+  if (id === NEW) {
+    const name = prompt('Nombre del álbum');
+    if (!name?.trim()) return;
+    ({ id } = await api('/api/albums', { name }));
+  }
+  const { changed } = await api('/api/albums/photos', { id: Number(id), photos, add: true });
+  await load();
+  say(`${changed} ${changed === 1 ? 'foto añadida' : 'fotos añadidas'} a ${state.albums.find((a) => a.id === Number(id)).name}`);
 }
 
 function summary() {
@@ -123,6 +198,7 @@ function drawLoupe() {
   $('big').src = src(p, 'large'); $('big').alt = p.name;
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
   $('l-name').textContent = `${p.name} (${p.formats.join(' + ')})`;
+  $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
   $('l-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('l-warn').textContent = [...p.warnings, p.reducedRange && `Hecha en ${p.reducedRange}: con ISO ${p.iso} la cámara no llega a ${r.settings.dynamicRange}`].filter(Boolean).join(' · ');
   $('l-stars').replaceChildren(...[1, 2, 3, 4, 5, -1].map((n) => {
@@ -131,6 +207,10 @@ function drawLoupe() {
     b.onclick = () => rate(p.rating === n ? 0 : n);
     return b;
   }));
+  const mine = state.albums.filter((a) => p.albums.includes(a.id));
+  chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
+  albumOptions($('l-album'), 'Añadir a un álbum…', p.albums);
+  chips($('l-tags'), p.tags, 'la etiqueta', guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
   $('l-form').hidden = !r;
   $('l-recipe').value = r?.named ? r.name : '';
   $('l-recipe').placeholder = r?.name ?? '';
@@ -287,16 +367,69 @@ $('e-delete').onclick = editorAction(async () => {
   await load();
 });
 
-for (const id of ['f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-warn']) $(id).onchange = render;
-$('clear').onclick = () => { for (const id of ['f-sim', 'f-lens', 'f-iso', 'f-rating']) $(id).value = ''; $('f-warn').checked = false; state.recipe = null; render(); };
+for (const id of ['f-sim', 'f-lens', 'f-iso', 'f-rating', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
+let typing;
+$('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
+$('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
+  document.querySelector(`.day-head[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
+});
+$('album-new').onclick = guard(async () => {
+  const name = prompt('Nombre del álbum');
+  if (!name?.trim()) return;
+  await api('/api/albums', { name });
+  await load();
+});
+$('album-rename').onclick = guard(async () => {
+  const name = prompt('Nuevo nombre', state.albums.find((a) => a.id === state.album).name);
+  if (!name?.trim()) return;
+  await api('/api/albums', { id: state.album, name });
+  await load();
+});
+$('album-delete').onclick = guard(async () => {
+  if (!confirm(`¿Borrar el álbum «${state.albums.find((a) => a.id === state.album).name}»? Las fotos no se borran.`)) return;
+  await api('/api/albums/delete', { id: state.album });
+  await load();
+});
+$('save-rule').onclick = guard(async () => {
+  const name = prompt('Nombre del álbum automático');
+  if (!name?.trim()) return;
+  const { id } = await api('/api/albums', { name, rule: criteria() });
+  clearFilters();
+  state.album = id;
+  await load();
+});
+$('sel-album').onchange = guard(() => addToAlbum($('sel-album'), [...state.selected]));
+$('sel-tag').onsubmit = guard(async (e) => {
+  e.preventDefault();
+  const { changed } = await api('/api/tags', { photos: [...state.selected], tag: $('sel-tag-name').value, add: true });
+  $('sel-tag-name').value = '';
+  await load();
+  say(`${changed} ${changed === 1 ? 'foto etiquetada' : 'fotos etiquetadas'}`);
+});
+$('sel-remove').onclick = guard(async () => { await api('/api/albums/photos', { id: state.album, photos: [...state.selected], add: false }); await load(); });
+$('sel-clear').onclick = () => { state.selected.clear(); render(); };
+$('l-album').onchange = guard(() => addToAlbum($('l-album'), [state.shown[state.current].id]));
+$('l-tag').onsubmit = guard(async (e) => {
+  e.preventDefault();
+  await api('/api/tags', { photos: [state.shown[state.current].id], tag: $('l-tag-name').value, add: true });
+  $('l-tag-name').value = '';
+  $('l-tag-name').blur(); // devuelve las flechas y los números al visor
+  await load();
+});
+function clearFilters() {
+  for (const id of FILTERS) $(id).value = '';
+  $('f-warn').checked = false;
+  state.recipe = state.album = state.tag = null;
+}
+$('clear').onclick = () => { clearFilters(); render(); };
 $('close').onclick = () => $('loupe').close();
 $('loupe').onclose = () => {
   const id = state.shown[state.current]?.id;
   render(); // reaplica filtros tras puntuar
-  document.querySelector(`.card[data-id="${id}"]`)?.focus();
+  document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));

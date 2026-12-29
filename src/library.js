@@ -9,11 +9,14 @@ import { parseRecipe, signature, defaultName, difference, almostEqual, intendedS
 import { buildRecipe } from '../public/options.js';
 import { embeddedJpeg } from './raf.js';
 import { normalizePath } from './paths.js';
+import { Collection } from './collection.js';
 import { Importer } from './importer.js';
 import { readSidecarRating, writeSidecarRating } from './xmp.js';
 
 const WORKERS = 4;
 const SIZES = { thumb: 480, large: 2400 };
+
+const photoId = (stem) => createHash('sha1').update(stem).digest('hex').slice(0, 20);
 
 async function pool(items, n, fn) {
   let i = 0;
@@ -55,6 +58,9 @@ export class Library {
         rating INTEGER, exported INTEGER);
       CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);`);
+    // Bibliotecas creadas antes de esta columna. missing = 1: tiene estrellas, álbumes o etiquetas, pero el fichero ya no está.
+    if (!this.db.prepare('PRAGMA table_info(photos)').all().some((c) => c.name === 'missing')) this.db.exec('ALTER TABLE photos ADD COLUMN missing INTEGER NOT NULL DEFAULT 0');
+    this.collection = new Collection(this.db);
     this.exiftool = new ExifTool({ maxProcs: WORKERS });
     this.importer = new Importer(this.db, this.exiftool);
     this.scan = { running: false, total: 0, done: 0, errors: [], root: null };
@@ -98,20 +104,35 @@ export class Library {
       }
       this.scan.done++;
     });
-    // Olvida solo lo que ya no está en disco y nunca se puntuó.
+    // De lo que ya no está en disco, olvida solo lo que no tiene nada anotado; lo demás se oculta por si reaparece.
     const alive = new Set(found.map((p) => p.stem));
-    for (const { stem } of this.#under(root, 'stem, rating')) {
-      if (!alive.has(stem)) this.db.prepare('DELETE FROM photos WHERE stem = ? AND rating IS NULL').run(stem);
+    const mark = this.db.prepare('UPDATE photos SET missing = ? WHERE stem = ? AND missing <> ?');
+    const forget = this.db.prepare(`DELETE FROM photos WHERE stem = ? AND rating IS NULL
+      AND id NOT IN (SELECT photo FROM album_photos) AND id NOT IN (SELECT photo FROM photo_tags)`);
+    for (const { stem } of this.#under(root, 'stem', true)) {
+      const gone = alive.has(stem) ? 0 : 1;
+      if (!gone || !forget.run(stem).changes) mark.run(gone, stem, gone);
     }
   }
 
-  #under(root, cols) {
+  #under(root, cols, withMissing = false) {
     const prefix = root.endsWith(path.sep) ? root : root + path.sep;
-    return this.db.prepare(`SELECT ${cols} FROM photos WHERE substr(stem, 1, ?) = ? ORDER BY taken, stem`).all(prefix.length, prefix);
+    return this.db.prepare(`SELECT ${cols} FROM photos WHERE substr(stem, 1, ?) = ? ${withMissing ? '' : 'AND missing = 0'} ORDER BY taken, stem`).all(prefix.length, prefix);
+  }
+
+  /** Si la foto se ha movido de carpeta, traslada su ficha para conservar estrellas, álbumes y etiquetas. */
+  async #relink(p, size, taken) {
+    if (!taken || this.db.prepare('SELECT 1 FROM photos WHERE stem = ?').get(p.stem)) return;
+    for (const old of this.db.prepare('SELECT id, stem, file FROM photos WHERE size = ? AND taken = ?').all(size, taken)) {
+      if (path.basename(old.stem) !== path.basename(p.stem) || await access(old.file).then(() => true, () => false)) continue;
+      this.db.prepare('UPDATE photos SET id = ?, stem = ? WHERE id = ?').run(photoId(p.stem), p.stem, old.id);
+      return;
+    }
   }
 
   async #index(p, s) {
     const t = await this.exiftool.readRaw(p.file, { readArgs: ['-G1', '-fast'] });
+    await this.#relink(p, s.size, t['ExifIFD:DateTimeOriginal']);
     const recipe = parseRecipe(t);
     const warnings = [
       /blur/i.test(t['FujiFilm:BlurWarning'] ?? '') && 'Velocidad lenta: posible trepidación',
@@ -123,7 +144,7 @@ export class Library {
       ON CONFLICT(stem) DO UPDATE SET file=excluded.file, raf=excluded.raf, jpg=excluded.jpg, size=excluded.size, mtime=excluded.mtime,
         taken=excluded.taken, camera=excluded.camera, lens=excluded.lens, iso=excluded.iso, aperture=excluded.aperture,
         shutter=excluded.shutter, focal=excluded.focal, warnings=excluded.warnings, recipe=excluded.recipe, signature=excluded.signature`)
-      .run(createHash('sha1').update(p.stem).digest('hex').slice(0, 20), p.stem, p.file, p.raf ?? null, p.jpg ?? null, s.size, s.mtimeMs,
+      .run(photoId(p.stem), p.stem, p.file, p.raf ?? null, p.jpg ?? null, s.size, s.mtimeMs,
         t['ExifIFD:DateTimeOriginal'] ?? null, t['IFD0:Model'] ?? null, t['ExifIFD:LensModel'] || null,
         num(t['ExifIFD:ISO']), num(t['ExifIFD:FNumber']), t['ExifIFD:ExposureTime'] != null ? String(t['ExifIFD:ExposureTime']) : null,
         num(t['ExifIFD:FocalLength']), JSON.stringify(warnings), recipe && JSON.stringify(recipe), signature(recipe));
@@ -136,6 +157,8 @@ export class Library {
     const slots = this.slotList();
     const chosen = new Set([...names.keys(), ...slots.map((s) => s.signature)]);
     const rows = root ? this.#under(root, '*') : [];
+    const member = this.collection.membership();
+    const values = (map, id) => (map.get(id) ?? []).map((r) => r.v);
     const known = new Set([...chosen, ...rows.map((p) => p.signature)]);
     const recipes = new Map();
     const group = (sig) => {
@@ -158,6 +181,7 @@ export class Library {
         id: p.id, name: path.basename(p.stem), folder: path.relative(root, path.dirname(p.stem)), version: `${p.size}-${Math.round(p.mtime)}`,
         formats: [p.raf && 'RAF', p.jpg && 'JPG'].filter(Boolean), taken: p.taken, camera: p.camera, lens: p.lens, iso: p.iso,
         aperture: p.aperture, shutter: p.shutter, focal: p.focal, warnings: JSON.parse(p.warnings), recipe: g?.id ?? null,
+        albums: values(member.albums, p.id), tags: values(member.tags, p.id),
         reducedRange: g && sig !== p.signature ? own.dynamicRange : null,
         rating: p.rating ?? 0, pending: !!p.raf && p.rating !== null && p.rating !== p.exported,
       };
@@ -169,7 +193,7 @@ export class Library {
       if (first.has(r.name)) r.name += ` (${difference(r.settings, first.get(r.name))})`;
       else first.set(r.name, r.settings);
     }
-    return { root, photos, recipes: sorted, slots };
+    return { root, photos, recipes: sorted, slots, albums: this.collection.albums() };
   }
 
   rate(id, rating) {
