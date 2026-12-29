@@ -1,6 +1,6 @@
 // Ventana de escritorio. La interfaz pide sus datos por un protocolo propio (fuji://) que no pasa por la red.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use fuji_engine::api::{App, Request, Response};
+use fuji_engine::api::{App, Native, Request, Response};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, http::header::CONTENT_TYPE};
 
@@ -58,12 +58,13 @@ fn main() {
         .setup(|tauri| {
             let data = data_folder()
                 .unwrap_or_else(|| fatal("No encuentro la carpeta de datos de tu usuario."));
-            let app = App::new(
-                &data,
-                4171,
-                Some(Box::new(|| rfd::FileDialog::new().pick_folder())),
-            )
-            .unwrap_or_else(|e| fatal(&format!("No puedo abrir la biblioteca: {e}")));
+            let handle = tauri.handle().clone();
+            let native = Native {
+                pick_folder: Box::new(|| rfd::FileDialog::new().pick_folder()),
+                quit: Box::new(move || handle.exit(0)),
+            };
+            let app = App::new(&data, 4171, Some(native))
+                .unwrap_or_else(|e| fatal(&format!("No puedo abrir la biblioteca: {e}")));
             tauri.manage(app);
             WebviewWindowBuilder::new(
                 tauri,

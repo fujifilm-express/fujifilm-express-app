@@ -1,16 +1,20 @@
 //! Rutas de la app. La ventana de escritorio las llama sin pasar por la red; el móvil, por `mobile.rs`.
 use crate::{
     collection,
-    error::{Error, Result},
+    error::{Error, Result, err},
     importer::Importer,
     library::Library,
     mobile::Mobile,
     paths,
     recipe::Recipe,
-    xraw,
+    update, xraw,
 };
 use serde_json::{Value, json};
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 #[derive(Default, Debug)]
 pub struct Request {
@@ -71,6 +75,7 @@ const DESKTOP: &[(&str, &str)] = files![
     "stats-view.js",
     "recipe-view.js",
     "phone-view.js",
+    "update-view.js",
     "style.css"
 ];
 const PHONE: &[(&str, &str)] = files![
@@ -99,22 +104,27 @@ fn file(set: &[(&str, &'static str)], path: &str) -> Option<Response> {
     })
 }
 
-/// Ventana del sistema para elegir una carpeta. Solo existe en la app de escritorio.
-pub type Picker = Box<dyn Fn() -> Option<std::path::PathBuf> + Send + Sync>;
+/// Lo que solo puede hacer la ventana de escritorio.
+pub struct Native {
+    pub pick_folder: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
+    pub quit: Box<dyn Fn() + Send + Sync>,
+}
 pub struct App {
     pub lib: Arc<Library>,
     importer: Arc<Importer>,
     pub mobile: Mobile,
-    pub picker: Option<Picker>,
+    native: Option<Native>,
+    updates: PathBuf,
 }
 
 impl App {
-    pub fn new(data: &Path, mobile_port: u16, picker: Option<Picker>) -> Result<Arc<Self>> {
+    pub fn new(data: &Path, mobile_port: u16, native: Option<Native>) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             lib: Arc::new(Library::open(data)?),
             importer: Arc::default(),
             mobile: Mobile::new(mobile_port)?,
-            picker,
+            native,
+            updates: data.join("updates"),
         }))
     }
     /// Atiende trabajo en unos pocos hilos: cada foto en grande ocupa bastante memoria.
@@ -233,14 +243,45 @@ impl App {
         }))
     }
 
+    /// Descarga y verifica una versión nueva, y cierra la app para que el instalador la sustituya.
+    fn install_update(self: &Arc<Self>, version: &str) -> Result<()> {
+        let folder = update::installed_in()
+            .filter(|_| self.native.is_some())
+            .ok_or_else(|| Error::new("Esta copia no está instalada: descarga la versión nueva"))?;
+        if !update::is_newer(version, update::CURRENT) {
+            return err("Ya tienes esa versión o una posterior");
+        }
+        let setup = update::download(version, &self.updates)?;
+        // Se comprueba después de descargar: ha podido empezar mientras tanto.
+        if self.busy() {
+            return err("Hay una importación en marcha. Espera a que termine para actualizar");
+        }
+        update::launch(&setup, &folder)?;
+        let me = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600)); // para que la respuesta llegue a la ventana
+            if let Some(n) = &me.native {
+                (n.quit)();
+            }
+        });
+        Ok(())
+    }
+
     fn desktop(self: &Arc<Self>, r: &Request, b: &Value) -> Result<Option<Value>> {
         let (lib, ok) = (&self.lib, json!({ "ok": true }));
         let root = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(paths::root);
         let need = |v: &Value| root(v).ok_or_else(|| Error::new("Abre primero una carpeta"));
         Ok(Some(match (r.method.as_str(), r.path.as_str()) {
-            ("GET", "/api/app") => json!({ "native": self.picker.is_some() }),
+            ("GET", "/api/app") => json!({
+                "native": self.native.is_some(), "version": update::CURRENT, "installed": update::installed_in().is_some()
+            }),
             ("POST", "/api/pick-folder") => {
-                json!({ "path": self.picker.as_ref().and_then(|p| p()).map(|p| paths::show(&p)) })
+                json!({ "path": self.native.as_ref().and_then(|n| (n.pick_folder)()).map(|p| paths::show(&p)) })
+            }
+            ("GET", "/api/update") => update::check()?,
+            ("POST", "/api/update/install") => {
+                self.install_update(b["version"].as_str().unwrap_or(""))?;
+                ok
             }
             ("GET", "/api/status") => lib.status(),
             ("GET", "/api/photos") => lib.list(root(&json!(query(&r.query, "root"))).as_deref())?,

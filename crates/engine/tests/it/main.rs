@@ -8,4 +8,5 @@ mod library;
 mod mobile;
 mod recipes;
 mod support;
+mod update;
 mod xraw;

@@ -48,6 +48,7 @@ No se borra ni se debilita una prueba para que pase.
 
 - Ramas: `feature/`, `bugfix/`, `refactor/`, `docs/`, `test/` o `chore/`. Un pull request por cambio.
 - La versión vive solo en `[workspace.package]` de `Cargo.toml`. Un sufijo (`0.4.0-rc.1`) la publica como preliminar.
-- Para publicar: sube la versión en `main` y lleva `main` a la rama `release` (`git push origin main:release`). `release.yml` compila, prueba el instalador y crea la release `v<versión>` con el instalador, el portable y `SHA256SUMS.txt`.
+- Para publicar: sube la versión en `main` y lleva `main` a la rama `release` (`git push origin main:release`). `release.yml` compila, prueba el instalador y crea la release `v<versión>` con el instalador, el portable y las sumas firmadas.
+- `SHA256SUMS.txt` va firmado con minisign, y la app solo instala lo que valida `packaging/minisign.pub`. La clave secreta está en el secreto `MINISIGN_SECRET_KEY` del repositorio y en la copia de quien mantiene el proyecto. Si se pierde, las apps instaladas no podrán actualizarse solas; para cambiarla, publica antes una versión con la clave pública nueva, firmada con la antigua.
 - Publicar no se deshace con otro commit: pregunta antes de llevar nada a `release`.
 - Los pull requests que tocan `packaging/` o `release.yml` hacen un ensayo, sin publicar.

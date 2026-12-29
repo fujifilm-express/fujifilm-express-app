@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "fuji-companion"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "fuji-engine",
  "rfd",
@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "fuji-engine"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "chrono",
@@ -1111,6 +1111,7 @@ dependencies = [
  "fs4",
  "getrandom 0.3.4",
  "jpeg-encoder",
+ "minisign-verify",
  "rayon",
  "regex",
  "rusqlite",
@@ -1993,6 +1994,12 @@ name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+
+[[package]]
+name = "minisign-verify"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22f9645cb765ea72b8111f36c522475d2daa0d22c957a9826437e97534bc4e9e"
 
 [[package]]
 name = "miniz_oxide"

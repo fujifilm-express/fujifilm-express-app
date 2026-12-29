@@ -70,13 +70,35 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
-      - name: Publicar
+      - name: Versión y sumas
         run: |
           set -euo pipefail
           version="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{gsub(/.*= *"|".*/,""); print; exit}' Cargo.toml)"
           [ -n "$version" ] || { echo "::error::No encuentro la versión en Cargo.toml"; exit 1; }
-          tag="v$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
           (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      # La app solo instala actualizaciones con esta firma, comprobada con la clave pública que lleva
+      # dentro, y para la versión que dice el comentario. La clave secreta no sale de este paso.
+      - name: Firmar las sumas
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "${MINISIGN_SECRET_KEY:-}" ] || { echo "::error::Falta el secreto MINISIGN_SECRET_KEY. Consulta AGENTS.md."; exit 1; }
+          tools="$RUNNER_TEMP/minisign"; mkdir -p "$tools"
+          curl -fsSL --retry 5 -o "$tools/minisign.tar.gz" \
+            https://github.com/jedisct1/minisign/releases/download/0.11/minisign-0.11-linux.tar.gz
+          echo "f0a0954413df8531befed169e447a66da6868d79052ed7e892e50a4291af7ae0  $tools/minisign.tar.gz" | sha256sum -c -
+          tar -xzf "$tools/minisign.tar.gz" -C "$tools"
+          export PATH="$tools/minisign-linux/x86_64:$PATH"
+          key="$RUNNER_TEMP/minisign.key"; trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          minisign -S -s "$key" -m dist/SHA256SUMS.txt -x dist/SHA256SUMS.txt.minisig -t "fuji-companion $VERSION SHA256SUMS.txt"
+          minisign -V -p packaging/minisign.pub -m dist/SHA256SUMS.txt -x dist/SHA256SUMS.txt.minisig
+      - name: Publicar
+        run: |
+          set -euo pipefail
+          version="$VERSION"; tag="v$version"
           state="$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null || echo missing)"
           if [ "$state" = false ]; then
             echo "::error::$tag ya está publicada. Sube la versión en Cargo.toml."

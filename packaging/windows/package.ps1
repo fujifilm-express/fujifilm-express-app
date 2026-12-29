@@ -8,7 +8,7 @@
     fuji-companion-<versión>-windows-x64-portable.zip   el ejecutable suelto
 
   El ejecutable lleva dentro el runtime de C (+crt-static), así que no hace falta instalar Visual C++.
-  Al final instala, abre y desinstala el resultado en una carpeta temporal.
+  Al final instala, abre, actualiza y desinstala el resultado en una carpeta temporal.
   Necesita Rust con el toolchain de MSVC, el SDK de Windows y NSIS.
 
 .EXAMPLE
@@ -72,26 +72,43 @@ if (-not $SkipSmoke) {
   $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "fuji-$([guid]::NewGuid().ToString('N'))"
   $app = Join-Path $tmp 'app'
   New-Item -ItemType Directory -Path $tmp | Out-Null
-  Write-Output '==> instalar, abrir y desinstalar'
+  Write-Output '==> instalar, abrir, actualizar y desinstalar'
   # /D va al final y sin comillas: así lo pide NSIS.
   $p = Start-Process $Setup -ArgumentList '/S', "/D=$app" -Wait -PassThru
   if ($p.ExitCode -ne 0) { throw "El instalador ha terminado con el código $($p.ExitCode)" }
   if ((Get-ItemProperty $key).DisplayVersion -ne $Version) { throw 'La versión registrada no coincide' }
   $env:FUJI_DATA = Join-Path $tmp 'datos'
   New-Item -ItemType Directory -Path $env:FUJI_DATA | Out-Null
-  $run = Start-Process (Join-Path $app 'Fuji Companion.exe') -PassThru
-  try {
+  function Wait-Window($Process) {
     $title = ''
     for ($i = 0; $i -lt 60 -and $title -ne "Fuji Companion $Version"; $i++) {
       Start-Sleep -Milliseconds 500
-      $run.Refresh()
-      if ($run.HasExited) { throw "La app se ha cerrado sola con el código $($run.ExitCode)" }
-      $title = $run.MainWindowTitle
+      $Process.Refresh()
+      if ($Process.HasExited) { throw "La app se ha cerrado sola con el código $($Process.ExitCode)" }
+      $title = $Process.MainWindowTitle
     }
     if ($title -ne "Fuji Companion $Version") { throw "La ventana no ha aparecido (título: '$title')" }
+  }
+  $exePath = Join-Path $app 'Fuji Companion.exe'
+  $run = Start-Process $exePath -PassThru
+  try {
+    Wait-Window $run
     if (-not (Test-Path (Join-Path $env:FUJI_DATA 'library.db'))) { throw 'No se ha creado la biblioteca' }
+    # Como en una actualización: el instalador arranca con la app abierta, espera a que se cierre y la vuelve a abrir.
+    $p = Start-Process $Setup -ArgumentList '/S', '/ABRIR', "/D=$app" -PassThru
+    Start-Sleep -Seconds 3
+    if ($p.HasExited) { throw 'El instalador no ha esperado a que la app se cierre' }
+    $null = $run.CloseMainWindow()
+    if (-not $p.WaitForExit(40000)) { $p.Kill(); throw 'La actualización no ha terminado' }
+    if ($p.ExitCode -ne 0) { throw "La actualización ha terminado con el código $($p.ExitCode)" }
+    if (-not $run.WaitForExit(10000)) { throw 'La app antigua sigue abierta' }
+    Start-Sleep -Seconds 1
+    $run = Get-Process 'Fuji Companion' -ErrorAction SilentlyContinue | Where-Object Path -eq $exePath | Select-Object -First 1
+    if (-not $run) { throw 'La app no se ha vuelto a abrir' }
+    $null = $run.Handle
+    Wait-Window $run
   } finally {
-    if (-not $run.HasExited) { $null = $run.CloseMainWindow(); if (-not $run.WaitForExit(10000)) { $run.Kill(); $run.WaitForExit() } }
+    if ($run -and -not $run.HasExited) { $null = $run.CloseMainWindow(); if (-not $run.WaitForExit(10000)) { $run.Kill(); $run.WaitForExit() } }
     Remove-Item Env:FUJI_DATA
   }
   # _?= hace que el desinstalador no se copie a otra carpeta, y así se puede esperar a que acabe.

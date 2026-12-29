@@ -17,6 +17,7 @@ fast_image_resize.workspace = true
 fs4.workspace = true
 getrandom.workspace = true
 jpeg-encoder.workspace = true
+minisign-verify.workspace = true
 rayon.workspace = true
 regex.workspace = true
 rusqlite.workspace = true

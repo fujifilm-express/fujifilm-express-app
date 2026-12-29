@@ -14,6 +14,7 @@
   <button id="show-stats">Estadísticas</button>
   <button id="plan">Planificar C1–C7</button>
   <button id="export" hidden></button>
+  <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
 <main>
   <aside>
@@ -135,6 +136,14 @@
 <dialog id="calendar">
   <div class="bar"><h2>Calendario</h2><button id="c-close" aria-label="Cerrar">✕</button></div>
   <div id="c-months"></div>
+</dialog>
+<dialog id="updater">
+  <div class="bar"><h2>Fuji Companion <span id="u-version"></span></h2><button id="u-close" aria-label="Cerrar">✕</button></div>
+  <p id="u-message" role="status"></p>
+  <p><button id="u-install" hidden></button> <button id="u-check">Buscar actualizaciones</button></p>
+  <p id="u-manual" hidden>Esta copia es la portable. Descarga la versión nueva de <strong id="u-page"></strong> <button id="u-copy">Copiar dirección</button></p>
+  <label><input type="checkbox" id="u-auto"> Buscar actualizaciones al abrir la app</label>
+  <p class="dim">La consulta se hace a GitHub y solo envía el nombre y la versión de la app.</p>
 </dialog>
 <dialog id="importer">
   <div class="bar"><h2>Importar tarjeta</h2><button id="i-close" aria-label="Cerrar">✕</button></div>

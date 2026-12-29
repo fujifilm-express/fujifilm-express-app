@@ -6,7 +6,9 @@ Aplicación de Windows para fotógrafos que usan una Fujifilm X-T4. Lee la recet
 
 Descarga `fuji-companion-<versión>-windows-x64-setup.exe` de la [última versión](https://github.com/fujifilm-express/fujifilm-express-app/releases/latest) y ejecútalo. No pide permisos de administrador y se instala encima de la versión anterior. También hay un `.zip` portable.
 
-El ejecutable no está firmado: si Windows avisa de «editor desconocido», pulsa **Más información → Ejecutar de todas formas**.
+Desde la 0.4.0 la app avisa de las versiones nuevas y se actualiza sola cuando lo pides. Al abrirse consulta GitHub, enviando solo su nombre y versión; se puede desactivar en el botón de la versión, arriba a la derecha. La copia portable avisa, pero hay que descargarla a mano.
+
+El ejecutable no lleva firma de Windows: si Windows avisa de «editor desconocido», pulsa **Más información → Ejecutar de todas formas**.
 
 La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fuji Companion`. No se borra al desinstalar; inclúyela en tus copias de seguridad.
 
