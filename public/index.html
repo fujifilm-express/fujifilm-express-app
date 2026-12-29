@@ -9,6 +9,7 @@
   <h1>Fuji Companion</h1>
   <form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button>Abrir</button></form>
   <span id="status" role="status"></span>
+  <button id="import">Importar tarjeta</button>
   <button id="show-stats">Estadísticas</button>
   <button id="plan">Planificar C1–C7</button>
   <button id="export" hidden></button>
@@ -48,6 +49,20 @@
     <div id="e-fields"></div>
     <div class="bar"><button id="e-save">Guardar receta</button><button type="button" id="e-delete">Borrar receta</button></div>
   </form>
+</dialog>
+<dialog id="importer">
+  <div class="bar"><h2>Importar tarjeta</h2><button id="i-close" aria-label="Cerrar">✕</button></div>
+  <div id="i-cards"></div>
+  <form id="i-form">
+    <label>Tarjeta<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
+    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label>
+    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label>
+    <button id="i-read">Leer tarjeta</button>
+  </form>
+  <div id="i-days" hidden></div>
+  <p id="i-message" role="status"></p>
+  <progress id="i-progress" hidden></progress>
+  <button id="i-start" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button>
 </dialog>
 <dialog id="stats">
   <div class="bar"><h2>Estadísticas</h2><button id="s-close" aria-label="Cerrar">✕</button></div>

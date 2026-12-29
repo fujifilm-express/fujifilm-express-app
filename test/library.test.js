@@ -4,7 +4,8 @@ import { mkdtemp, writeFile, readFile, rm, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { Library, normalizePath, findPhotos } from '../src/library.js';
+import { Library, findPhotos } from '../src/library.js';
+import { normalizePath } from '../src/paths.js';
 import { createServer } from '../src/server.js';
 
 async function fakeRaf() {

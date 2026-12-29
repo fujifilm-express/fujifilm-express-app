@@ -56,3 +56,8 @@ body{height:auto}#planner{position:static;width:auto;height:auto;padding:0;overf
 .columns i{width:min(24px,100%);height:calc(var(--v)*145px);border-radius:4px 4px 0 0}.columns .k{height:22px;padding-top:4px;text-align:center;font-size:12px;white-space:nowrap}
 .chart details{margin-top:12px;color:var(--dim)}.chart summary{cursor:pointer;font-size:12px}.chart table{min-width:0;table-layout:auto;margin-top:6px;font-size:13px}.chart th,.chart td{padding:4px 6px;font-weight:400;font-size:13px}.chart td{text-align:right;color:var(--text)}
 #s-tip{position:fixed;z-index:1;pointer-events:none;padding:6px 10px;background:#3a3a3a;border-radius:5px;box-shadow:0 2px 8px #0008}#s-tip strong,#s-tip span{display:block}#s-tip span{color:#c9c5bf;font-size:12px}
+#importer{width:min(760px,100vw);height:auto;max-height:100vh;margin:auto;padding:20px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}#importer::backdrop{background:#000a}
+#importer .bar h2{flex:1}.dim{color:var(--dim)}#i-cards{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+#i-form>label{display:block;color:var(--dim);margin-bottom:10px}#i-form>label input{display:block;width:100%;margin-top:3px;color:var(--text)}
+#i-days{margin-top:16px;max-height:40vh;overflow:auto}.day{display:grid;grid-template-columns:20px 150px 150px 1fr;gap:4px 10px;padding:7px 0;border-bottom:1px solid var(--line)}.day .warn{grid-column:2/-1}
+#i-message{margin:14px 0;overflow-wrap:anywhere;user-select:text}#i-progress{width:100%;accent-color:var(--accent)}#i-start{background:var(--accent);color:#10241a;font-weight:600}#i-start:disabled{opacity:.5;cursor:default}

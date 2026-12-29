@@ -3,11 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { Library, normalizePath } from './library.js';
+import { Library } from './library.js';
+import { normalizePath, removableDrives } from './paths.js';
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/options.js': ['options.js', 'text/javascript'], '/stats.js': ['stats.js', 'text/javascript'],
-  '/stats-view.js': ['stats-view.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+  '/import-view.js': ['import-view.js', 'text/javascript'], '/stats-view.js': ['stats-view.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 
 export function createServer(lib) {
   const routes = {
@@ -20,6 +21,11 @@ export function createServer(lib) {
     'POST /api/slot': (b) => lib.setSlot(b.slot, typeof b.signature === 'string' ? b.signature : null),
     'POST /api/slots/fill': (b) => lib.fillSlots(normalizePath(String(b.root ?? ''))),
     'POST /api/recipes': (b) => lib.saveRecipe(b.name, b.settings, typeof b.replaces === 'string' ? b.replaces : null),
+    'GET /api/cards': () => removableDrives(),
+    'GET /api/import': () => lib.importer.state,
+    'POST /api/import/read': (b) => lib.importer.read(b),
+    'POST /api/import/start': (b) => lib.importer.start(b.days),
+    'POST /api/import/cancel': () => lib.importer.cancel(),
     'POST /api/export': (b) => lib.exportXmp(normalizePath(String(b.root ?? ''))),
   };
   return http.createServer(async (req, res) => {

@@ -1,5 +1,6 @@
 import { FIELDS, applies, defaults, parseRecipeText } from './options.js';
 import { openStats } from './stats-view.js';
+import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -200,6 +201,7 @@ function drawPlanner(slots) {
 }
 const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p-status').textContent = e.message; } };
 
+setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
 $('show-stats').onclick = () => openStats(state.photos, state.recipes);
 $('plan').onclick = guard(async () => { drawPlanner(await api('/api/slots')); $('planner').showModal(); });
 $('p-fill').onclick = plannerAction(async () => drawPlanner(await api('/api/slots/fill', { root: state.root })));

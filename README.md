@@ -13,6 +13,9 @@ Galería web local para fotos de Fujifilm: lee la receta de cada foto, agrupa po
 - Si una foto coincide con una receta salvo por un rango dinámico menor, y su ISO no permite el de la receta (DR200 pide ISO 320 y DR400 ISO 640), se agrupa con ella.
 - **Planificar C1–C7** reparte tus recetas entre las siete posiciones y genera una ficha para copiarlas a mano en la cámara (imprimir, PDF o texto). La app no escribe en la cámara.
 - **Estadísticas** resume la carpeta abierta: recetas, objetivos, apertura, velocidad, ISO, hora y mes. Tiene sus propios filtros, aparte de los de la galería.
+- **Importar tarjeta** copia RAF y JPEG a `AAAA/AAAA-MM-DD` por fecha de captura, con segunda copia opcional. Cada copia se relee y se compara (SHA-256) antes de darle su nombre. No escribe en la tarjeta, no pisa archivos y no copia vídeos.
+  - Recuerda lo importado: lo que borres después no se vuelve a copiar.
+  - En WSL hay que montar la tarjeta: `sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e`. La cámara conectada por USB no aparece como unidad: hace falta un lector.
 - Base de datos y vistas previas: `~/.local/share/fuji-companion` (se cambia con `FUJI_DATA`). El puerto se cambia con `PORT`.
 
 Pruebas: `npm test`

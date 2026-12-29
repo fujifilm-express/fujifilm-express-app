@@ -8,17 +8,12 @@ import { ExifTool } from 'exiftool-vendored';
 import { parseRecipe, signature, defaultName, difference, almostEqual, intendedSignature } from './recipe.js';
 import { buildRecipe } from '../public/options.js';
 import { embeddedJpeg } from './raf.js';
+import { normalizePath } from './paths.js';
+import { Importer } from './importer.js';
 import { readSidecarRating, writeSidecarRating } from './xmp.js';
 
 const WORKERS = 4;
 const SIZES = { thumb: 480, large: 2400 };
-
-/** Acepta rutas de Windows cuando se ejecuta en WSL. */
-export function normalizePath(p) {
-  const m = p.trim().replace(/^"|"$/g, '').match(/^([a-zA-Z]):[\\/]?(.*)$/);
-  if (m && process.platform === 'linux') return path.join('/mnt', m[1].toLowerCase(), m[2].replaceAll('\\', '/'));
-  return path.resolve(p.trim());
-}
 
 async function pool(items, n, fn) {
   let i = 0;
@@ -61,6 +56,7 @@ export class Library {
       CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);`);
     this.exiftool = new ExifTool({ maxProcs: WORKERS });
+    this.importer = new Importer(this.db, this.exiftool);
     this.scan = { running: false, total: 0, done: 0, errors: [], root: null };
     this.jobs = new Map();
     this.slots = WORKERS;
@@ -300,6 +296,7 @@ export class Library {
   }
 
   async close() {
+    await this.importer.close();
     await this.scanning;
     await this.exiftool.end();
     this.db.close();
