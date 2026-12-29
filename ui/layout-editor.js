@@ -1,5 +1,5 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
-import { MAX_PAGES, TEMPLATES, applyTemplate, fitTo, frame, grow, guides, moveTo, pageOf, pan, removePage, resize } from './layout.js';
+import { MAX_PAGES, TEMPLATES, applyTemplate, fitTo, frame, grow, guides, linked, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, whole, zoomed } from './layout.js';
 import { matches, sortByDate } from './filter.js';
 import { paint } from './layouts-view.js';
 
@@ -12,13 +12,11 @@ const TRAY = 300; // más miniaturas que estas harían lenta la bandeja
 export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped }) {
   let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {};
   let last, undo, redo; // copias del layout, como texto
-  let template = null; // última plantilla puesta, para que los márgenes se vean al moverlos
   let timer, dirty = false, saving = Promise.resolve(true);
   const finger = matchMedia('(pointer:coarse)').matches;
   const say = (t) => { $('y-status').textContent = t; };
   const item = () => doc.items[sel];
   const image = (n) => $('y-paper').children[n]?.querySelector('img');
-  const margin = () => Number($('y-margin').value), gap = () => Number($('y-gap').value);
 
   // --- Guardado: solo, poco después de cada cambio.
   function save() { dirty = true; say('Guardando…'); clearTimeout(timer); timer = setTimeout(flush, 400); }
@@ -65,7 +63,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     to().push(last);
     last = from().pop();
     doc = JSON.parse(last);
-    sel = null; inside = false; template = null;
+    sel = null; inside = false;
     save(); draw();
   };
   const goBack = step(() => undo, () => redo), goForward = step(() => redo, () => undo);
@@ -105,11 +103,11 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const list = [];
     for (let p = 0; p < doc.pages; p++) {
       const box = Object.assign(el('div'), { style: `width:${doc.w * scale}px` });
-      const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; template = null; draw(); } });
+      const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; draw(); } });
       pick.setAttribute('aria-pressed', p === page);
       box.append(pick);
       if (doc.pages > 1) {
-        const x = Object.assign(el('button', '', '✕'), { onclick: () => { doc = removePage(doc, p); sel = null; inside = false; template = null; commit(); say(`Página ${p + 1} quitada. Puedes deshacerlo.`); } });
+        const x = Object.assign(el('button', '', '✕'), { onclick: () => { doc = removePage(doc, p); sel = null; inside = false; commit(); say(`Página ${p + 1} quitada. Puedes deshacerlo.`); } });
         x.setAttribute('aria-label', `Quitar la página ${p + 1}`);
         box.append(x);
       }
@@ -118,30 +116,33 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-pages').replaceChildren(...list);
     $('y-add').disabled = doc.pages >= MAX_PAGES;
   }
+  const percent = (v, none) => (v ? `${v.toLocaleString('es', { maximumFractionDigits: 1 })} %` : none);
   function drawPanel() {
     const i = sel === null ? null : item(), has = !!(i?.photo && photo(i.photo));
     $('y-undo').disabled = !undo.length; $('y-redo').disabled = !redo.length;
     $('y-frame').hidden = !i;
     $('y-page-title').textContent = `Plantilla para la página ${page + 1}`;
-    $('y-margin-value').textContent = margin() ? `${margin().toLocaleString('es')} %` : 'Sin margen';
-    $('y-gap-value').textContent = gap() ? `${gap().toLocaleString('es')} %` : 'Juntas';
+    $('y-margin').value = doc.margin; $('y-gap').value = doc.gap;
+    $('y-margin-value').textContent = percent(doc.margin, 'Sin margen');
+    $('y-gap-value').textContent = percent(doc.gap, 'Juntas');
     $('y-color').value = doc.background;
     $('y-safe').parentElement.hidden = doc.w * 16 !== doc.h * 9;
     if (i) {
       $('y-frame-title').textContent = has ? photo(i.photo).name : 'Marco vacío';
-      for (const b of ['y-inside', 'y-center', 'y-shape', 'y-empty']) $(b).disabled = !has;
-      $('y-zoom').disabled = !has;
+      for (const b of ['y-inside', 'y-center', 'y-whole', 'y-shape']) $(b).hidden = !has;
+      $('y-empty').hidden = !i.photo;
+      $('y-zoom').parentElement.hidden = !has;
       $('y-zoom').value = i.zoom;
       $('y-zoom-value').textContent = `${Math.round(i.zoom * 100)} %`;
       $('y-inside').setAttribute('aria-pressed', inside);
       $('y-front').disabled = sel === doc.items.length - 1; $('y-back-one').disabled = sel === 0;
     }
     $('y-hint').textContent = finger
-      ? inside ? 'Arrastra la foto dentro de su marco y pellizca para ampliarla.'
+      ? inside ? 'Arrastra la foto dentro de su marco y pellizca para acercarla o alejarla.'
         : i ? has ? 'Arrastra el marco para moverlo y pellizca para cambiar su tamaño.' : 'Toca una foto para ponerla en este marco.'
           : doc.items.length ? 'Toca un marco para elegirlo, o una foto para añadirla.' : 'Elige una plantilla en Página, o toca una foto para añadirla.'
-      : inside ? 'Arrastra la foto dentro de su marco; la rueda la amplía. Esc para terminar.'
-        : i ? 'Arrastra para mover y tira de los bordes para cambiar el tamaño. Doble clic para encuadrar la foto.'
+      : inside ? 'Arrastra la foto dentro de su marco; la rueda la acerca o la aleja. Esc para terminar.'
+        : i ? 'Arrastra para mover. Un borde compartido mueve también a su vecino; con Mayús, solo este marco. Doble clic para encuadrar la foto.'
           : doc.items.length ? 'Pulsa un marco para elegirlo, o arrastra una foto desde abajo.' : 'Elige una plantilla, o arrastra una foto desde abajo a la página.';
     const used = new Set(doc.items.map((x) => x.photo));
     for (const b of $('y-photos').children) b.classList.toggle('used', used.has(b.dataset.id));
@@ -158,7 +159,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     if (target === null) {
       const mine = doc, [w, h] = await natural(p);
       if (doc !== mine) return; // se ha cambiado algo mientras llegaba la foto
-      const side = at ? 0.6 : 1 - 2 * margin() / 100 * Math.min(doc.w, doc.h) / Math.max(doc.w, doc.h);
+      const side = at ? 0.6 : 1 - 2 * doc.margin / 100 * Math.min(doc.w, doc.h) / Math.max(doc.w, doc.h);
       const box = fitTo(frame(0, 0, doc.w * side, doc.h * side, p.id), w, h), c = at ?? { x: (page + 0.5) * doc.w, y: doc.h / 2 };
       doc.items.push({ ...box, x: Math.round(c.x - box.w / 2), y: Math.round(c.y - box.h / 2) });
       sel = doc.items.length - 1;
@@ -167,7 +168,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       page = pageOf(doc, doc.items[target]);
       sel = target;
     }
-    inside = false; template = template?.page === page ? template : null;
+    inside = false;
     commit();
   }
   async function pick(p) { // un clic: marco elegido, primer hueco o marco nuevo
@@ -262,7 +263,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     }
     if (!held && !side) choose(found, from);
     if (sel === null) return;
-    const start = { ...item() }, img = image(sel), tol = 7 / scale, snap = guides(doc, sel, margin()), strip = $('y-strip');
+    const start = { ...item() }, img = image(sel), tol = 7 / scale, link = side?.length === 1 && !e.shiftKey ? linked(doc, sel, side) : null, joint = link && !link.alone ? link : null, before = structuredClone(doc), snap = guides(doc, joint ? [...joint.before, ...joint.after] : [sel]), strip = $('y-strip');
     let moved = false, second = null, apart = 0, first = e, base = null;
     strip.setPointerCapture(e.pointerId);
     pinch = (f) => {
@@ -276,7 +277,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       if (second) {
         if (m.pointerId === e.pointerId) first = m; else if (m.pointerId === second.pointerId) second = m; else return;
         const k = Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY) / apart;
-        if (inside) item().zoom = Math.min(4, Math.max(1, Math.round(base.zoom * k * 100) / 100));
+        if (inside) item().zoom = zoomed(base.zoom * k);
         else Object.assign(item(), grow(base, k, doc.w * doc.pages, doc.h * 2));
         return draw();
       }
@@ -288,7 +289,8 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       if (inside) { if (img?.naturalWidth) Object.assign(item(), pan(img.naturalWidth, img.naturalHeight, start, dx, dy)); }
       else {
         const { lines: near, ...o } = side ? resize(start, side, dx, dy, { free: m.shiftKey, lines: snap, tol, maxW: doc.w * doc.pages, maxH: doc.h * 2 }) : moveTo(start, start.x + dx, start.y + dy, snap, tol);
-        Object.assign(item(), o);
+        if (joint) doc.items = slide(before, joint, side === 'e' ? o.w - start.w : side === 'w' ? o.x - start.x : side === 's' ? o.h - start.h : o.y - start.y);
+        else Object.assign(item(), o);
         lines = near;
       }
       draw();
@@ -299,8 +301,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       lines = {};
       const top = hit(from);
       if (touch && !moved && !side && top !== sel) { choose(top, from); tapped?.(top === null ? null : item()); return; } // había otro marco encima
-      if (u.type === 'pointercancel') Object.assign(item(), start);
-      if (moved) template = null;
+      if (u.type === 'pointercancel') doc = before;
       commit();
     };
   };
@@ -310,7 +311,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-stage').addEventListener('wheel', (e) => {
     if (inside && hit(where(e)) === sel) {
       e.preventDefault();
-      item().zoom = Math.min(4, Math.max(1, Math.round((item().zoom - Math.sign(e.deltaY) * 0.05) * 100) / 100));
+      item().zoom = zoomed(item().zoom - Math.sign(e.deltaY) * 0.05);
       draw();
       clearTimeout(wheel);
       wheel = setTimeout(commit, 300);
@@ -330,14 +331,14 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     else if (e.key === 'Delete' || e.key === 'Backspace') remove();
     else if (e.key.startsWith('Arrow') && e.target.type !== 'range') {
       const d = e.shiftKey ? 10 : 1, [x, y] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
-      item().x += x; item().y += y; template = null;
+      item().x += x; item().y += y;
       commit();
     } else return;
     e.preventDefault();
   });
 
   // --- Panel
-  const change = (fn) => () => { if (sel === null) return; fn(item()); template = null; commit(); };
+  const change = (fn) => () => { if (sel === null) return; fn(item()); commit(); };
   const remove = change(() => { doc.items.splice(sel, 1); sel = null; inside = false; });
   const duplicate = change((i) => { doc.items.push({ ...i, x: i.x + 40, y: i.y + 40 }); sel = doc.items.length - 1; });
   const layer = (by) => change((i) => { const to = sel + by; if (to < 0 || to >= doc.items.length) return; doc.items.splice(sel, 1); doc.items.splice(to, 0, i); sel = to; });
@@ -347,22 +348,23 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-back-one').onclick = layer(-1);
   $('y-inside').onclick = toggleInside;
   $('y-center').onclick = change((i) => Object.assign(i, { fx: 0.5, fy: 0.5, zoom: 1 }));
+  $('y-whole').onclick = () => { const img = image(sel); if (img?.naturalWidth) change((i) => Object.assign(i, { fx: 0.5, fy: 0.5, zoom: whole(img.naturalWidth, img.naturalHeight, i) }))(); };
   $('y-empty').onclick = change((i) => { Object.assign(i, { photo: null, fx: 0.5, fy: 0.5, zoom: 1 }); inside = false; });
   $('y-shape').onclick = () => { const img = image(sel); if (img?.naturalWidth) change((i) => Object.assign(i, fitTo(i, img.naturalWidth, img.naturalHeight)))(); };
   $('y-fill').onclick = change((i) => Object.assign(i, { x: pageOf(doc, i) * doc.w, y: 0, w: doc.w, h: doc.h }));
-  $('y-zoom').oninput = () => { if (sel !== null) { item().zoom = Number($('y-zoom').value); draw(); } };
+  $('y-zoom').oninput = () => { if (sel !== null) { item().zoom = zoomed(Number($('y-zoom').value)); draw(); } };
   $('y-zoom').onchange = () => commit();
   $('y-color').oninput = () => { doc.background = $('y-color').value; draw(); };
   $('y-color').onchange = () => commit();
   $('y-white').onclick = () => { doc.background = '#ffffff'; commit(); };
   $('y-black').onclick = () => { doc.background = '#000000'; commit(); };
   $('y-safe').onchange = () => draw();
-  $('y-add').onclick = () => { if (doc.pages >= MAX_PAGES) return; doc.pages++; page = doc.pages - 1; sel = null; inside = false; template = null; commit(); $('y-stage').scrollLeft = $('y-stage').scrollWidth; };
+  $('y-add').onclick = () => { if (doc.pages >= MAX_PAGES) return; doc.pages++; page = doc.pages - 1; sel = null; inside = false; commit(); $('y-stage').scrollLeft = $('y-stage').scrollWidth; };
   function useTemplate(t) {
     try {
-      const r = applyTemplate(doc, page, t.id, margin(), gap());
+      const r = applyTemplate(doc, page, t.id, doc.margin, doc.gap);
       doc = r.doc;
-      sel = null; inside = false; template = { id: t.id, page };
+      sel = null; inside = false;
       commit();
       if (r.left) say(`${r.left === 1 ? 'Una foto no cabe' : `${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? 'ha salido' : 'han salido'} de la página. Puedes deshacerlo.`);
     } catch (e) { say(e.message); }
@@ -375,14 +377,16 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     b.append(view);
     return b;
   }));
-  for (const s of ['y-margin', 'y-gap']) {
-    $(s).value = localStorage.getItem(s) ?? $(s).value;
-    $(s).oninput = () => {
-      localStorage.setItem(s, $(s).value);
-      if (template) doc = applyTemplate(doc, template.page, template.id, margin(), gap()).doc;
+  let spaced = null; // el layout antes de empezar a mover el control, para no acumular redondeos
+  for (const id of ['y-margin', 'y-gap']) {
+    $(id).oninput = () => {
+      localStorage.setItem(id, $(id).value);
+      spaced ??= structuredClone(doc);
+      const at = (k) => (id === `y-${k}` ? Number($(id).value) : spaced[k]);
+      doc = space(spaced, at('margin'), at('gap'));
       draw();
     };
-    $(s).onchange = () => commit();
+    $(id).onchange = () => { spaced = null; commit(); };
   }
   $('y-undo').onclick = goBack;
   $('y-redo').onclick = goForward;
@@ -409,8 +413,13 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     open(l) {
       ({ id, name, rev } = l);
       doc = structuredClone(l.doc);
+      if (doc.margin == null || doc.gap == null) { // guardado por una versión anterior
+        const used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
+        Object.assign(doc, spacing(doc, used('y-margin'), used('y-gap')));
+      }
+      spaced = null;
       last = JSON.stringify(doc); undo = []; redo = []; dirty = false;
-      sel = null; page = 0; inside = false; template = null; lines = {};
+      sel = null; page = 0; inside = false; lines = {};
       $('y-name').value = name;
       say('');
       $('y-stage').scrollLeft = 0;

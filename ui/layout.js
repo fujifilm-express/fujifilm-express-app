@@ -9,8 +9,18 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 export const frame = (x, y, w, h, photo = null) => ({ photo, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), fx: 0.5, fy: 0.5, zoom: 1 });
 export const blank = (w, h, pages = 1) => ({ w, h, pages, background: '#ffffff', items: [] });
 
-/** Parte de una foto de w × h que se ve en el marco. */
-export const part = (w, h, i) => cover(w, h, i.w, i.h, i.fx, i.fy, i.zoom);
+const MIN_ZOOM = 0.1, MAX_ZOOM = 4;
+/** Ampliación permitida. Cerca de 1 se queda en 1, que es cuando la foto llena justo el marco. */
+export const zoomed = (z) => (Math.abs(z - 1) < 0.02 ? 1 : clamp(Math.round(z * 100) / 100, MIN_ZOOM, MAX_ZOOM));
+
+/** Qué parte de una foto de w × h se ve (from) y en qué parte del marco (to). Con menos de 1 no lo llena y asoma el fondo. */
+export function part(w, h, i) {
+  const s = Math.max(i.w / w, i.h / h) * i.zoom;
+  const tw = clamp(Math.round(w * s), 1, i.w), th = clamp(Math.round(h * s), 1, i.h);
+  return { from: cover(w, h, i.w, i.h, i.fx, i.fy, i.zoom), to: [Math.round((i.w - tw) * i.fx), Math.round((i.h - th) * i.fy), tw, th] };
+}
+/** Ampliación con la que la foto se ve entera. Se redondea hacia abajo para no cortar nada. */
+export const whole = (w, h, i) => clamp(Math.floor(Math.min(i.w / w, i.h / h) / Math.max(i.w / w, i.h / h) * 1000) / 1000, MIN_ZOOM, 1);
 /** Nuevo encuadre al arrastrar la foto dentro de su marco. */
 export function pan(w, h, i, dx, dy) {
   const s = Math.max(i.w / w, i.h / h) * i.zoom;
@@ -39,6 +49,73 @@ export function applyTemplate(doc, page, id, margin, gap) {
   d.items.push(...holes.map(([x, y, w, h], n) => frame(page * d.w + x, y, w, h, photos[n] ?? null)));
   return { doc: d, left: Math.max(0, photos.length - holes.length) };
 }
+const pixels = (d, pct) => Math.round(Math.min(d.w, d.h) * pct / 100);
+/** Margen y separación que ya tiene un layout guardado sin ellos, en tanto por ciento del lado corto. */
+export function spacing(d, margin, gap) {
+  const inside = d.items.flatMap((i) => [mod(i.x, d.w), mod(-i.x - i.w, d.w), i.y, d.h - i.y - i.h]).filter((v) => v >= 0);
+  const between = [];
+  for (const a of d.items) for (const b of d.items) {
+    if (a === b || pageOf(d, a) !== pageOf(d, b)) continue;
+    if (overlap(a, b, 'y') && b.x >= a.x + a.w) between.push(b.x - a.x - a.w);
+    if (overlap(a, b, 'x') && b.y >= a.y + a.h) between.push(b.y - a.y - a.h);
+  }
+  const pct = (list, max, other) => (list.length ? Math.min(max, Math.min(...list) / Math.min(d.w, d.h) * 100) : other);
+  return { margin: pct(inside, 20, margin), gap: pct(between, 10, gap) };
+}
+const mod = (a, n) => ((a % n) + n) % n;
+const overlap = (a, b, axis) => (axis === 'x' ? a.x < b.x + b.w && b.x < a.x + a.w : a.y < b.y + b.h && b.y < a.y + a.h);
+
+/** Cambia el margen y la separación de todas las páginas. Conserva fotos y encuadres; lo que ya invade el margen se queda donde está. */
+export function space(doc, margin, gap) {
+  const d = structuredClone(doc), [m0, g0, m1, g1] = [doc.margin, doc.gap, margin, gap].map((v) => pixels(doc, v));
+  // Cada borde guarda su sitio en la cuadrícula que forman el margen y la separación.
+  const edge = (v, size, end) => {
+    if (v < m0 - 2 || v > size - m0 + 2) return v;
+    const cut = end ? 1 : 0, at = (v - m0 + g0 * cut) / (size - 2 * m0 + g0);
+    return m1 + at * (size - 2 * m1 + g1) - g1 * cut;
+  };
+  const put = (i, x, y, right, bottom) => {
+    x = Math.round(x); y = Math.round(y);
+    Object.assign(i, { x, y, w: Math.max(8, Math.round(right) - x), h: Math.max(8, Math.round(bottom) - y) });
+  };
+  doc.items.forEach((o, n) => {
+    const i = d.items[n], first = Math.floor(o.x / d.w) * d.w, last = (Math.ceil((o.x + o.w) / d.w) - 1) * d.w;
+    const x = o.x - first, near = (a, b) => Math.abs(a - b) <= 2;
+    const inside = first === last && x >= m0 - 2 && x + o.w <= d.w - m0 + 2 && o.y >= m0 - 2 && o.y + o.h <= d.h - m0 + 2;
+    const alone = doc.items.every((b) => b === o || pageOf(doc, b) !== pageOf(doc, o));
+    if (inside && alone && !(near(o.w, d.w - 2 * m0) && near(o.h, d.h - 2 * m0))) { // una foto sola conserva su forma
+      const k = Math.min((d.w - 2 * m1) / (d.w - 2 * m0), (d.h - 2 * m1) / (d.h - 2 * m0));
+      const cx = d.w / 2 + (x + o.w / 2 - d.w / 2) * k, cy = d.h / 2 + (o.y + o.h / 2 - d.h / 2) * k;
+      return put(i, first + cx - o.w * k / 2, cy - o.h * k / 2, first + cx + o.w * k / 2, cy + o.h * k / 2);
+    }
+    put(i, first + edge(x, d.w, false), edge(o.y, d.h, false), last + edge(o.x + o.w - last, d.w, true), edge(o.y + o.h, d.h, true));
+  });
+  return Object.assign(d, { margin, gap });
+}
+
+/** Marcos que comparten un borde: los de este lado (`same`) y los de enfrente (`other`), a la distancia de la separación. */
+export function linked(d, n, side) {
+  const axis = 'ew'.includes(side) ? 'x' : 'y', size = axis === 'x' ? 'w' : 'h', cross = axis === 'x' ? 'y' : 'x';
+  const from = (i) => i[axis], to = (i) => i[axis] + i[size], me = d.items[n], g = pixels(d, d.gap ?? 0);
+  const ends = 'es'.includes(side), line = ends ? to(me) : from(me) - g; // donde acaban los de antes
+  const before = [], after = [], page = pageOf(d, me);
+  (ends ? before : after).push(n);
+  for (let grown = true; grown;) {
+    grown = false;
+    d.items.forEach((i, k) => {
+      if (before.includes(k) || after.includes(k) || pageOf(d, i) !== page) return;
+      const touches = (list) => list.some((j) => overlap(d.items[j], i, cross));
+      if (Math.abs(to(i) - line) <= 2 && touches(after)) { before.push(k); grown = true; } else if (Math.abs(from(i) - line - g) <= 2 && touches(before)) { after.push(k); grown = true; }
+    });
+  }
+  return { axis, size, before, after, alone: !before.length || !after.length };
+}
+/** Mueve un borde compartido `by` puntos sin dejar ningún marco por debajo del mínimo. */
+export function slide(d, link, by) {
+  const { axis, size, before, after } = link, small = (list) => Math.min(...list.map((k) => d.items[k][size])) - MIN;
+  const move = Math.round(clamp(by, Math.min(0, -small(before)), Math.max(0, small(after))));
+  return d.items.map((i, k) => (before.includes(k) ? { ...i, [size]: i[size] + move } : after.includes(k) ? { ...i, [axis]: i[axis] + move, [size]: i[size] - move } : i));
+}
 /** Quita una página con sus marcos; las siguientes ocupan su sitio. */
 export function removePage(doc, page) {
   const d = structuredClone(doc), before = doc.items.map((i) => pageOf(doc, i));
@@ -61,10 +138,10 @@ export function grow(i, k, maxW, maxH) {
 }
 
 /** Líneas a las que se pegan los marcos: bordes, centros y margen de cada página, y los demás marcos. */
-export function guides(d, skip, margin = 0) {
+export function guides(d, skip, margin = d.margin ?? 0) {
   const m = Math.round(Math.min(d.w, d.h) * margin / 100), x = [], y = [0, d.h / 2, d.h, m, d.h - m];
   for (let p = 0; p < d.pages; p++) x.push(p * d.w, (p + 0.5) * d.w, (p + 1) * d.w, p * d.w + m, (p + 1) * d.w - m);
-  d.items.forEach((i, n) => { if (n !== skip) { x.push(i.x, i.x + i.w / 2, i.x + i.w); y.push(i.y, i.y + i.h / 2, i.y + i.h); } });
+  d.items.forEach((i, n) => { if (!skip.includes(n)) { x.push(i.x, i.x + i.w / 2, i.x + i.w); y.push(i.y, i.y + i.h / 2, i.y + i.h); } });
   return { x, y };
 }
 /** La línea más cercana a alguno de los puntos, si está a menos de `tol`: cuánto hay que mover y dónde está. */

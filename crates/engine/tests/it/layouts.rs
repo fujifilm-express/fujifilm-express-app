@@ -27,7 +27,7 @@ fn a_frame_shows_what_the_preview_shows() {
     for case in cases.as_array().unwrap() {
         let n = |i: usize| case["photo"][i].as_u64().unwrap() as usize;
         let got = Item::read(&case["item"]).unwrap().part(n(0), n(1));
-        assert_eq!(json!(got), case["part"], "{case}");
+        assert_eq!(json!(got), json!([case["part"], case["to"]]), "{case}");
     }
 }
 #[test]
@@ -59,13 +59,36 @@ fn a_photo_goes_on_in_the_next_page() {
     assert!(near(pixel(&out, 0, 0), [127; 3]) && pixel(&out, 0, 100) == [255, 128, 0]);
 }
 #[test]
+fn a_photo_smaller_than_its_frame_lets_the_background_show() {
+    let photo = Rgb {
+        w: 600,
+        h: 200,
+        px: vec![0; 600 * 200 * 3],
+    };
+    let mut i = item(&json!("a"), 100, 100, 200, 200);
+    i["zoom"] = json!(0.25); // 150 × 50, pegada abajo a la derecha
+    (i["fx"], i["fy"]) = (json!(1), json!(1));
+    let l = Layout::read(&doc(1, json!([i]))).unwrap();
+    let mut out = l.blank();
+    l.paste(&mut out, &photo, &l.items[0], 0).unwrap();
+    for (x, y, want) in [
+        (150, 250, [0; 3]),
+        (299, 299, [0; 3]),
+        (149, 275, [255, 128, 0]),
+        (200, 249, [255, 128, 0]),
+        (300, 299, [255, 128, 0]),
+    ] {
+        assert_eq!(pixel(&out, x, y), want, "{x},{y}");
+    }
+}
+#[test]
 fn odd_layouts_are_refused() {
     let bad = |k: &str, v: Value| {
         let mut i = item(&Value::Null, 0, 0, 100, 100);
         i[k] = v;
         Layout::read(&doc(1, json!([i]))).is_err()
     };
-    assert!(bad("w", json!(0)) && bad("h", json!(1.5)) && bad("zoom", json!(0.5)));
+    assert!(bad("w", json!(0)) && bad("h", json!(1.5)) && bad("zoom", json!(0.05)));
     assert!(bad("fx", json!(1.1)) && bad("photo", json!(3)) && bad("x", Value::Null));
     assert!(Layout::read(&doc(0, json!([]))).is_err());
     assert!(Layout::read(&doc(21, json!([]))).is_err());

@@ -16,7 +16,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
     const box = paper.children[n] ?? paper.appendChild(el('div', 'frame'));
     Object.assign(box.style, { left: `${item.x * scale}px`, top: `${item.y * scale}px`, width: `${item.w * scale}px`, height: `${item.h * scale}px` });
     const p = item.photo && photo(item.photo);
-    box.classList.toggle('empty', !p);
+    box.classList.toggle('vacant', !p);
     box.dataset.text = item.photo && !p ? 'Foto no disponible' : '';
     if (!p) return box.replaceChildren();
     const img = box.firstChild ?? box.appendChild(Object.assign(new Image(), { draggable: false }));
@@ -24,13 +24,20 @@ export function paint(paper, doc, scale, photo, src, kind) {
     const place = () => {
       const { naturalWidth: w, naturalHeight: h } = img;
       if (!w) return;
-      const [x, y, cw, ch] = part(w, h, item), kx = item.w / cw * scale, ky = item.h / ch * scale;
-      Object.assign(img.style, { width: `${w * kx}px`, height: `${h * ky}px`, left: `${-x * kx}px`, top: `${-y * ky}px` });
+      const { from: [x, y, cw, ch], to: [tx, ty, tw, th] } = part(w, h, item), kx = tw / cw * scale, ky = th / ch * scale;
+      Object.assign(img.style, { width: `${w * kx}px`, height: `${h * ky}px`, left: `${tx * scale - x * kx}px`, top: `${ty * scale - y * ky}px` });
     };
     img.alt = p.name;
     img.onload = place;
-    img.onerror = () => { img.remove(); box.classList.add('empty'); box.dataset.text = `No puedo leer ${p.name}`; };
-    if (img.dataset.url !== url) { img.dataset.url = url; img.src = url; } else place();
+    if (img.dataset.url === url) return place();
+    // Primero la miniatura, que ya está en la bandeja; la buena la sustituye al llegar.
+    img.dataset.url = url;
+    img.dataset.wait = '1';
+    img.src = src(p, 'thumb');
+    const good = new Image();
+    good.onload = () => { if (img.dataset.url === url) { delete img.dataset.wait; img.src = url; } };
+    good.onerror = () => { if (img.dataset.url !== url) return; img.remove(); box.classList.add('vacant'); box.dataset.text = `No puedo leer ${p.name}`; };
+    good.src = url;
   });
 }
 
@@ -96,7 +103,9 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     $('n-save').disabled = true;
     try {
       const f = FORMATS.find((x) => x.id === $('n-format').value) ?? { w: Number($('n-w').value), h: Number($('n-h').value) };
-      const d = blank(f.w, f.h, starting.length || Number($('n-pages').value)), m = Math.round(Math.min(f.w, f.h) * 0.05);
+      const d = blank(f.w, f.h, starting.length || Number($('n-pages').value)), used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
+      Object.assign(d, { margin: used('y-margin'), gap: used('y-gap') });
+      const m = Math.round(Math.min(f.w, f.h) * d.margin / 100);
       const sizes = await Promise.all(starting.map(natural));
       d.items = starting.map((p, n) => fitTo(frame(n * d.w + m, m, d.w - 2 * m, d.h - 2 * m, p.id), ...sizes[n]));
       const name = $('n-name').value, { id } = await api('/api/layouts', { name, doc: d });
