@@ -3,6 +3,7 @@ import { openStats } from './stats-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, toneOnly } from './retouch-view.js';
+import { setupXraw, openXraw } from './xraw-view.js';
 import { setupImport } from './import-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -211,6 +212,7 @@ function drawLoupe() {
     b.onclick = () => rate(p.rating === n ? 0 : n);
     return b;
   }));
+  $('l-camera').hidden = !p.formats.includes('RAF');
   $('l-copy').hidden = !Object.keys(toneOnly(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
   chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
@@ -292,6 +294,9 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); await load(); },
 }));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
+setupXraw({ api, state });
+$('to-camera').onclick = () => openXraw(null);
+$('l-camera').onclick = inLoupe((p) => openXraw(p));
 $('l-copy').onclick = inLoupe((p) => { state.tone = toneOnly(p.edit); $('l-message').textContent = 'Retoque copiado. Selecciona fotos en la galería y pulsa «Pegar retoque».'; });
 $('sel-paste').onclick = guard(async () => {
   const { changed } = await api('/api/edit/paste', { photos: [...state.selected], edit: state.tone });
@@ -476,7 +481,7 @@ $('loupe').onclose = () => {
   document.querySelector(`.card[data-id="${id}"] .open`)?.focus();
 };
 document.onkeydown = (e) => {
-  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('loupe').open || $('editor').open || $('retouch').open || $('exporter').open || $('xraw').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));

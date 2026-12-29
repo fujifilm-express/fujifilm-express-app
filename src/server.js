@@ -4,12 +4,14 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Library } from './library.js';
+import { launchXraw, sendProfiles, xrawStatus } from './xraw.js';
 import { normalizePath, openFile, removableDrives } from './paths.js';
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/options.js': ['options.js', 'text/javascript'], '/stats.js': ['stats.js', 'text/javascript'],
   '/filter.js': ['filter.js', 'text/javascript'], '/collection-view.js': ['collection-view.js', 'text/javascript'],
   '/develop.js': ['develop.js', 'text/javascript'], '/retouch-view.js': ['retouch-view.js', 'text/javascript'],
+  '/xraw-view.js': ['xraw-view.js', 'text/javascript'],
   '/import-view.js': ['import-view.js', 'text/javascript'], '/stats-view.js': ['stats-view.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 
 export function createServer(lib) {
@@ -31,6 +33,12 @@ export function createServer(lib) {
     'POST /api/edit/paste': (b) => lib.pasteTone(b.photos, b.edit),
     'POST /api/export-jpeg': (b) => lib.exportPhoto(b),
     'POST /api/open': (b) => openFile(lib.filePath(b.id)),
+    'GET /api/xraw': () => xrawStatus(),
+    'POST /api/xraw/send': (b) => {
+      if (!Array.isArray(b.signatures)) throw new Error('Datos no válidos');
+      return sendProfiles(lib.list(b.root ? normalizePath(b.root) : null).recipes.filter((r) => b.signatures.includes(r.signature)));
+    },
+    'POST /api/xraw/launch': () => launchXraw(),
     'GET /api/cards': () => removableDrives(),
     'GET /api/import': () => lib.importer.state,
     'POST /api/import/read': (b) => lib.importer.read(b),

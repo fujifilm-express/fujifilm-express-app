@@ -20,7 +20,7 @@
       <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar álbum</button></div>
       <button id="album-new">Nuevo álbum</button></section>
     <section><h2>Etiquetas</h2><div id="tags"></div></section>
-    <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button></section>
+    <section><h2>Recetas</h2><div id="recipes"></div><button id="new">Nueva receta</button> <button id="to-camera">Probar en la cámara</button></section>
     <section><h2>Filtros</h2>
       <label>Simulación<select id="f-sim"></select></label>
       <label>Objetivo<select id="f-lens"></select></label>
@@ -58,7 +58,7 @@
     <button id="close" aria-label="Cerrar">✕</button>
     <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
-    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-open">Abrir en mi editor</button> <button id="l-copy" hidden>Copiar retoque</button></div>
+    <div id="l-actions"><button id="l-retouch">Retocar</button> <button id="l-export">Exportar JPEG</button> <button id="l-open">Abrir en mi editor</button> <button id="l-camera">Probar otra receta</button> <button id="l-copy" hidden>Copiar retoque</button></div>
     <p id="l-message" role="status"></p>
     <h3>Álbumes</h3><div id="l-albums" class="chips"></div><select id="l-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="l-tags" class="chips"></div>
@@ -93,6 +93,19 @@
     <p id="x-status" role="status"></p>
     <button id="x-start">Exportar</button>
   </form>
+</dialog>
+<dialog id="xraw">
+  <div class="bar"><h2>Probar recetas con la cámara</h2><button id="w-close" aria-label="Cerrar">✕</button></div>
+  <p>Envía tus recetas a X RAW Studio, el programa de Fujifilm. Con la X-T4 conectada por USB, es la propia cámara la que revela el RAF.</p>
+  <p id="w-photo" hidden></p>
+  <p id="w-missing" class="warn" hidden>No encuentro X RAW Studio. Instálalo desde la web de Fujifilm y ábrelo una vez.</p>
+  <div id="w-setup" hidden><strong>Solo la primera vez</strong>: hace falta un perfil hecho con tu cámara.
+    <ol><li>En la cámara, elige el modo de conexión USB «USB RAW CONV./BACKUP RESTORE» y conéctala.</li><li>En X RAW Studio, abre cualquier RAF de tu X-T4 y guarda los ajustes como perfil de usuario, con el nombre que quieras.</li><li>Vuelve aquí.</li></ol>
+    <button id="w-check">Ya lo he creado</button></div>
+  <div id="w-recipes"></div>
+  <p class="dim">El rango dinámico no puede superar el de la toma: una receta DR400 solo se aplica entera a fotos hechas en DR400.</p>
+  <p id="w-message" role="status"></p>
+  <button id="w-send">Enviar recetas</button> <button id="w-launch" hidden>Abrir X RAW Studio</button>
 </dialog>
 <dialog id="editor">
   <form id="e-form">
