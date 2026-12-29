@@ -4,24 +4,21 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fujifilm Express</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css">
 </head>
-<body>
+<body data-tab="photos">
 <header>
   <h1>Fujifilm Express</h1>
-  <nav id="tabs" aria-label="Secciones"><button data-tab="photos" aria-current="page">Fotos</button><button data-tab="layouts" aria-current="false">Layouts</button></nav>
+  <nav id="tabs" aria-label="Secciones"><button data-tab="photos" aria-current="page">Biblioteca</button><button data-tab="recipes" aria-current="false">Recetas</button><button data-tab="camera" aria-current="false">Cámara</button><button data-tab="layouts" aria-current="false">Layouts</button><button data-tab="stats" aria-current="false">Estadísticas</button></nav>
   <button id="folder" data-icon="folder" data-menu="menu-folder">Abrir carpeta</button>
   <span id="status" role="status"></span>
-  <button id="import">Importar</button>
-  <button id="plan" title="Planificar los ajustes personalizados de la cámara">C1–C7</button>
+  <button id="import-now" hidden></button>
   <button id="export" hidden></button>
-  <button id="more" data-icon="more" data-menu="menu-more" aria-label="Más"></button>
+  <button id="phone" data-icon="phone" aria-label="Usar en el móvil"></button>
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
 <div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form></div>
-<div id="menu-more" class="menu" popover><button type="button" id="show-stats">Estadísticas</button><button type="button" id="phone">Usar en el móvil</button></div>
-<div id="menu-recipes" class="menu" popover><button type="button" id="new">Nueva receta</button><button type="button" id="from-camera">Traer de la cámara</button><button type="button" id="to-camera">Probar en X RAW Studio</button></div>
 <main>
   <aside id="side">
-    <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details><button id="recipe-add" data-icon="plus" data-menu="menu-recipes" aria-label="Añadir o probar recetas"></button></section>
+    <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
     <section><details id="d-albums" open><summary>Álbumes</summary><div id="albums"></div>
       <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar</button></div></details><button id="album-new" data-icon="plus" aria-label="Nuevo álbum"></button></section>
     <section id="s-tags"><details id="d-tags" open><summary>Etiquetas</summary><div id="tags"></div></details></section>
@@ -61,6 +58,76 @@
     <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
   </div>
 </main>
+<section id="book" hidden>
+  <div class="bar"><h2>Recetas</h2><button id="new" data-icon="plus">Nueva</button><button id="from-camera">Traer de la cámara</button></div>
+  <div id="cards"></div>
+</section>
+<section id="cam" hidden>
+  <nav id="cam-nav" aria-label="Cámara"><button id="import" data-pane="importer">Importar fotos</button><button id="plan" data-pane="planner">C1–C7</button><button id="k-open" data-pane="camera">Recetas por USB</button><button id="w-open" data-pane="xraw">X RAW Studio</button></nav>
+<div id="importer" class="pane" hidden>
+  <div class="bar"><h2>Importar fotos</h2></div>
+  <div id="i-cards"></div>
+  <form id="i-form">
+    <label>Tarjeta o cámara<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
+    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir carpeta…</button>
+    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir carpeta…</button>
+    <button id="i-read">Buscar fotos</button>
+  </form>
+  <div id="i-days" hidden></div>
+  <label id="i-more" class="check" hidden><input type="checkbox" id="i-again"> <span></span></label>
+  <p id="i-message" role="status"></p>
+  <progress id="i-progress" hidden></progress>
+  <button id="i-start" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button> <button id="i-see" hidden>Ver en la biblioteca</button>
+</div>
+<div id="planner" class="pane" hidden>
+  <div class="bar"><h2>C1–C7</h2><span id="p-status" role="status"></span>
+    <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="p-camera">Escribir en la cámara</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button></div>
+  <div class="sheet"><table id="p-table"></table></div>
+  <ul id="p-notes"></ul>
+  <details class="help"><summary>Copiarlas a mano</summary><p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p></details>
+</div>
+<div id="camera" class="pane" hidden>
+  <div class="bar"><h2 id="k-title">Recetas de la cámara</h2><span id="k-status" role="status"></span>
+    <button id="k-read">Leer cámara</button></div>
+  <p class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
+  <p id="k-note" class="warn" role="alert"></p>
+  <div id="k-found" hidden>
+    <form id="k-take-form"><h2>Traer al ordenador</h2>
+      <div class="sheet"><table id="k-in"></table></div>
+      <label class="check"><input type="checkbox" id="k-plan"> Ponerlas también en el planificador</label>
+      <button id="k-take">Traer</button></form>
+    <form id="k-form"><h2>Escribir lo planificado</h2>
+      <p class="how">Antes se guarda una copia de C1–C7. No desconectes la cámara mientras escribe. <span id="k-first">La primera vez solo se escribe una posición: elige una que no uses.</span></p>
+      <p id="k-refusal" class="warn"></p>
+      <div class="sheet"><table id="k-table"></table></div>
+      <button id="k-write">Escribir</button></form>
+  </div>
+  <section id="k-old"><h2>Volver a una copia</h2>
+    <p class="how">Devuelve las posiciones que hayan cambiado desde entonces.</p>
+    <select id="k-backup" aria-label="Copia de la cámara"></select> <button id="k-restore">Restaurar</button></section>
+</div>
+<div id="xraw" class="pane" hidden>
+  <div class="bar"><h2>X RAW Studio</h2></div>
+  <p>Con la X-T4 conectada por USB, la cámara revela el RAF con las recetas que envíes.</p>
+  <p id="w-photo" hidden></p>
+  <p id="w-missing" class="warn" hidden>No encuentro X RAW Studio. Instálalo desde la web de Fujifilm y ábrelo una vez.</p>
+  <div id="w-setup" hidden><strong>Solo la primera vez</strong>: hace falta un perfil hecho con tu cámara.
+    <ol><li>En la cámara, elige el modo de conexión USB «USB RAW CONV./BACKUP RESTORE» y conéctala.</li><li>En X RAW Studio, abre cualquier RAF de tu X-T4 y guarda los ajustes como perfil de usuario, con el nombre que quieras.</li><li>Vuelve aquí.</li></ol>
+    <button id="w-check">Ya lo he creado</button></div>
+  <div id="w-recipes"></div>
+  <p class="dim">Una receta DR400 solo se aplica entera a fotos hechas en DR400.</p>
+  <p id="w-message" role="status"></p>
+  <button id="w-send">Enviar recetas</button> <button id="w-launch" hidden>Abrir X RAW Studio</button>
+</div>
+</section>
+<section id="stats" hidden>
+  <div class="bar"><h2>Estadísticas</h2></div>
+  <div id="s-filters"><select id="s-month" aria-label="Periodo"></select><select id="s-lens" aria-label="Objetivo"></select><select id="s-recipe" aria-label="Receta"></select>
+    <label><input type="checkbox" id="s-kept"> Solo con estrellas</label></div>
+  <div id="s-tiles"></div>
+  <div id="s-charts"></div>
+  <div id="s-tip" hidden></div>
+</section>
 <section id="layouts" hidden>
   <div id="y-list">
     <div class="bar"><h2>Layouts</h2><button id="y-new">Nuevo layout</button><span id="y-message" role="status"></span></div>
@@ -194,19 +261,6 @@
   <p class="dim">Sin cifrar: úsalo solo en tu wifi de casa. Se apaga al cerrar la app.</p>
   <p id="m-message" role="status"></p>
 </dialog>
-<dialog id="xraw">
-  <div class="bar"><h2>Probar en X RAW Studio</h2><button id="w-close" aria-label="Cerrar">✕</button></div>
-  <p>Con la X-T4 conectada por USB, la cámara revela el RAF con las recetas que envíes.</p>
-  <p id="w-photo" hidden></p>
-  <p id="w-missing" class="warn" hidden>No encuentro X RAW Studio. Instálalo desde la web de Fujifilm y ábrelo una vez.</p>
-  <div id="w-setup" hidden><strong>Solo la primera vez</strong>: hace falta un perfil hecho con tu cámara.
-    <ol><li>En la cámara, elige el modo de conexión USB «USB RAW CONV./BACKUP RESTORE» y conéctala.</li><li>En X RAW Studio, abre cualquier RAF de tu X-T4 y guarda los ajustes como perfil de usuario, con el nombre que quieras.</li><li>Vuelve aquí.</li></ol>
-    <button id="w-check">Ya lo he creado</button></div>
-  <div id="w-recipes"></div>
-  <p class="dim">Una receta DR400 solo se aplica entera a fotos hechas en DR400.</p>
-  <p id="w-message" role="status"></p>
-  <button id="w-send">Enviar recetas</button> <button id="w-launch" hidden>Abrir X RAW Studio</button>
-</dialog>
 <dialog id="editor">
   <form id="e-form">
     <div class="bar"><h2 id="e-title"></h2><span id="e-status" role="status"></span><button type="button" id="e-close" aria-label="Cerrar">✕</button></div>
@@ -230,29 +284,6 @@
   <label><input type="checkbox" id="u-auto"> Buscar actualizaciones al abrir la app</label>
   <p class="dim">Consulta a GitHub; solo envía el nombre y la versión de la app.</p>
 </dialog>
-<dialog id="importer">
-  <div class="bar"><h2>Importar fotos</h2><button id="i-close" aria-label="Cerrar">✕</button></div>
-  <div id="i-cards"></div>
-  <form id="i-form">
-    <label>Tarjeta o cámara<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
-    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir carpeta…</button>
-    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir carpeta…</button>
-    <button id="i-read">Buscar fotos</button>
-  </form>
-  <div id="i-days" hidden></div>
-  <label id="i-more" class="check" hidden><input type="checkbox" id="i-again"> <span></span></label>
-  <p id="i-message" role="status"></p>
-  <progress id="i-progress" hidden></progress>
-  <button id="i-start" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button>
-</dialog>
-<dialog id="stats">
-  <div class="bar"><h2>Estadísticas</h2><button id="s-close" aria-label="Cerrar">✕</button></div>
-  <div id="s-filters"><select id="s-month" aria-label="Periodo"></select><select id="s-lens" aria-label="Objetivo"></select><select id="s-recipe" aria-label="Receta"></select>
-    <label><input type="checkbox" id="s-kept"> Solo con estrellas</label></div>
-  <div id="s-tiles"></div>
-  <div id="s-charts"></div>
-  <div id="s-tip" hidden></div>
-</dialog>
 <dialog id="recipe">
   <div class="bar"><h2 id="q-title"></h2><span id="q-count" class="dim"></span><span id="q-status" role="status"></span><button id="q-close" aria-label="Cerrar">✕</button></div>
   <div id="q-body">
@@ -262,33 +293,6 @@
     <p class="how">Pasan a ser versiones de una sola receta. Se puede deshacer.</p>
     <select id="q-other" aria-label="Otra receta"></select> <button id="q-merge">Unir como versiones</button><p id="q-diff" class="dim"></p></section>
   </div>
-</dialog>
-<dialog id="planner">
-  <div class="bar"><h2>C1–C7</h2><span id="p-status" role="status"></span>
-    <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="p-camera">Cámara…</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button><button id="p-close" aria-label="Cerrar">✕</button></div>
-  <div class="sheet"><table id="p-table"></table></div>
-  <ul id="p-notes"></ul>
-  <details class="help"><summary>Copiarlas a mano</summary><p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p></details>
-</dialog>
-<dialog id="camera">
-  <div class="bar"><h2 id="k-title">Recetas de la cámara</h2><span id="k-status" role="status"></span>
-    <button id="k-read">Leer cámara</button><button id="k-close" aria-label="Cerrar">✕</button></div>
-  <p class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
-  <p id="k-note" class="warn" role="alert"></p>
-  <div id="k-found" hidden>
-    <form id="k-take-form"><h2>Traer al ordenador</h2>
-      <div class="sheet"><table id="k-in"></table></div>
-      <label class="check"><input type="checkbox" id="k-plan"> Ponerlas también en el planificador</label>
-      <button id="k-take">Traer</button></form>
-    <form id="k-form"><h2>Escribir lo planificado</h2>
-      <p class="how">Antes se guarda una copia de C1–C7. No desconectes la cámara mientras escribe. <span id="k-first">La primera vez solo se escribe una posición: elige una que no uses.</span></p>
-      <p id="k-refusal" class="warn"></p>
-      <div class="sheet"><table id="k-table"></table></div>
-      <button id="k-write">Escribir</button></form>
-  </div>
-  <section id="k-old"><h2>Volver a una copia</h2>
-    <p class="how">Devuelve las posiciones que hayan cambiado desde entonces.</p>
-    <select id="k-backup" aria-label="Copia de la cámara"></select> <button id="k-restore">Restaurar</button></section>
 </dialog>
 <script type="module" src="/app.js"></script>
 </body>

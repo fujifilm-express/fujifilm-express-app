@@ -39,13 +39,14 @@ async function findCards() {
   return cards;
 }
 
-// El botón de importar dice qué hay conectado.
+// Con una tarjeta o cámara conectada, sale arriba un atajo para importar de ella.
 function notice(cards) {
-  $('import').textContent = cards.length === 1 ? `Importar de ${cards[0].camera ? cards[0].name : cards[0].path}` : 'Importar';
-  $('import').classList.toggle('ready', cards.length > 0);
+  $('import-now').hidden = !cards.length;
+  $('import-now').textContent = cards.length === 1 ? `Importar de ${cards[0].camera ? cards[0].name : cards[0].path}` : 'Importar';
 }
 async function watch() {
-  if (document.hidden || polling || document.querySelector('dialog[open]')) return;
+  // En la sección Cámara no se mira: podría estorbar a quien está hablando con ella.
+  if (document.hidden || polling || document.body.dataset.tab === 'camera' || document.querySelector('dialog[open]')) return;
   notice(await api('/api/cards').catch(() => []));
 }
 
@@ -85,6 +86,7 @@ function draw(s) {
   $('i-read').disabled = busy;
   $('i-days').hidden = $('i-start').hidden = s.phase !== 'ready';
   if (s.phase !== 'ready') $('i-more').hidden = true;
+  $('i-see').hidden = s.phase !== 'done' || !s.copied;
   $('i-cancel').hidden = $('i-progress').hidden = !busy;
   if (s.phase === 'reading') { $('i-progress').max = s.total || 1; $('i-progress').value = s.done; message(s.total ? `Leyendo fechas: ${s.done} de ${s.total}` : `Buscando fotos: ${s.done}`); }
   if (s.phase === 'copying') { $('i-progress').max = s.totalBytes; $('i-progress').value = s.bytes; message(`Copiando y verificando: ${s.done} de ${s.total} archivos, ${size(s.bytes)} de ${size(s.totalBytes)}`); }
@@ -115,15 +117,14 @@ async function poll() {
 
 export function setupImport(options) {
   ({ api, onDone } = options);
-  $('import').onclick = action(async () => {
+  const open = action(async () => {
     $('i-dest').value = localStorage.getItem('import-dest') ?? $('path').value;
     $('i-backup').value = localStorage.getItem('import-backup') ?? '';
-    $('importer').showModal();
     message('');
     const cards = await findCards();
     await poll();
     // Con una sola tarjeta o cámara y el destino ya sabido, no hay nada que preguntar.
-    if (cards.length === 1 && localStorage.getItem('import-dest') && $('importer').open && !$('i-read').disabled) {
+    if (cards.length === 1 && localStorage.getItem('import-dest') && !$('importer').hidden && !$('i-read').disabled) {
       choose(cards[0]);
       $('i-form').requestSubmit();
     }
@@ -153,7 +154,7 @@ export function setupImport(options) {
     count();
   };
   $('i-form').addEventListener('input', stale);
-  $('i-close').onclick = () => $('importer').close();
   watch();
   setInterval(watch, 5000);
+  return { open };
 }
