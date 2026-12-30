@@ -775,7 +775,7 @@ export const TEXTS = {
   'Recorte': 'Crop',
   'Quita manchas y cosas pequeñas': 'Removes spots and small things',
   'Corrector': 'Healing',
-  'Pintar': 'Paint',
+  'Borrador': 'Eraser',
   'También con Alt': 'Also with Alt',
   'Suavidad': 'Feather',
   'Intensidad': 'Strength',
