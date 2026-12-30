@@ -133,6 +133,8 @@ Section
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   Call RemoveOld
+  ; Que Windows vuelva a leer el icono: guarda el de la versión anterior.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   Call Reopen
 SectionEnd
 

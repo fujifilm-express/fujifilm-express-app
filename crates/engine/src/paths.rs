@@ -85,6 +85,32 @@ pub fn removable_drives() -> Vec<Value> {
     Vec::new()
 }
 
+/// Da a la ventana el icono grande del ejecutable, guardado con el número `id`. Sin él, la barra de tareas enseña el que Windows
+/// tenga guardado, que tras una actualización puede ser el anterior.
+#[cfg(windows)]
+pub fn taskbar_icon(window: isize, id: u16) {
+    use windows_sys::Win32::{
+        System::LibraryLoader::GetModuleHandleW,
+        UI::WindowsAndMessaging::{
+            GetSystemMetrics, ICON_BIG, IMAGE_ICON, LR_SHARED, LoadImageW, SM_CXICON, SM_CYICON,
+            SendMessageW, WM_SETICON,
+        },
+    };
+    unsafe {
+        let icon = LoadImageW(
+            GetModuleHandleW(std::ptr::null()),
+            id as usize as *const u16,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXICON),
+            GetSystemMetrics(SM_CYICON),
+            LR_SHARED,
+        );
+        if !icon.is_null() {
+            SendMessageW(window as _, WM_SETICON, ICON_BIG as usize, icon as isize);
+        }
+    }
+}
+
 /// Abre un fichero con el programa que el sistema le tiene asignado, o arranca un ejecutable.
 #[cfg(windows)]
 pub fn open(file: &Path) -> Result<()> {

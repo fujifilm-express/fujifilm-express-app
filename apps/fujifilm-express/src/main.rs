@@ -81,7 +81,7 @@ fn main() {
             let app = App::new(&data, 4171, Some(native))
                 .unwrap_or_else(|e| fatal(&format!("No puedo abrir la biblioteca: {e}")));
             tauri.manage(app);
-            WebviewWindowBuilder::new(
+            let window = WebviewWindowBuilder::new(
                 tauri,
                 "main",
                 WebviewUrl::CustomProtocol("fuji://localhost/".parse()?),
@@ -92,6 +92,13 @@ fn main() {
             .maximized(true)
             .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
             .build()?;
+            #[cfg(windows)]
+            paths::taskbar_icon(
+                window.hwnd()?.0 as isize,
+                tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID,
+            );
+            #[cfg(not(windows))]
+            let _ = window;
             Ok(())
         })
         .on_window_event(|w, e| {

@@ -69,9 +69,12 @@ pub fn signed_checksum(
     let signature = minisign_verify::Signature::decode(signature.trim()).map_err(bad)?;
     key.verify(sums.as_bytes(), &signature, false)
         .map_err(bad)?;
-    // El comentario conserva el nombre antiguo de la app: es el que esperan las versiones 0.4 a 0.6.
-    // Impide hacer pasar una versión antigua, también firmada, por la nueva.
-    if signature.trusted_comment() != format!("fuji-companion {version} SHA256SUMS.txt") {
+    // Las versiones hasta la 0.31.0 solo aceptan el nombre antiguo de la app, así que se sigue firmando con él.
+    // El comentario impide hacer pasar una versión antigua, también firmada, por la nueva.
+    if !["fuji-companion", "fujifilm-express"]
+        .iter()
+        .any(|app| signature.trusted_comment() == format!("{app} {version} SHA256SUMS.txt"))
+    {
         return err("La firma es de otra versión. No se ha instalado nada");
     }
     sums.lines()
