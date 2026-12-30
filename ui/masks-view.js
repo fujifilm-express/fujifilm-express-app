@@ -7,7 +7,7 @@ const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** `find` busca el cielo o el sujeto. `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
-export function setupMasks({ edit, view, base, refresh, sync, settle, find }) {
+export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, find }) {
   let sel = null, fresh = false, erase = false, pointer = null, drawing = false;
   const list = () => edit()?.masks ?? [], current = () => (sel === null ? null : list()[sel] ?? null);
   const long = () => Math.max(base().width, base().height);
@@ -31,7 +31,7 @@ export function setupMasks({ edit, view, base, refresh, sync, settle, find }) {
     if (!view() || !base()) return;
     if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} máscaras por foto.`; return; }
     if ($('r-crop-toggle').getAttribute('aria-pressed') === 'true') $('r-crop-toggle').click();
-    const auto = b.dataset.mask === 'auto', photo = base();
+    const auto = b.dataset.mask === 'auto', photo = photoNow();
     $('r-status').textContent = '';
     if (auto) {
       b.disabled = true;
@@ -39,7 +39,7 @@ export function setupMasks({ edit, view, base, refresh, sync, settle, find }) {
       let failed = '';
       try { await find(b.dataset.what); } catch (e) { failed = e.message; }
       b.disabled = false;
-      if (base() !== photo) return; // ya es otra foto
+      if (photoNow() !== photo) return; // ya es otra foto
       $('r-status').textContent = failed;
       if (failed) return;
     }
