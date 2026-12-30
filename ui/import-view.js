@@ -1,4 +1,5 @@
 import { locale, tr } from './i18n.js';
+import { icon } from './icons.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toLocaleString(locale, { maximumFractionDigits: 1 })} GB` : `${Math.ceil(b / 1e6)} MB`);
@@ -30,43 +31,71 @@ function stale() {
 }
 function outdated() {
   $('i-days').hidden = $('i-start').hidden = $('i-more').hidden = $('i-left').hidden = true;
+  $('i-read').hidden = false;
   message(tr('Has cambiado el origen o el destino: pulsa Buscar fotos.'));
 }
+/** Elige de dónde importar. Con el destino ya sabido, busca sin preguntar más. */
 function choose(c) {
-  camera = c.camera ? c : null;
-  $('i-source').value = label(c);
+  camera = c?.camera ? c : null;
+  $('i-source').value = c ? label(c) : '';
   message('');
   stale();
+  able();
+  if (c && $('i-dest').value) $('i-form').requestSubmit();
+}
+function able() {
+  const from = $('i-source').value;
+  $('i-read').disabled = busy || !from;
+  for (const b of $('i-cards').querySelectorAll('.choice')) { b.disabled = busy; b.setAttribute('aria-pressed', b.value === from); }
 }
 const message = (t, isError) => { $('i-message').textContent = t; $('i-message').className = isError ? 'warn' : ''; };
 const action = (fn) => async (e) => { e?.preventDefault(); try { await fn(); } catch (err) { message(err.message, true); } };
 
+// Lo conectado, tal como está dibujado. Con la ventana abierta se mira cada poco: no hay que pedirlo.
+let drawn = null;
 async function findCards() {
-  $('i-cards').replaceChildren(el('span', 'dim', tr('Buscando tarjetas…')));
-  const cards = await api('/api/cards').catch(() => []);
+  const cards = await api('/api/cards').catch(() => []), now = JSON.stringify(cards);
   notice(cards);
+  if (now === drawn) return cards;
+  drawn = now;
   $('i-cards').replaceChildren(...cards.map((c) => {
-    const b = el('button', '', c.camera ? label(c) : `${c.path} ${c.name} (${size(c.size)})`);
-    b.type = 'button';
-    b.onclick = () => choose(c);
+    const b = el('button', 'choice');
+    Object.assign(b, { type: 'button', value: label(c), onclick: () => choose(c) });
+    b.append(icon(c.camera ? 'camera' : 'card'), el('strong', '', c.camera ? c.name : c.name || c.path), el('span', '', c.camera ? tr('Por cable') : [c.name && c.path, size(c.size)].filter(Boolean).join(' · ')));
     return b;
   }));
-  if (!cards.length) $('i-cards').append(el('span', 'dim', tr('No detecto ninguna tarjeta ni cámara. Conecta la tarjeta con un lector, o la cámara por cable, encendida y en modo USB CARD READER.')));
-  const again = el('button', '', tr('Volver a buscar'));
-  again.type = 'button';
-  again.onclick = findCards;
-  $('i-cards').append(again);
+  if (!cards.length) {
+    const none = el('div', 'nothing');
+    none.append(icon('camera'), el('strong', '', tr('Conecta la cámara o una tarjeta')), el('span', '', tr('La cámara, encendida y en modo USB CARD READER.')));
+    $('i-cards').append(none);
+  }
+  able();
   return cards;
 }
+/** Con una sola tarjeta o cámara y nada a medias, no hay nada que preguntar. */
+async function lookAround() {
+  const before = drawn, cards = await findCards();
+  if (cards.length === 1 && before !== drawn && idle && !busy && $('importer').open && $('i-from').hidden && localStorage.getItem('import-dest')) choose(cards[0]);
+}
 
-// Con una tarjeta o cámara conectada, sale arriba un atajo para importar de ella.
+// En la cabecera, un atajo para importar de lo conectado y, con la ventana cerrada, cómo va.
+let busy = false, idle = true, unseen = false;
 function notice(cards) {
+  if (busy || unseen) return;
   $('import-now').hidden = !cards.length;
   $('import-now').textContent = cards.length === 1 ? tr`Importar de ${cards[0].camera ? cards[0].name : cards[0].path}` : tr('Importar');
 }
+function progress(s) {
+  if (s.phase === 'copying') $('import-now').textContent = tr`Importando ${Math.floor(100 * s.bytes / (s.totalBytes || 1))} %`;
+  else if (unseen) $('import-now').textContent = s.phase === 'failed' || s.pending ? tr('Revisa la importación') : plural(s.shots.length, tr('foto importada'), tr('fotos importadas'));
+  else return;
+  $('import-now').hidden = false;
+}
 async function watch() {
-  // En Cámara ni en Importar se mira: podría estorbar a quien está hablando con ella.
-  if (document.hidden || polling || ['camera', 'import'].includes(document.body.dataset.tab) || document.querySelector('dialog[open]')) return;
+  // En Cámara no se mira, ni mientras se busca o se copia: podría estorbar a quien está hablando con ella.
+  if (document.hidden || polling || busy) return;
+  if ($('importer').open) { if (idle) await lookAround(); else if ($('i-days').hidden) await findCards(); return; }
+  if (document.body.dataset.tab === 'camera' || document.querySelector('dialog[open]')) return;
   notice(await api('/api/cards').catch(() => []));
 }
 
@@ -105,11 +134,15 @@ function count() {
 }
 
 function draw(s) {
-  const busy = s.phase === 'reading' || s.phase === 'copying';
-  $('i-read').disabled = busy;
+  const was = busy;
+  busy = s.phase === 'reading' || s.phase === 'copying'; idle = s.phase === 'idle';
+  if (was && !busy && !$('importer').open) unseen = s.phase === 'failed' || s.phase === 'done';
+  progress(s);
+  $('i-read').hidden = s.phase === 'ready' || busy;
   // Al copiar, los campos dicen adónde va: no se pueden cambiar.
   for (const x of $('i-form').querySelectorAll('input, [data-pick]')) x.disabled = s.phase === 'copying';
-  for (const x of $('i-cards').querySelectorAll('button')) x.disabled = s.phase === 'copying';
+  $('i-other').hidden = busy || !$('i-from').hidden;
+  able();
   $('i-days').hidden = $('i-start').hidden = s.phase !== 'ready';
   if (s.phase !== 'ready') $('i-more').hidden = $('i-left').hidden = true;
   $('i-see').hidden = s.phase !== 'done' || !s.copied;
@@ -136,18 +169,21 @@ function draw(s) {
   }
 }
 
+/** Sigue lo que esté haciendo el motor. Verdadero si había algo en marcha. */
 async function poll() {
-  if (polling) return;
+  if (polling) return true;
   polling = true;
+  let ran = false;
   try {
     let s, worked = false;
     do {
       s = await api('/api/import');
       draw(s);
       if (s.phase === 'copying') worked = true;
-      if (s.phase === 'reading' || s.phase === 'copying') await new Promise((r) => setTimeout(r, 400)); else break;
+      if (s.phase === 'reading' || s.phase === 'copying') { ran = true; await new Promise((r) => setTimeout(r, 400)); } else break;
     } while (true);
     if (s.phase === 'done' && s.copied && worked) await onDone($('i-dest').value);
+    return ran;
   } finally { polling = false; }
 }
 
@@ -155,17 +191,31 @@ export function setupImport(options) {
   ({ api, onDone } = options);
   $('i-see').onclick = () => options.onSee(shots);
   const open = action(async () => {
-    $('i-dest').value = localStorage.getItem('import-dest') ?? $('path').value;
-    $('i-backup').value = localStorage.getItem('import-backup') ?? '';
-    message('');
-    const cards = await findCards();
-    await poll();
-    // Con una sola tarjeta o cámara y el destino ya sabido, no hay nada que preguntar.
-    if (cards.length === 1 && localStorage.getItem('import-dest') && !$('importer').hidden && !$('i-read').disabled) {
-      choose(cards[0]);
-      $('i-form').requestSubmit();
+    if ($('importer').open) return;
+    $('importer').showModal();
+    if (busy) return; // ya se ve cómo va
+    const news = unseen;
+    unseen = false;
+    if (!news) {
+      $('i-dest').value = localStorage.getItem('import-dest') ?? $('path').value;
+      $('i-backup').value = localStorage.getItem('import-backup') ?? '';
+      $('i-twice').open = !!$('i-backup').value;
+      $('i-source').value = ''; camera = null;
+      $('i-from').hidden = true; $('i-other').hidden = false;
+      message('');
     }
+    if (await poll() || news) return;
+    draw({ phase: 'idle' }); // lo que quedó de otra vez no cuenta
+    drawn = null;
+    await lookAround();
   });
+  $('i-close').onclick = () => $('importer').close();
+  $('i-other').onclick = () => {
+    choose(null);
+    $('i-from').hidden = false; $('i-other').hidden = true;
+    const pick = $('i-from').querySelector('[data-pick]');
+    if (pick.hidden) $('i-source').focus(); else pick.click();
+  };
   $('i-form').onsubmit = action(async () => {
     asked = FIELDS.map((id) => $(id).value);
     localStorage.setItem('import-dest', $('i-dest').value);
@@ -191,8 +241,8 @@ export function setupImport(options) {
     }
     count();
   };
-  $('i-form').addEventListener('input', stale);
-  watch();
-  setInterval(watch, 5000);
+  $('i-form').addEventListener('input', () => { stale(); able(); });
+  const again = async () => { await watch(); setTimeout(again, $('importer').open ? 2000 : 5000); };
+  again();
   return { open };
 }

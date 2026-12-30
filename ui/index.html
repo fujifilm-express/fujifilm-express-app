@@ -64,22 +64,6 @@
     <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
   </div>
 </main>
-<div id="importer" class="page" hidden>
-  <div class="bar"><h2>Importar</h2></div>
-  <div id="i-cards"></div>
-  <form id="i-form" class="block">
-    <label>Tarjeta o cámara<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
-    <div class="with"><label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir…</button></div>
-    <div class="with"><label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir…</button></div>
-    <button id="i-read">Buscar fotos</button>
-  </form>
-  <div id="i-days" hidden></div>
-  <label id="i-left" class="check" hidden><input type="checkbox" id="i-gone"> <span></span></label>
-  <label id="i-more" class="check" hidden><input type="checkbox" id="i-again"> <span></span></label>
-  <p id="i-message" role="status"></p>
-  <progress id="i-progress" hidden></progress>
-  <div class="row"><button id="i-start" class="main" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button> <button id="i-see" class="main" hidden></button></div>
-</div>
 <div id="exporter" class="page" hidden>
   <div class="bar"><h2>Exportar</h2></div>
   <div id="x-chosen"></div>
@@ -179,6 +163,21 @@
     <div id="y-tray"><div id="y-find"><div id="y-from" class="segments" role="group" aria-label="Fotos" hidden><button type="button" id="y-picked">Elegidas</button><button type="button" id="y-library">Biblioteca</button></div><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="JPG">JPEG</option><option value="">Todas</option><option value="RAF">RAF</option><option value="fresh">Sin exportar</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" class="quiet" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span><button type="button" id="y-big" data-icon="expand" aria-label="Ampliar las fotos"></button></div><div id="y-photos"></div></div>
   </div>
 </section>
+<dialog id="importer" class="modal">
+  <div class="bar"><h2>Importar</h2><button type="button" id="i-close" aria-label="Cerrar" data-icon="close"></button></div>
+  <div id="i-cards" class="choices"></div>
+  <form id="i-form">
+    <div id="i-from" class="with" hidden><label>Importar desde<input id="i-source" placeholder="E:\" spellcheck="false"></label><button type="button" data-pick="i-source" hidden>Elegir…</button></div>
+    <div class="with"><label>Copiar a<input id="i-dest" title="En carpetas AAAA\AAAA-MM-DD" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir…</button></div>
+    <details id="i-twice"><summary>Segunda copia</summary><div class="with"><label>Copiar también a<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir…</button></div></details>
+  </form>
+  <div id="i-days" hidden></div>
+  <label id="i-left" class="check" hidden><input type="checkbox" id="i-gone"> <span></span></label>
+  <label id="i-more" class="check" hidden><input type="checkbox" id="i-again"> <span></span></label>
+  <p id="i-message" role="status"></p>
+  <progress id="i-progress" hidden></progress>
+  <div class="foot"><button type="button" id="i-other" class="quiet first" data-icon="folder">Desde una carpeta</button><button id="i-read" form="i-form">Buscar fotos</button><button type="button" id="i-cancel" hidden>Cancelar</button><button type="button" id="i-start" class="main" hidden>Importar</button><button type="button" id="i-see" class="main" hidden></button></div>
+</dialog>
 <dialog id="y-create" class="modal">
   <form id="n-form">
     <div class="bar"><h2>Nuevo layout</h2><button type="button" id="n-close" aria-label="Cerrar" data-icon="close"></button></div>

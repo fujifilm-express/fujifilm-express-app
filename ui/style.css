@@ -16,7 +16,7 @@ body>header>button{flex:none;white-space:nowrap}
 #folder{margin-left:var(--s2);max-width:240px;overflow:hidden;white-space:nowrap}
 #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}
 #import-now,#update.new{border-color:var(--accent);color:var(--accent)}
-body:not([data-tab=photos]) #folder,body:is([data-tab=camera],[data-tab=import]) #import-now{display:none!important}body:is([data-tab=layouts],[data-tab=retouch],[data-tab=export]) #status{visibility:hidden}
+body:not([data-tab=photos]) #folder,body[data-tab=camera] #import-now{display:none!important}body:is([data-tab=layouts],[data-tab=retouch],[data-tab=export]) #status{visibility:hidden}
 #open{display:flex;gap:6px;padding:var(--s1)}#open button{background:var(--raised)}#open input{width:min(420px,70vw)}
 main{flex:1;display:flex;min-height:0}
 
@@ -114,9 +114,9 @@ main{flex:1;display:flex;min-height:0}
 #cam{flex:1;min-height:0;display:flex}
 #cam-nav{flex:none;width:min(var(--cam,200px),30vw);padding:var(--s3) var(--s2);background:var(--panel);border-right:1px solid var(--line)}
 #cam-nav button{display:flex;justify-content:flex-start;width:100%;margin-bottom:2px;background:none;border-color:transparent;color:var(--dim)}#cam-nav button:hover{color:var(--text)}#cam-nav button[aria-current=page]{background:var(--raised);color:var(--text)}
-#i-cards{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);max-width:760px;margin-bottom:var(--s4)}
-#i-days{max-width:760px;max-height:40vh;margin-bottom:var(--s3);overflow:auto}#i-message{overflow-wrap:anywhere;user-select:text}#i-progress{max-width:760px;margin-bottom:var(--s3)}
-.day{display:grid;grid-template-columns:var(--check) 150px 150px 1fr;align-items:center;gap:var(--s1) var(--s3);margin:0;padding:var(--s2) 0;border-bottom:1px solid var(--line);color:var(--text);font-size:var(--f3);cursor:pointer}.day .warn{grid-column:2/-1}
+#importer{width:min(560px,100vw - 32px)}#i-cards .choice{width:100%}#i-cards .choice[aria-pressed=true] svg{color:var(--accent)}#i-cards>.nothing{grid-column:1/-1;display:grid;justify-items:center;gap:var(--s2);padding:var(--s4);border:1px dashed var(--edge);border-radius:var(--r2);color:var(--dim);text-align:center}#i-cards>.nothing svg{width:28px;height:28px}#i-twice{margin-bottom:var(--s3)}#i-twice .with{margin-top:var(--s2)}
+#i-days{max-height:36vh;margin-bottom:var(--s3);overflow:auto}#i-message{overflow-wrap:anywhere;user-select:text}#i-progress{width:100%;margin-bottom:var(--s3)}
+.day{display:grid;grid-template-columns:var(--check) 1fr auto;align-items:center;gap:var(--s1) var(--s3);margin:0;padding:var(--s2) 0;border-bottom:1px solid var(--line);color:var(--text);font-size:var(--f3);cursor:pointer}.day .dim{grid-column:2/-1;font-size:var(--f2)}.day .dim:empty{display:none}
 .sheet{overflow-x:auto}#p-table{min-width:1040px;table-layout:fixed}#p-table thead th{font-size:var(--f4)}#p-table thead select{width:100%;margin-top:5px;font-size:var(--f3);font-weight:400}#p-table thead .name{margin-top:5px}
 #p-notes{color:var(--warn);padding-left:18px}
 #k-table,#k-in{min-width:640px}#camera .block{max-width:1100px}#camera :is(th,td):first-child{width:80px}#camera td .check{margin:0}#k-in .title{width:100%}#camera .sheet{margin-bottom:var(--s3)}

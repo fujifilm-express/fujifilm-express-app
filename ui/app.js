@@ -646,7 +646,7 @@ function chosen() {
 const change = () => showTab('photos');
 const layouts = setupLayouts({ chosen, api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, done: load, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
 const exporter = setupExport({ api, state, src, chosen, change, say, frame: (photos) => openLayout(photos), folder: () => exportFolder(), done: () => load() });
-const SECTIONS = { import: $('importer'), photos: document.querySelector('main'), retouch: $('no-retouch'), layouts: $('layouts'), export: $('exporter'), camera: $('cam') };
+const SECTIONS = { photos: document.querySelector('main'), retouch: $('no-retouch'), layouts: $('layouts'), export: $('exporter'), camera: $('cam') };
 const PANES = {
   book: () => drawBook(state, { show: showRecipe, src }),
   planner: async () => drawPlanner(await api('/api/slots')),
@@ -668,7 +668,6 @@ function startRetouch() {
 }
 function drawMount() { drawChosen($('y-chosen'), chosen(), { src, change }); }
 const STEPS = {
-  import: () => importing.open(),
   photos: () => { state.work = null; state.follow = false; render(); }, // por si C1–C7 ha cambiado
   retouch: startRetouch,
   layouts: async () => { drawMount(); await layouts.sync(); },
@@ -686,6 +685,7 @@ addEventListener('leave-app', async () => {
 });
 /** Cambia de paso. En Cámara, `part` elige el apartado; si no, sigue en el último. */
 async function showTab(name, part, photo = null) {
+  if (name === 'import') return importing.open(); // una ventana sobre el paso en el que se esté
   if (name !== 'layouts' && layouts.editing() && !await layouts.leave()) return;
   if (document.body.dataset.tab === 'retouch' && !await leaveDocked()) return;
   document.body.dataset.tab = name;
@@ -713,6 +713,7 @@ $('l-layout').onclick = inLoupe((p) => { state.work = [p.id]; $('loupe').close()
 const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }),
   // Lo recién importado, sin nada más que lo tape.
   onSee: (shots) => {
+    $('importer').close();
     for (const id of FILTERS) $(id).value = '';
     $('f-warn').checked = false;
     Object.assign(state, { recipe: null, version: null, album: null, tag: null, recent: new Set(shots) });
