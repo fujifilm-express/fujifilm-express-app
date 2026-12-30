@@ -109,6 +109,8 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "darkroom-view.js",
     "darkroom-recipe.js",
     "darkroom.css",
+    "retouch-strips.js",
+    "retouch-worker.js",
     "recipe-groups.js",
     "recipes-side.js",
     "filter-bar.js",

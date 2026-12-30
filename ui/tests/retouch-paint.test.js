@@ -36,6 +36,15 @@ test('lo guardado da lo mismo que calcularlo todo, se cambie lo que se cambie', 
   maps = { sky: { ...map(), v: map().v.reverse() } }; turn++; check('otra foto', 1);
   edit.masks.shift(); check('borrada', 1); check('ninguna elegida', null);
 });
+test('los degradados desplegados son los de `weigher`', () => { // con 1 de margen: se redondean `full` y el resultado
+  const all = { x: 0, y: 0, w: W, h: H };
+  for (const own of [{ type: 'linear', x0: 0.1, y0: 0.2, x1: 0.8, y1: 0.7 }, { type: 'radial', x: 0.4, y: 0.6, rx: 0.4, ry: 0.2, angle: 35, feather: 0.6 }, { type: 'radial', x: 0.5, y: 0.5, rx: 0.2, ry: 0.2, angle: 0, feather: 0, invert: true }]) {
+    const m = { ...own, tone: { exposure: -4 } }, data = new Uint8ClampedArray(W * H * 4).fill(200), full = new Uint8ClampedArray(4).fill(200), f = weigher(m, W, H);
+    applyTone(full, 4, m.tone);
+    applyMasks(data, size, 0, size, all, [m]);
+    for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) assert.ok(Math.abs(data[4 * (y * W + x)] - (200 + (full[0] - 200) * f(x + 0.5, y + 0.5))) <= 1, `${own.type} ${x},${y}`);
+  }
+});
 test('los pesos de la vista son los de cada punto', () => {
   const m = start().masks[0], data = Uint8ClampedArray.from({ length: W * H * 4 }, () => 100), all = { x: 0, y: 0, w: W, h: H }, sky = map(), f = weigher(m, W, H, sky);
   applyMasks(data, size, 0, size, all, [m], null, { sky });

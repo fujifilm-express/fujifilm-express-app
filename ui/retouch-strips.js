@@ -1,0 +1,105 @@
+// Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
+import { blursFor, lumaOf } from './detail.js';
+
+/** Franjas de `h` filas, casi iguales. */
+export function split(h, count) {
+  const n = Math.max(1, Math.min(count, h));
+  return Array.from({ length: n }, (_, i) => { const y = Math.round(h * i / n); return { y, h: Math.round(h * (i + 1) / n) - y }; });
+}
+
+/** Prepara las máscaras para mandarlas: de cada trazo, solo los puntos nuevos. */
+export function packMasks() {
+  const ids = new WeakMap();
+  let count = 0, sent = new Map();
+  const idOf = (o) => { if (!ids.has(o)) ids.set(o, ++count); return ids.get(o); };
+  return (list) => {
+    const now = new Map();
+    const out = list.map((m) => {
+      const { strokes, ...rest } = m;
+      return { id: idOf(m), rest, strokes: strokes?.map((s) => {
+        if (s.p.length < (sent.get(idOf(s)) ?? 0)) ids.delete(s); // un trazo solo crece; si no, es otro
+        const id = idOf(s), from = sent.get(id) ?? 0, { p, ...own } = s;
+        now.set(id, p.length);
+        return { id, own, from, p: p.slice(from) };
+      }) };
+    });
+    sent = now;
+    return out;
+  };
+}
+/** El otro lado: conserva las mismas máscaras y trazos de una vez a otra, y con ellos lo que ya estaba calculado. */
+export function keepMasks() {
+  let masks = new Map(), strokes = new Map();
+  return {
+    read(list) {
+      const m2 = new Map(), s2 = new Map();
+      const out = list.map(({ id, rest, strokes: own }) => {
+        const m = masks.get(id) ?? {};
+        for (const k in m) delete m[k];
+        Object.assign(m, rest);
+        if (own) m.strokes = own.map((s) => {
+          const kept = strokes.get(s.id) ?? { p: [] };
+          Object.assign(kept, s.own);
+          if (s.p.length) kept.p.push(...s.p);
+          s2.set(s.id, kept);
+          return kept;
+        });
+        m2.set(id, m);
+        return m;
+      });
+      masks = m2; strokes = s2;
+      return out;
+    },
+  };
+}
+
+const mapIds = new WeakMap(); // lo encontrado en cada foto, para mandarlo una vez
+let mapCount = 0;
+const mapId = (m) => { if (!m) return 0; if (!mapIds.has(m)) mapIds.set(m, ++mapCount); return mapIds.get(m); };
+
+const LIMIT = 8000; // ms sin respuesta para darlos por perdidos
+const start = () => new Worker(new URL('./retouch-worker.js', import.meta.url), { type: 'module' });
+/** `live` dice si se puede contar con ellos. Hasta que respondan, o si fallan, la foto se calcula como siempre. */
+export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 4) - 1)), make = start } = {}) {
+  let team = [], live = false, next = 0, photo = {}, shown = '', source = null;
+  const pack = packMasks();
+  const waiting = new Map();
+  const fail = () => { live = false; for (const w of waiting.values()) { clearTimeout(w.timer); w.no(new Error('retouch-worker')); } waiting.clear(); for (const w of team) w.terminate(); team = []; };
+  const ask = (w, m, move = []) => new Promise((yes, no) => { const id = ++next; waiting.set(id, { yes, no, timer: setTimeout(fail, LIMIT) }); w.postMessage({ ...m, id }, move); });
+  try {
+    team = Array.from({ length: count }, make);
+    for (const w of team) {
+      w.onmessage = ({ data }) => { const job = waiting.get(data.id); if (!job) return; clearTimeout(job.timer); waiting.delete(data.id); job.yes(data.data); };
+      w.onerror = w.onmessageerror = fail;
+    }
+    Promise.all(team.map((w) => ask(w, { what: 'ready', count }))).then(() => { live = true; }, () => {});
+  } catch { fail(); }
+  const join = (rows, parts, w) => { const all = new Uint8ClampedArray(parts.reduce((n, p) => n + p.length, 0)); rows.forEach((r, i) => all.set(parts[i], r.y * w * 4)); return all; };
+  return {
+    get live() { return live; },
+    /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar. */
+    async draw({ key, pixels, bent, edit, masks, place, maps = {}, tint, ...job }) {
+      const [base, degrees, frame, win] = place, rows = split(win.h, team.length), long = Math.max(base.w, base.h);
+      const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.y, h: r.h })))), slice = (data, r, k) => data.slice(r.y * win.w * k, (r.y + r.h) * win.w * k);
+      const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
+      if (photo.key !== key) {
+        if (bent && source !== bent.key) { const data = bent.pixels(); for (const w of team) w.postMessage({ what: 'source', data }); source = bent.key; }
+        // Lo que gira cada uno se lo queda; `whole` solo hace falta para el detalle.
+        const parts = bent ? await each((part) => ({ what: 'warp', at: [base, degrees, frame, part] })) : null, data = parts ? null : pixels();
+        if (data) give('strip', data, 4);
+        photo = { key, whole: () => data ?? join(rows, parts, win.w), blurs: new Set() };
+      }
+      // Cada desenfoque se hace una vez por foto, entero, y luego cada franja usa su parte.
+      const need = blursFor(edit, long).filter((k) => !photo.blurs.has(k));
+      if (need.length) {
+        const own = photo, luma = lumaOf(own.whole(), 4), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', luma, kind, w: win.w, h: win.h, long })));
+        need.forEach((kind, i) => { give(kind, done[i], 1); own.blurs.add(kind); });
+      }
+      const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
+      shown = seen;
+      const parts = await each((part) => ({ what: 'draw', masks: list, tint: tint ? masks.indexOf(tint) : -1, ...(fresh && { maps: { ...maps } }), job: { ...job, edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
+      return join(rows, parts, win.w);
+    },
+    clear() { photo = {}; source = null; for (const w of team) w.postMessage({ what: 'clear' }); },
+  };
+}

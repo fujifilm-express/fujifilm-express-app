@@ -54,11 +54,14 @@ export function blur(src, w, h, sigma) {
   }
   return big;
 }
+/** Los desenfoques que hacen falta para un detalle, y el de cada uno. Solo dependen de la foto. */
+export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity ? ['wide'] : [])];
+export const blurred = (luma, kind, w, h, long) => blur(luma, w, h, long * (kind === 'fine' ? FINE : WIDE));
 /** Aplica el detalle, en el mismo búfer. `long` es el lado largo de la foto entera a esta escala; `kept` guarda los desenfoques de estos píxeles. */
 export function applyDetail(data, channels, w, h, long, e, kept = {}) {
   const px = new Uint8Array(data.buffer, data.byteOffset, data.length), S = (e.sharpen ?? 0) / 100 * 1.6, N = (e.denoise ?? 0) / 100, C = (e.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
-  const L = kept.luma ??= lumaOf(px, channels), tiny = long * FINE;
-  const A = (S || N) && tiny >= 0.25 ? kept.fine ??= blur(L, w, h, tiny) : null, B = C ? kept.wide ??= blur(L, w, h, long * WIDE) : null;
+  const L = kept.luma ??= lumaOf(px, channels);
+  const [A, B] = ['fine', 'wide'].map((k) => (blursFor(e, long).includes(k) ? kept[k] ??= blurred(L, k, w, h, long) : null));
   if (!A && !B) return data;
   for (let n = 0, i = 0; n < L.length; n++, i += channels) {
     let d = 0;

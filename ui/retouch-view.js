@@ -9,6 +9,7 @@ import { setupMix } from './mix-view.js';
 import { setupCurve } from './curve-view.js';
 import { setupMasks } from './masks-view.js';
 import { setupPace, setupPaint } from './retouch-paint.js';
+import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill } from './sliders.js';
 import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, turned } from './develop.js';
@@ -16,8 +17,8 @@ import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameS
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
-const paint = setupPaint(), pace = setupPace(), film = document.createElement('canvas');
-let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
+const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = document.createElement('canvas');
+let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
@@ -161,48 +162,65 @@ function pixelsOf(photo, key) {
   if (flat.key !== key) flat = { key, data: photo.getContext('2d').getImageData(0, 0, photo.width, photo.height).data };
   return flat.data;
 }
+/** Pinta lo que haya que ver. Las cuentas van en franjas fuera de este hilo, a su tamaño salvo al mover el encuadre; si no se puede, aquí mismo, bajándolo mientras se arrastra. */
 function draw(full) {
   clearTimeout(idle);
   if (!copies.length) return;
-  const started = performance.now(), e = before ? geometryOnly(edit) : edit, list = e.masks ?? [];
+  if (flying) { again = true; return; }
+  const live = strips.live, started = performance.now(), hid = before, e = hid ? geometryOnly(edit) : edit, list = e.masks ?? [];
   const cut = (photo) => { const f = frameSize(photo.width, photo.height, e); return [f, cropPixels(f, cropping ? null : e.crop)]; };
-  // Si cambia el encuadre hay que situar de nuevo todas las máscaras.
-  const now = JSON.stringify([turn, { ...geometryOnly(e), spots: null }, cropping]), drop = full === true ? 0 : pace.drop(!!shape && shape !== now && list.length > 0);
+  // Si cambia el encuadre hay que situar de nuevo todas las máscaras: es lo único que baja un escalón mientras se mueve.
+  const now = JSON.stringify([turn, { ...geometryOnly(e), spots: null, ...(cropping && { crop: null }) }, cropping]), moved = !!shape && shape !== now && list.length > 0;
+  const drop = full === true ? 0 : live ? +moved : pace.drop(moved);
   shape = now;
   const { n, win: crop, scale: z } = zoom.place(copies.map((c) => cut(c)[1]), whole, drop);
-  base = before ? copies[n] : spots.photo(copies, n);
-  [frame] = cut(base);
-  const degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: base.width, h: base.height };
-  view = { ...placing(size, degrees, frame, crop), w: crop.w, h: crop.h };
-  const at = list.indexOf(masks.current());
-  const data = paint.draw({
-    key: JSON.stringify([turn, n, degrees, frame, crop, !before && edit.spots]), edit: e, area: cut(base)[1], masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
+  const photo = hid ? copies[n] : spots.photo(copies, n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
+  const at = list.indexOf(masks.current()), healed = JSON.stringify([turn, n, !hid && edit.spots]), tint = hid ? null : masks.tinted(), next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
+  const key = JSON.stringify([healed, degrees, own, crop]);
+  // Los tiradores y el recuadro no esperan a la foto, salvo que cambie el encuadre: entonces van juntos.
+  const place = () => {
+    base = photo; frame = own; view = next;
+    $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
+    masks.draw(!cropping && !before); spots.draw(!before);
+    $('r-crop').hidden = !cropping;
+    if (!cropping) return;
+    const c = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    Object.assign($('r-crop').style, { left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` });
+  };
+  const job = {
+    key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps,
+    bent: (next.bent || degrees % 90 !== 0) && { key: healed, pixels: () => pixelsOf(photo, healed) },
     pixels() {
-      if (view.bent) return warp(pixelsOf(base, JSON.stringify([turn, n, !before && edit.spots])), size, degrees, frame, crop);
+      if (next.bent) return warp(pixelsOf(photo, healed), size, degrees, own, crop);
       film.width = crop.w; film.height = crop.h;
       const ctx = film.getContext('2d', { willReadFrequently: true });
       ctx.imageSmoothingQuality = 'high';
-      ctx.translate(frame.w / 2 - crop.x, frame.h / 2 - crop.y);
+      ctx.translate(own.w / 2 - crop.x, own.h / 2 - crop.y);
       ctx.rotate(degrees * Math.PI / 180);
-      if (frame.flip) ctx.scale(-1, 1);
-      ctx.drawImage(base, -base.width / 2, -base.height / 2);
+      if (own.flip) ctx.scale(-1, 1);
+      ctx.drawImage(photo, -photo.width / 2, -photo.height / 2);
       return ctx.getImageData(0, 0, crop.w, crop.h).data;
     },
-  });
-  const canvas = $('r-canvas');
-  if (canvas.width !== crop.w || canvas.height !== crop.h) { canvas.width = crop.w; canvas.height = crop.h; }
-  canvas.getContext('2d').putImageData(new ImageData(data, crop.w, crop.h), 0, 0);
-  if (!before && !masks.tinted()) drawHistogram($('r-histogram'), data);
-  // El lienzo se ajusta al hueco sin deformarse; el marco de recorte se coloca encima.
-  $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
-  masks.draw(!cropping && !before); spots.draw(!before);
-  $('r-crop').hidden = !cropping;
-  if (cropping) {
-    const c = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
-    Object.assign($('r-crop').style, { left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` });
+  };
+  const finish = (data) => {
+    const canvas = $('r-canvas');
+    if (canvas.width !== crop.w || canvas.height !== crop.h) { canvas.width = crop.w; canvas.height = crop.h; }
+    canvas.getContext('2d').putImageData(new ImageData(data, crop.w, crop.h), 0, 0);
+    if (!hid && !tint) drawHistogram($('r-histogram'), data);
+    placed = key;
+    place();
+  };
+  $('r-save').disabled = !drop && same(edit, saved);
+  if (!live) {
+    finish(paint.draw(job));
+    if (full === true) pace.rest(); else pace.took(performance.now() - started);
+    if (drop) idle = setTimeout(() => draw(true), 130);
+    return;
   }
-  if (full === true) pace.rest(); else pace.took(performance.now() - started);
-  if (drop) { $('r-save').disabled = false; idle = setTimeout(() => draw(true), 130); } else $('r-save').disabled = same(edit, saved);
+  if (placed === key && base) place();
+  const mine = turn;
+  flying = true;
+  strips.draw(job).then((data) => { if (mine !== turn || !copies.length) return; finish(data); if (drop && !again) idle = setTimeout(() => draw(true), 130); }, () => { again = true; }).finally(() => { flying = false; if (again) { again = false; refresh(); } });
 }
 
 /** Proporción elegida, en coordenadas normalizadas del marco. */
@@ -268,7 +286,7 @@ $('r-next').onclick = () => go(1);
 const leave = () => { if (same(edit, saved) || confirm(tr('¿Salir sin guardar el retoque?'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); spots.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); spots.clear(); turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
