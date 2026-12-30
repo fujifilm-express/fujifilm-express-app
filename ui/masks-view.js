@@ -1,10 +1,11 @@
 // Máscaras en la pantalla de retoque: elegirlas, moverlas sobre la foto y pintar.
+import { locale, tr } from './i18n.js';
 import { icon, iconButton } from './icons.js';
 import { MAX_MASKS } from './masks.js';
 import { fill } from './sliders.js';
 
 const $ = (id) => document.getElementById(id);
-const NAMES = { linear: 'Lineal', radial: 'Radial', brush: 'Pincel', sky: 'Cielo', subject: 'Sujeto' };
+const NAMES = { linear: tr('Lineal'), radial: tr('Radial'), brush: tr('Pincel'), sky: tr('Cielo'), subject: tr('Sujeto') };
 const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); n.setAttribute('class', cls); for (const k in at) n.setAttribute(k, at[k]); return n; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -31,13 +32,13 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   };
   for (const b of document.querySelectorAll('[data-mask]')) b.onclick = async () => {
     if (!view() || !base()) return;
-    if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} capas por foto.`; return; }
+    if (list().length >= MAX_MASKS) { $('r-status').textContent = tr`Caben ${MAX_MASKS} capas por foto.`; return; }
     leaveCrop();
     const auto = b.dataset.mask === 'auto', photo = photoNow();
     $('r-status').textContent = '';
     if (auto) {
       b.disabled = true;
-      $('r-status').textContent = `Buscando ${b.dataset.what === 'sky' ? 'el cielo' : 'el sujeto'}…`;
+      $('r-status').textContent = tr`Buscando ${b.dataset.what === 'sky' ? tr('el cielo') : tr('el sujeto')}…`;
       let failed = '';
       try { await find(b.dataset.what); } catch (e) { failed = e.message; }
       b.disabled = false;
@@ -62,17 +63,17 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       box.append(pick);
       if (!layer) return box;
       const tool = (name, label, fn) => { const b = iconButton(name, label, fn); b.classList.add('tool'); return b; };
-      const eye = iconButton(layer.off ? 'eye-off' : 'eye', `${layer.off ? 'Mostrar' : 'Ocultar'} ${text}`, () => { if (layer.off) delete layer.off; else layer.off = true; sync(); settle(); });
+      const eye = iconButton(layer.off ? 'eye-off' : 'eye', `${layer.off ? tr('Mostrar') : tr('Ocultar')} ${text}`, () => { if (layer.off) delete layer.off; else layer.off = true; sync(); settle(); });
       eye.classList.add('eye');
-      box.append(tool('copy', `Duplicar ${text}`, () => copy(n)), tool('trash', `Borrar ${text}`, () => drop(n)), eye);
+      box.append(tool('copy', tr`Duplicar ${text}`, () => copy(n)), tool('trash', tr`Borrar ${text}`, () => drop(n)), eye);
       return box;
     };
     // La última capa se aplica encima de las demás: va arriba, y la foto, abajo del todo.
     const rows = list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1, text = x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`; if (n === sel) names.on = text; return row(k, text, n, x); });
     const kept = $('r-masks').contains(document.activeElement) && document.activeElement.className.includes('eye') ? [...$('r-masks').querySelectorAll('.eye')].indexOf(document.activeElement) : -1;
-    $('r-masks').replaceChildren(...rows.reverse(), row('photo', 'Toda la foto', null));
+    $('r-masks').replaceChildren(...rows.reverse(), row('photo', tr('Toda la foto'), null));
     $('r-masks').querySelectorAll('.eye')[kept]?.focus();
-    $('r-layer').textContent = names.on ?? 'Toda la foto';
+    $('r-layer').textContent = names.on ?? tr('Toda la foto');
     $('r-mask').hidden = !m;
     if (!m) return;
     $('r-size-row').hidden = $('r-strokes').hidden = !paints(m);
@@ -84,7 +85,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     $('r-amount').value = Math.round((m.amount ?? 1) * 100);
     numbers();
   }
-  function numbers() { for (const k of ['size', 'feather', 'amount']) fill($(`r-${k}`)); $('rv-amount').textContent = `${$('r-amount').value} %`; $('rv-size').textContent = `${Number($('r-size').value).toLocaleString('es')} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
+  function numbers() { for (const k of ['size', 'feather', 'amount']) fill($(`r-${k}`)); $('rv-amount').textContent = `${$('r-amount').value} %`; $('rv-size').textContent = `${Number($('r-size').value).toLocaleString(locale)} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
   $('r-size').oninput = () => { numbers(); draw(true); };
   $('r-feather').oninput = () => { numbers(); const m = current(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
   $('r-feather').onchange = settle;
@@ -102,7 +103,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     sync(); settle();
   }
   function copy(n) {
-    if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} capas por foto.`; return; }
+    if (list().length >= MAX_MASKS) { $('r-status').textContent = tr`Caben ${MAX_MASKS} capas por foto.`; return; }
     list().splice(n + 1, 0, structuredClone(list()[n]));
     select(n + 1); sync(); settle();
   }
@@ -122,7 +123,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       const across = ([x, y], [mx, my], cls) => { const c = toView(mx + px * s / W, my + py * s / H), dx = c[0] - x, dy = c[1] - y, n = far / (Math.hypot(dx, dy) || 1); out.push(svg('line', cls, { x1: x - dx * n, y1: y - dy * n, x2: x + dx * n, y2: y + dy * n })); };
       across(a, [m.x0, m.y0], 'line'); across(b, [m.x1, m.y1], 'line soft');
       out.push(svg('line', 'hit', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'data-h': 'move' }), svg('line', 'line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
-      dot(a, 'a', 'Hasta aquí, todo el efecto'); dot(b, 'b', 'Desde aquí, nada');
+      dot(a, 'a', tr('Hasta aquí, todo el efecto')); dot(b, 'b', tr('Desde aquí, nada'));
     } else if (m.type === 'radial') {
       const c = toView(m.x, m.y), l = long(), t = m.angle * Math.PI / 180, W = base().width, H = base().height;
       const point = (x, y) => toView(m.x + (Math.cos(t) * x - Math.sin(t) * y) * l / W, m.y + (Math.sin(t) * x + Math.cos(t) * y) * l / H);
@@ -131,7 +132,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       const ring = (cls, f, at) => out.push(v.bent ? svg('path', cls, { d: bent(f), ...at }) : svg('ellipse', cls, { cx: c[0], cy: c[1], rx: m.rx * l * f, ry: m.ry * l * f, transform: `rotate(${turn} ${c[0]} ${c[1]})`, ...at }));
       ring('hit', 1, { 'data-h': 'move' }); ring('line', 1);
       if (m.feather < 0.98) ring('line soft', 1 - m.feather);
-      dot(e, 'x', 'Ancho y giro'); dot(s, 'y', 'Alto');
+      dot(e, 'x', tr('Ancho y giro')); dot(s, 'y', tr('Alto'));
     } else {
       out.push(svg('rect', 'area', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'paint' }));
       if (pointer) {

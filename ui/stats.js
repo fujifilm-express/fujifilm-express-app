@@ -1,9 +1,10 @@
 // Cálculo de estadísticas, sin interfaz. Recibe las fotos tal como las sirve /api/photos.
-const ISO_BINS = [[0, 200, 'Hasta 200'], [201, 400, '250–400'], [401, 800, '500–800'], [801, 1600, '1000–1600'], [1601, 3200, '2000–3200'], [3201, 6400, '4000–6400'], [6401, Infinity, 'Más de 6400']];
+import { tr } from './i18n.js';
+const ISO_BINS = [[0, 200, tr('Hasta 200')], [201, 400, '250–400'], [401, 800, '500–800'], [801, 1600, '1000–1600'], [1601, 3200, '2000–3200'], [3201, 6400, '4000–6400'], [6401, Infinity, tr('Más de 6400')]];
 // Límites en 1/s, de lento a rápido.
-const SPEED_BINS = [[0, 15, 'Más lenta de 1/15'], [15, 30, '1/15–1/29'], [30, 60, '1/30–1/59'], [60, 125, '1/60–1/124'], [125, 250, '1/125–1/249'], [250, 500, '1/250–1/499'],
-  [500, 1000, '1/500–1/999'], [1000, 2000, '1/1000–1/1999'], [2000, 4000, '1/2000–1/3999'], [4000, Infinity, '1/4000 o más']];
-const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const SPEED_BINS = [[0, 15, tr('Más lenta de 1/15')], [15, 30, '1/15–1/29'], [30, 60, '1/30–1/59'], [60, 125, '1/60–1/124'], [125, 250, '1/125–1/249'], [250, 500, '1/250–1/499'],
+  [500, 1000, '1/500–1/999'], [1000, 2000, '1/1000–1/1999'], [2000, 4000, '1/2000–1/3999'], [4000, Infinity, tr('1/4000 o más')]];
+const MONTHS = [tr('ene'), tr('feb'), tr('mar'), tr('abr'), tr('may'), tr('jun'), tr('jul'), tr('ago'), tr('sep'), tr('oct'), tr('nov'), tr('dic')];
 export const MIN_JUDGED = 5; // con menos fotos revisadas un porcentaje no dice nada
 
 /** "1/250" -> 250, "0.5" -> 2, "2" -> 0.5 (inversa de los segundos) */
@@ -23,7 +24,7 @@ function tally(values) {
 const ranked = (counts, max = 8) => {
   const all = [...counts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
   if (all.length <= max) return all;
-  return [...all.slice(0, max - 1), { label: `Otras (${all.length - max + 1})`, value: all.slice(max - 1).reduce((n, x) => n + x.value, 0) }];
+  return [...all.slice(0, max - 1), { label: tr`Otras (${all.length - max + 1})`, value: all.slice(max - 1).reduce((n, x) => n + x.value, 0) }];
 };
 /** Quita los tramos vacíos de los extremos, no los de en medio. */
 const trim = (rows) => {

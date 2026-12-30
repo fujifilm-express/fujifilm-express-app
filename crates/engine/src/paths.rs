@@ -32,6 +32,17 @@ pub fn normalize(input: &str) -> PathBuf {
 pub fn root(input: &str) -> PathBuf {
     normalize(input).components().collect()
 }
+/// Si el sistema está en español. Fuera de la ventana no se conoce el idioma elegido en la app.
+#[cfg(windows)]
+pub fn spanish() -> bool {
+    // SAFETY: no recibe nada y devuelve un número.
+    let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
+    id & 0x3ff == 0x0a
+}
+#[cfg(not(windows))]
+pub fn spanish() -> bool {
+    std::env::var("LANG").is_ok_and(|l| l.starts_with("es"))
+}
 pub fn show(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }

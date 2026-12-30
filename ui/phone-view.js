@@ -1,4 +1,5 @@
 // Ventana del ordenador para activar el acceso desde el móvil y emparejar dispositivos.
+import { locale, tr } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 let api, timer;
@@ -6,14 +7,14 @@ const message = (t) => { $('m-message').textContent = t; };
 const action = (fn) => async () => { message(''); try { await fn(); } catch (e) { message(e.message); } };
 
 function draw(s) {
-  $('m-toggle').textContent = s.on ? 'Desactivar' : 'Activar acceso';
+  $('m-toggle').textContent = s.on ? tr('Desactivar') : tr('Activar acceso');
   $('m-toggle').dataset.on = s.on;
   $('m-on').hidden = !s.on;
   $('m-code').textContent = s.code ? `${s.code.value.slice(0, 3)} ${s.code.value.slice(3)}` : '';
-  $('m-code-note').textContent = s.code ? 'Vale 5 minutos y para un solo móvil.' : '';
+  $('m-code-note').textContent = s.code ? tr('Vale 5 minutos y para un solo móvil.') : '';
   $('m-devices').replaceChildren(...s.devices.map((d) => {
-    const row = el('li', '', `${d.name} · último uso: ${new Date(d.seen).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })} `);
-    const b = el('button', '', 'Olvidar');
+    const row = el('li', '', tr`${d.name} · último uso: ${new Date(d.seen).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} `);
+    const b = el('button', '', tr('Olvidar'));
     b.onclick = action(async () => draw(await api('/api/mobile/forget', { id: d.id })));
     row.append(b);
     return row;
@@ -22,9 +23,9 @@ function draw(s) {
 }
 
 async function network() {
-  $('m-url').textContent = 'Buscando la dirección…';
+  $('m-url').textContent = tr('Buscando la dirección…');
   const n = await api('/api/mobile/network');
-  $('m-url').textContent = n.url ?? 'No encuentro la dirección de este ordenador en la red';
+  $('m-url').textContent = n.url ?? tr('No encuentro la dirección de este ordenador en la red');
 }
 
 export function setupPhone(options) {

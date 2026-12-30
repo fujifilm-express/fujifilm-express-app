@@ -1,4 +1,5 @@
 // Vista previa de un layout: se pasa página a página, como al publicarlo. Un carrusel se desliza; una historia salta.
+import { tr } from './i18n.js';
 import { icon } from './icons.js';
 import { paint } from './layouts-view.js';
 
@@ -10,13 +11,13 @@ export function setupPreview({ photo, src, kind, closed }) {
   let doc = null, page = 0, width = 1;
   const box = Object.assign(el('dialog'), { id: 'y-show' });
   const count = el('span', 'count'), marks = el('div', 'marks'), view = el('div', 'view'), paper = el('div', 'paper bare'), stops = el('div', 'stops');
-  const back = button('turn', '‹', 'Página anterior', () => go(page - 1)), next = button('turn', '›', 'Página siguiente', () => go(page + 1));
-  const top = el('div', 'topbar'), left = el('div'), right = el('div'), leave = button('quiet leave', 'Volver', 'Volver al layout', () => box.close()), middle = el('div', 'middle');
+  const back = button('turn', '‹', tr('Página anterior'), () => go(page - 1)), next = button('turn', '›', tr('Página siguiente'), () => go(page + 1));
+  const top = el('div', 'topbar'), left = el('div'), right = el('div'), leave = button('quiet leave', tr('Volver'), tr('Volver al layout'), () => box.close()), middle = el('div', 'middle');
   count.setAttribute('role', 'status');
   leave.prepend(icon('left'));
   left.append(leave);
   right.append(count);
-  top.append(left, el('h2', '', 'Vista previa'), right);
+  top.append(left, el('h2', '', tr('Vista previa')), right);
   view.append(paper, stops);
   middle.append(back, view, next);
   box.append(top, middle, marks);
@@ -24,7 +25,7 @@ export function setupPreview({ photo, src, kind, closed }) {
   const story = () => doc.w * 16 === doc.h * 9;
 
   function show() {
-    count.textContent = `${page + 1} de ${doc.pages}`;
+    count.textContent = tr`${page + 1} de ${doc.pages}`;
     back.disabled = page === 0;
     next.disabled = page === doc.pages - 1;
     [...marks.children].forEach((m, n) => { m.className = n === page ? 'on' : story() && n < page ? 'past' : ''; });

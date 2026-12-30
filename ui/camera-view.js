@@ -1,4 +1,5 @@
 // Lee C1–C7 de la cámara, trae sus recetas a la biblioteca y escribe en ella las del planificador.
+import { tr } from './i18n.js';
 import { settingRows, signed } from './recipe-view.js';
 import { sameRecipe } from './recipe-groups.js';
 
@@ -16,13 +17,13 @@ export function setupCamera({ api, changed }) {
   const refresh = () => {
     const slots = chosen();
     $('k-write').disabled = busy || !slots.length;
-    $('k-write').textContent = slots.length ? `Escribir ${names(slots)}` : 'Escribir';
+    $('k-write').textContent = slots.length ? tr`Escribir ${names(slots)}` : tr('Escribir');
   };
   const wanted = () => [...$('k-in').querySelectorAll('input[type=checkbox]:checked')].map((i) => Number(i.value));
   const refreshTake = () => {
     const slots = wanted();
     $('k-take').disabled = busy || !slots.length;
-    $('k-take').textContent = slots.length ? `Traer ${names(slots)}` : 'Traer';
+    $('k-take').textContent = slots.length ? tr`Traer ${names(slots)}` : tr('Traer');
   };
   // Mientras se habla con la cámara no se puede cambiar de sección ni empezar otra cosa.
   const working = async (text, fn) => {
@@ -47,26 +48,26 @@ export function setupCamera({ api, changed }) {
   function drawIn() {
     const plan = $('k-plan').checked, head = el('tr'), body = el('tbody'), thead = el('thead');
     const ticked = new Set(wanted()), typed = new Map([...$('k-in').querySelectorAll('input.title')].map((i) => [Number(i.dataset.slot), i.value]));
-    head.append(...['', 'En la cámara', 'Nombre en la app', ''].map((t) => el('th', '', t)));
+    head.append(...['', tr('En la cámara'), tr('Nombre en la app'), ''].map((t) => el('th', '', t)));
     for (const s of seen.slots) {
-      const tr = el('tr'), pick = el('td'), label = el('label', 'check', `C${s.slot}`), now = el('td', '', s.name || 'Sin nombre'), called = el('td'), state = el('td');
+      const tableRow = el('tr'), pick = el('td'), label = el('label', 'check', `C${s.slot}`), now = el('td', '', s.name || tr('Sin nombre')), called = el('td'), state = el('td');
       const box = Object.assign(el('input'), { type: 'checkbox', value: s.slot, disabled: !s.settings || (!!s.known && !plan), onchange: refreshTake });
       box.checked = !box.disabled && (seen.fresh ? true : ticked.has(s.slot));
       label.prepend(box);
       pick.append(label);
-      now.append(el('span', 'name', s.settings ? summary(s.settings) : 'Vacía o con ajustes que la app no reconoce'));
+      now.append(el('span', 'name', s.settings ? summary(s.settings) : tr('Vacía o con ajustes que la app no reconoce')));
       if (s.settings) now.title = settingRows(s.settings).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`).join('\n');
-      if (!s.settings) state.textContent = 'No se puede traer';
-      else if (s.known) { called.textContent = s.known; state.textContent = 'Ya la tienes'; } else {
+      if (!s.settings) state.textContent = tr('No se puede traer');
+      else if (s.known) { called.textContent = s.known; state.textContent = tr('Ya la tienes'); } else {
         const input = Object.assign(el('input', 'title'), { value: typed.get(s.slot) ?? s.title, maxLength: 80 });
         input.dataset.slot = s.slot;
-        input.setAttribute('aria-label', `Nombre para C${s.slot}`);
-        input.oninput = () => { state.textContent = seen.names.some((n) => sameRecipe({ name: n }, { name: input.value })) ? 'Nueva versión de una que ya tienes' : 'Nueva'; };
+        input.setAttribute('aria-label', tr`Nombre para C${s.slot}`);
+        input.oninput = () => { state.textContent = seen.names.some((n) => sameRecipe({ name: n }, { name: input.value })) ? tr('Nueva versión de una que ya tienes') : tr('Nueva'); };
         input.oninput();
         called.append(input);
       }
-      tr.append(pick, now, called, state);
-      body.append(tr);
+      tableRow.append(pick, now, called, state);
+      body.append(tableRow);
     }
     seen.fresh = false;
     thead.append(head);
@@ -77,12 +78,12 @@ export function setupCamera({ api, changed }) {
     first = c.first;
     seen = { ...c, fresh: true };
     drawIn();
-    $('k-title').textContent = `Recetas de la ${c.model} (firmware ${c.firmware})`;
+    $('k-title').textContent = tr`Recetas de la ${c.model} (firmware ${c.firmware})`;
     const head = el('tr');
-    head.append(...['', 'En la cámara', 'En el planificador', ''].map((t) => el('th', '', t)));
+    head.append(...['', tr('En la cámara'), tr('En el planificador'), ''].map((t) => el('th', '', t)));
     const body = el('tbody');
     for (const s of c.slots) {
-      const tr = el('tr'), pick = el('td'), p = s.plan;
+      const tableRow = el('tr'), pick = el('td'), p = s.plan;
       const input = Object.assign(el('input'), { type: 'checkbox', value: s.slot, disabled: !p || p.same || !!p.reason || !!c.refusal });
       const label = el('label', 'check', `C${s.slot}`);
       label.prepend(input);
@@ -91,14 +92,14 @@ export function setupCamera({ api, changed }) {
         if (first && input.checked) for (const o of $('k-table').querySelectorAll('input')) if (o !== input) o.checked = false;
         refresh();
       };
-      const now = el('td', '', s.name || 'Sin nombre');
-      now.append(el('span', 'name', s.settings ? summary(s.settings) : 'Con ajustes que la app no reconoce'));
-      const plan = el('td', '', p?.recipe ?? 'Vacía');
-      if (p) plan.append(el('span', 'name', `En la cámara: «${p.name}»`));
-      const why = !p ? '' : p.same ? 'Ya está igual' : p.reason ? `No se puede: ${p.reason}`
-        : s.risky ? 'Lo que hay ahora usa rango dinámico automático, prioridad o tinte: puede que no se pueda restaurar' : 'Distinta';
-      tr.append(pick, now, plan, el('td', p && !p.same && (p.reason || s.risky) ? 'warn' : '', why));
-      body.append(tr);
+      const now = el('td', '', s.name || tr('Sin nombre'));
+      now.append(el('span', 'name', s.settings ? summary(s.settings) : tr('Con ajustes que la app no reconoce')));
+      const plan = el('td', '', p?.recipe ?? tr('Vacía'));
+      if (p) plan.append(el('span', 'name', tr`En la cámara: «${p.name}»`));
+      const why = !p ? '' : p.same ? tr('Ya está igual') : p.reason ? tr`No se puede: ${p.reason}`
+        : s.risky ? tr('Lo que hay ahora usa rango dinámico automático, prioridad o tinte: puede que no se pueda restaurar') : tr('Distinta');
+      tableRow.append(pick, now, plan, el('td', p && !p.same && (p.reason || s.risky) ? 'warn' : '', why));
+      body.append(tableRow);
     }
     const thead = el('thead');
     thead.append(head);
@@ -115,14 +116,14 @@ export function setupCamera({ api, changed }) {
   // Lo que ha pasado se enseña aunque después no se pueda releer la cámara.
   const finish = async (r, done) => {
     let problem = r.problem ?? '';
-    try { await backups(); await read(); } catch (e) { problem = [problem, `No he podido volver a leer la cámara: ${e.message}`].filter(Boolean).join(' '); }
-    $('k-status').textContent = r.written.length ? done(names(r.written)) : r.problem ? '' : 'La cámara ya estaba como en esa copia';
+    try { await backups(); await read(); } catch (e) { problem = [problem, tr`No he podido volver a leer la cámara: ${e.message}`].filter(Boolean).join(' '); }
+    $('k-status').textContent = r.written.length ? done(names(r.written)) : r.problem ? '' : tr('La cámara ya estaba como en esa copia');
     if (problem) $('k-note').textContent = problem;
   };
 
-  $('k-read').onclick = () => working('Leyendo C1–C7…', async () => {
+  $('k-read').onclick = () => working(tr('Leyendo C1–C7…'), async () => {
     await read();
-    $('k-status').textContent = 'Leída. En la cámara no ha cambiado nada';
+    $('k-status').textContent = tr('Leída. En la cámara no ha cambiado nada');
     $('k-first').hidden = !first;
   });
   $('k-plan').onchange = drawIn;
@@ -132,15 +133,15 @@ export function setupCamera({ api, changed }) {
     if (!slots.length) return;
     const title = (n) => $('k-in').querySelector(`input[data-slot="${n}"]`)?.value;
     const recipes = seen.slots.filter((s) => slots.includes(s.slot)).map((s) => ({ slot: s.slot, name: title(s.slot) ?? s.known, settings: s.settings }));
-    working('Guardando…', async () => {
+    working(tr('Guardando…'), async () => {
       const r = await api('/api/camera/take', { recipes, plan });
-      const done = [r.saved.length && `${names(r.saved)}: ${r.saved.length === 1 ? 'receta guardada' : 'recetas guardadas'}`, plan && 'Planificador al día'].filter(Boolean).join('. ');
-      const twice = r.repeated.length ? `${names(r.repeated)} repite una receta que ya está en otra posición: esa posición del planificador se queda como estaba.` : '';
+      const done = [r.saved.length && `${names(r.saved)}: ${r.saved.length === 1 ? tr('receta guardada') : tr('recetas guardadas')}`, plan && tr('Planificador al día')].filter(Boolean).join('. ');
+      const twice = r.repeated.length ? tr`${names(r.repeated)} repite una receta que ya está en otra posición: esa posición del planificador se queda como estaba.` : '';
       await changed();
       try { await read(); } catch (x) { // ya está guardado aunque la cámara no conteste
         $('k-found').hidden = true;
         $('k-status').textContent = done;
-        $('k-note').textContent = `${twice} Para seguir hay que leer la cámara otra vez: ${x.message}`.trim();
+        $('k-note').textContent = tr`${twice} Para seguir hay que leer la cámara otra vez: ${x.message}`.trim();
         return;
       }
       $('k-status').textContent = done;
@@ -150,23 +151,23 @@ export function setupCamera({ api, changed }) {
   $('k-form').onsubmit = (e) => {
     e.preventDefault();
     const slots = chosen();
-    if (!slots.length || !confirm(`Se va a sustituir ${names(slots)} en la cámara. ¿Seguir?`)) return;
-    working(`Escribiendo ${names(slots)}. No desconectes la cámara…`, async () => {
-      await finish(await api('/api/camera/write', { slots }), (n) => `${n}: escrito y comprobado. Mira en la cámara que los ajustes son los tuyos`);
+    if (!slots.length || !confirm(tr`Se va a sustituir ${names(slots)} en la cámara. ¿Seguir?`)) return;
+    working(tr`Escribiendo ${names(slots)}. No desconectes la cámara…`, async () => {
+      await finish(await api('/api/camera/write', { slots }), (n) => tr`${n}: escrito y comprobado. Mira en la cámara que los ajustes son los tuyos`);
     });
   };
   $('k-restore').onclick = () => {
     const backup = $('k-backup').value;
-    if (!backup || !confirm(`C1–C7 volverán a como estaban en la copia ${backup.replace('.json', '')}. ¿Seguir?`)) return;
-    working('Restaurando. No desconectes la cámara…', async () => {
-      await finish(await api('/api/camera/restore', { backup }), (n) => `${n}: restaurado y comprobado`);
+    if (!backup || !confirm(tr`C1–C7 volverán a como estaban en la copia ${backup.replace('.json', '')}. ¿Seguir?`)) return;
+    working(tr('Restaurando. No desconectes la cámara…'), async () => {
+      await finish(await api('/api/camera/restore', { backup }), (n) => tr`${n}: restaurado y comprobado`);
     });
   };
 
   return {
     async open() {
       $('k-found').hidden = true;
-      $('k-title').textContent = 'Recetas de la cámara';
+      $('k-title').textContent = tr('Recetas de la cámara');
       $('k-status').textContent = $('k-note').textContent = '';
       await backups();
       $('k-restore').disabled = !$('k-backup').value;

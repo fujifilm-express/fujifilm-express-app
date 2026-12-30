@@ -1,10 +1,11 @@
 // Texto de los layouts: fuentes, medidas y sus controles. crates/engine/src/text.rs lo dibuja igual al exportar.
+import { tr } from './i18n.js';
 import { frame } from './layout.js';
 import { iconButton } from './icons.js';
 
 export const LINE = 1.15; // alto de línea, en partes del tamaño de letra; también en text.rs y layout.css
-export const FONTS = [['modern', 'Moderna'], ['heavy', 'Gruesa'], ['poster', 'Cartel'], ['serif', 'Elegante'], ['typewriter', 'Máquina de escribir'], ['hand', 'A mano']];
-const SMALL = 12, WORD = 'Texto';
+export const FONTS = [['modern', tr('Moderna')], ['heavy', tr('Gruesa')], ['poster', tr('Cartel')], ['serif', tr('Elegante')], ['typewriter', tr('Máquina de escribir')], ['hand', tr('A mano')]];
+const SMALL = 12, WORD = tr('Texto');
 // Lo que tienen todas las fuentes. Con otra cosa, como un emoji, el JPEG no saldría como la vista previa.
 const OTHER = /[^\n\u0020-\u007e\u00a0-\u00ac\u00ae-\u0107\u010a-\u011b\u011e-\u0123\u0128-\u0131\u0136-\u0137\u0139-\u0148\u014c-\u015b\u015e-\u0165\u0168-\u017e–—‘’‚“”„•…€™]/gu;
 
@@ -17,7 +18,7 @@ export const family = (font) => `"Layout ${font}"`;
 let ready = null, pen = null;
 /** Las fuentes tienen que estar cargadas antes de medir. */
 export const loadFonts = () => (ready ??= Promise.all(FONTS.map(async ([f]) => {
-  if (!(await document.fonts.load(`20px ${family(f)}`)).length) throw new Error('No puedo cargar las fuentes');
+  if (!(await document.fonts.load(`20px ${family(f)}`)).length) throw new Error(tr('No puedo cargar las fuentes'));
 })).catch((e) => { ready = null; throw e; }));
 
 /** Ajusta la caja a su texto. Crece desde el lado al que está alineado y, con `middle`, también desde el centro en vertical. */
@@ -44,7 +45,7 @@ export function newText(doc, page) {
 export function setupText(box, { item, edit, say }) {
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
   const words = Object.assign(el('textarea'), { id: 't-words', rows: 3, maxLength: 500, spellcheck: false });
-  words.setAttribute('aria-label', 'Texto');
+  words.setAttribute('aria-label', tr('Texto'));
   const fonts = el('div', 'fonts');
   for (const [id, name] of FONTS) {
     const b = Object.assign(el('button', '', 'Aa'), { type: 'button', title: name, onclick: () => edit((i) => fitText(Object.assign(i, { font: id })), true) });
@@ -53,27 +54,27 @@ export function setupText(box, { item, edit, say }) {
     b.setAttribute('aria-label', name);
     fonts.append(b);
   }
-  const size = Object.assign(el('input'), { id: 't-size', type: 'range', min: 1.5, max: 45, step: 0.1 }), shown = el('output'), label = el('label', 'slider', 'Tamaño ');
+  const size = Object.assign(el('input'), { id: 't-size', type: 'range', min: 1.5, max: 45, step: 0.1 }), shown = el('output'), label = el('label', 'slider', tr('Tamaño '));
   label.append(shown, size);
   const row = el('div', 'row keys'), color = Object.assign(el('input'), { id: 't-color', type: 'color' });
-  color.setAttribute('aria-label', 'Color del texto');
-  const plain = [['#ffffff', 'Texto blanco'], ['#000000', 'Texto negro']].map(([c, name]) => {
+  color.setAttribute('aria-label', tr('Color del texto'));
+  const plain = [['#ffffff', tr('Texto blanco')], ['#000000', tr('Texto negro')]].map(([c, name]) => {
     const b = Object.assign(el('button', 'swatch'), { type: 'button', title: name, onclick: () => edit((i) => { i.color = c; }, true) });
     b.style.background = c;
     b.setAttribute('aria-label', name);
     return b;
   });
-  const sides = [['left', 'A la izquierda'], ['center', 'Centrado'], ['right', 'A la derecha']].map(([a, name]) => iconButton(`align-${a}`, name, () => edit((i) => { i.align = a; }, true)));
+  const sides = [['left', tr('A la izquierda')], ['center', tr('Centrado')], ['right', tr('A la derecha')]].map(([a, name]) => iconButton(`align-${a}`, name, () => edit((i) => { i.align = a; }, true)));
   row.append(...sides, ...plain, color);
   const under = Object.assign(el('input'), { id: 't-shadow', type: 'checkbox', onchange: () => edit((i) => { if (under.checked) i.shadow = true; else delete i.shadow; }, true) }), check = el('label', 'check');
-  check.append(under, ' Sombra');
+  check.append(under, tr(' Sombra'));
   box.append(words, fonts, label, row, check);
 
   let typing, unit = 1080;
   words.oninput = (e) => {
     if (e.isComposing) return;
     const { text, lost } = clean(words.value);
-    if (lost) { const at = words.selectionStart - (words.value.length - text.length); words.value = text; words.setSelectionRange(at, at); say('Las fuentes no tienen ese carácter.'); }
+    if (lost) { const at = words.selectionStart - (words.value.length - text.length); words.value = text; words.setSelectionRange(at, at); say(tr('Las fuentes no tienen ese carácter.')); }
     edit((i) => fitText(Object.assign(i, { text })));
     clearTimeout(typing);
     typing = setTimeout(() => edit(() => {}, true), 700);

@@ -1,12 +1,13 @@
 // Máscaras del retoque: dónde se aplica cada ajuste. crates/engine/src/masks.rs hace las mismas cuentas al exportar.
 // Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
+import { tr } from './i18n.js';
 import { bytes, cleanTone, lively, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_POINTS = 8000;
 const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
-const bad = () => new Error('Máscara no válida');
+const bad = () => new Error(tr('Máscara no válida'));
 const num = (v, min, max) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(); return Number(clamp(v, min, max).toFixed(4)) || 0; };
 /** Lo que la app encuentra sola en la foto. */
 export const FINDS = ['sky', 'subject'];
@@ -41,8 +42,8 @@ export function cleanMasks(list) {
     if (!Object.keys(tone).length || (c.type === 'brush' && !c.strokes.length && !c.invert)) continue;
     out.push({ ...c, tone });
   }
-  if (out.length > MAX_MASKS) throw new Error(`Caben ${MAX_MASKS} máscaras por foto`);
-  if (points > MAX_POINTS) throw new Error('Demasiados trazos: usa un pincel más grande');
+  if (out.length > MAX_MASKS) throw new Error(tr`Caben ${MAX_MASKS} máscaras por foto`);
+  if (points > MAX_POINTS) throw new Error(tr('Demasiados trazos: usa un pincel más grande'));
   return out;
 }
 

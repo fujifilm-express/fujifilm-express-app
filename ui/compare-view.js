@@ -1,4 +1,5 @@
 // Comparar las fotos de una serie, una al lado de otra y ampliadas en el mismo punto.
+import { tr } from './i18n.js';
 import { setupZoom } from './loupe-zoom.js';
 import { iconButton } from './icons.js';
 
@@ -29,9 +30,9 @@ export function setupCompare({ src, stars, rate, keep, undo, closed }) {
     const name = document.createElement('span'), mark = document.createElement('span'), best = document.createElement('button');
     root.className = 'vs-cell'; stage.className = 'stage'; img.className = 'zoomable'; foot.className = 'vs-foot'; mark.className = 'stars';
     root.dataset.id = p.id; img.alt = name.textContent = p.name;
-    best.type = 'button'; best.className = 'keep'; best.textContent = 'Quedarme con esta'; best.title = 'Descarta las demás sin estrellas (Q)';
+    best.type = 'button'; best.className = 'keep'; best.textContent = tr('Quedarme con esta'); best.title = tr('Descarta las demás sin estrellas (Q)');
     best.onclick = () => keep(p);
-    foot.append(name, mark, best, iconButton('close', 'Descartar (X)', () => reject(p)));
+    foot.append(name, mark, best, iconButton('close', tr('Descartar (X)'), () => reject(p)));
     stage.append(img); root.append(stage, foot);
     root.onpointerdown = () => choose(p);
     const me = { root, mark, ratio: 1.5 };
@@ -60,7 +61,7 @@ export function setupCompare({ src, stars, rate, keep, undo, closed }) {
       c.mark.textContent = stars(p.rating);
       if (grid.children[i] !== c.root) grid.insertBefore(c.root, grid.children[i] ?? null);
     });
-    $('vs-count').textContent = all.length > seen.length ? `${seen.length} de ${all.length} fotos` : `${all.length} fotos`;
+    $('vs-count').textContent = all.length > seen.length ? tr`${seen.length} de ${all.length} fotos` : tr`${all.length} fotos`;
     choose(seen.includes(active) ? active : seen[0]);
     arrange();
   }

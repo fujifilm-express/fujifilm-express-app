@@ -1,10 +1,11 @@
 // Ventana de lienzos: de una a cuatro fotos en cada uno, con los mismos ajustes para toda la tanda.
+import { locale, tr } from './i18n.js';
 import { FORMATS, LAYOUTS, cells, cover, drag, place } from './canvas.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff', layout: 'one', gap: 2 };
 const STORY_FREE = 0.13; // franja de arriba y de abajo que la interfaz de Instagram suele tapar en una historia
-const LOADING = 'Cargando…';
+const LOADING = tr('Cargando…');
 let photos, url, save, action, current, images, loaded, positions, settings, pending, running, over;
 
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('canvas') ?? '{}') }; } catch { settings = { ...DEFAULTS }; }
@@ -19,7 +20,7 @@ const refresh = () => { pending ??= requestAnimationFrame(() => { pending = null
 function image(photo) {
   if (!images.has(photo.id)) {
     const i = new Image(), ready = loaded;
-    images.set(photo.id, new Promise((ok, no) => { i.onload = () => { ready.set(photo.id, i); ok(); }; i.onerror = () => no(new Error(`No puedo leer ${photo.name}`)); }));
+    images.set(photo.id, new Promise((ok, no) => { i.onload = () => { ready.set(photo.id, i); ok(); }; i.onerror = () => no(new Error(tr`No puedo leer ${photo.name}`)); }));
     i.src = url(photo);
   }
   return images.get(photo.id);
@@ -64,7 +65,7 @@ function sync() {
   $('c-safe').parentElement.hidden = $('c-format').value !== 'story';
   $('c-fit').value = settings.fit;
   $('c-margin').value = settings.margin;
-  $('c-margin-value').textContent = settings.margin ? `${settings.margin.toLocaleString('es')} %` : 'Sin marco';
+  $('c-margin-value').textContent = settings.margin ? `${settings.margin.toLocaleString(locale)} %` : tr('Sin marco');
   const plain = { '#ffffff': 'white', '#000000': 'black', blur: 'blur' }[settings.background];
   $('c-background').value = plain ?? 'color';
   $('c-color').hidden = !!plain;
@@ -73,22 +74,22 @@ function sync() {
   $('c-layout').value = settings.layout;
   $('c-gap').parentElement.hidden = !many;
   $('c-gap').value = settings.gap;
-  $('c-gap-value').textContent = settings.gap ? `${settings.gap.toLocaleString('es')} %` : 'Juntas';
-  $('c-hint').textContent = many ? 'Arrastra para mover o intercambiar.' : 'Arrastra para mover.';
-  $('c-title').textContent = total === 1 ? name : `${name} · ${current + 1} de ${total}`;
+  $('c-gap-value').textContent = settings.gap ? `${settings.gap.toLocaleString(locale)} %` : tr('Juntas');
+  $('c-hint').textContent = many ? tr('Arrastra para mover o intercambiar.') : tr('Arrastra para mover.');
+  $('c-title').textContent = total === 1 ? name : tr`${name} · ${current + 1} de ${total}`;
   if ($('c-prev')) { // en el móvil, los lienzos van de uno en uno
     $('c-prev').hidden = $('c-next').hidden = total === 1;
     $('c-prev').disabled = current === 0;
     $('c-next').disabled = current === total - 1;
   }
-  $('c-save').textContent = total === 1 ? action : `Guardar los ${total} JPEG`;
+  $('c-save').textContent = total === 1 ? action : tr`Guardar los ${total} JPEG`;
   localStorage.setItem('canvas', JSON.stringify(settings));
   refresh();
 }
 const change = (o) => { Object.assign(settings, o); say(''); sync(); };
 const go = (n) => { if (current + n >= 0 && current + n < pages()) { current += n; sync(); } };
 
-$('c-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option('Otra medida…', 'own'));
+$('c-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option(tr('Otra medida…'), 'own'));
 $('c-format').onchange = () => {
   const f = FORMATS.find((x) => x.id === $('c-format').value);
   if (f) change({ w: f.w, h: f.h });
@@ -162,7 +163,7 @@ $('c-form').onsubmit = async (e) => {
   let done = 0, last;
   for (const items of list) {
     if (photos !== session) break;
-    say(`Guardando ${done + errors.length + 1} de ${list.length}…`);
+    say(tr`Guardando ${done + errors.length + 1} de ${list.length}…`);
     try { last = await save(items, fixed, $('c-dest')?.value); done++; }
     catch (err) { errors.push(`${items[0].photo.name}: ${err.message}`); }
   }
@@ -170,19 +171,19 @@ $('c-form').onsubmit = async (e) => {
   if (photos !== session) return;
   running = false;
   if (done && $('c-dest')) localStorage.setItem('export-dest', $('c-dest').value);
-  say(errors.length ? `${done} guardadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? last.message ?? `Guardada como ${last.name}` : `${done} lienzos guardados`);
+  say(errors.length ? tr`${done} guardadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? last.message ?? tr`Guardada como ${last.name}` : tr`${done} lienzos guardados`);
 };
 
 /** `single`: todas las fotos van en un solo lienzo, como en el móvil. */
 export function openCanvas(options) {
-  ({ url, save, action = 'Guardar JPEG' } = options);
+  ({ url, save, action = tr('Guardar JPEG') } = options);
   photos = [...options.photos]; // el orden puede cambiar al intercambiarlas
   current = 0; running = false; over = null; images = new Map(); loaded = new Map(); positions = new Map();
   const fits = (l) => (options.single ? l.cells.length === photos.length : photos.length % l.cells.length === 0);
   const shown = LAYOUTS.filter((l) => !options.single || fits(l));
   $('c-layout').replaceChildren(...shown.map((l) => {
     const n = l.cells.length;
-    return Object.assign(new Option(fits(l) ? l.label : `${l.label} · marca ${n}, ${2 * n}, ${3 * n}… fotos`, l.id), { disabled: !fits(l) });
+    return Object.assign(new Option(fits(l) ? l.label : tr`${l.label} · marca ${n}, ${2 * n}, ${3 * n}… fotos`, l.id), { disabled: !fits(l) });
   }));
   $('c-layout').parentElement.hidden = shown.length === 1;
   if (!shown.some((l) => l.id === settings.layout && fits(l))) settings.layout = shown[0].id;
