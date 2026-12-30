@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_PAGES, MAX_PHOTOS, TEMPLATES, applyOwn, applyTemplate, arrange, blank, blocks, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
+import { MAX_PAGES, MAX_PHOTOS, TEMPLATES, applyOwn, applyTemplate, arrange, blank, blocks, cardScale, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -205,4 +205,12 @@ test('el montaje en collage prefiere las fotos entre páginas', () => {
   const photos = Array.from({ length: 12 }, (_, i) => (i % 3 ? wide(i) : tall(i))), d = arrange(photos, POST, 0, true);
   assert.ok(blocks(d).filter(([, n]) => n > 1).length >= 2);
   assert.deepEqual(d.items.map((i) => i.photo), photos.map((p) => p.id));
+});
+
+test('la miniatura enseña el layout entero, salvo que sea muy largo', () => {
+  const doc = (pages) => ({ w: 1080, h: 1350, pages });
+  assert.equal(cardScale(doc(1), 354), 150 / 1350);
+  assert.equal(cardScale(doc(2), 354), 150 / 1350);
+  assert.equal(cardScale(doc(4), 354) * 4 * 1080, 354);
+  assert.equal(cardScale(doc(20), 354), 80 / 1350);
 });
