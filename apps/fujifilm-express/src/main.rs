@@ -147,6 +147,8 @@ fn main() {
             // Sin la barra de Windows; la sombra conserva el borde y las esquinas.
             .decorations(false)
             .shadow(true)
+            // El `--bg` de la interfaz: sin él, la ventana sale en blanco hasta que se pinta la página.
+            .background_color(tauri::window::Color(0x16, 0x16, 0x16, 0xff))
             .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
             .build()?;
             #[cfg(windows)]

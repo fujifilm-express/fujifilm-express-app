@@ -40,7 +40,7 @@ if (start) {
 
   // Mover y, con doble clic, maximizar. En un diálogo cuenta también lo que se ve detrás de él.
   const free = (e) => {
-    const strip = e.target.closest('body>header,.topbar');
+    const strip = e.target.closest('body>header,.topbar,#splash');
     if (strip ? strip.getBoundingClientRect().top > 0 : !(e.target.matches('dialog') && e.clientY < 48)) return false;
     return !e.target.closest('button,input,select,textarea,a,label,summary,[contenteditable],[popover]');
   };
