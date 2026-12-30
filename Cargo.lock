@@ -1112,7 +1112,7 @@ dependencies = [
 
 [[package]]
 name = "fuji-engine"
-version = "0.44.0"
+version = "0.44.1"
 dependencies = [
  "ab_glyph_rasterizer",
  "axum",
@@ -1140,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "fujifilm-express"
-version = "0.44.0"
+version = "0.44.1"
 dependencies = [
  "fuji-engine",
  "rfd",

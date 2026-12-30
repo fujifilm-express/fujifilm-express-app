@@ -1,6 +1,7 @@
 //! Copia fotos de una tarjeta, o de la cámara por cable, a DESTINO/AAAA/AAAA-MM-DD. Nunca escribe en la tarjeta ni pisa un fichero.
 use crate::{
-    camera::{self, Cameras},
+    camera::{self, Cameras, Device},
+    camera_line::Line,
     error::{Error, Result, err},
     exif,
     library::Library,
@@ -20,7 +21,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed},
     },
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 const MAX_FAILS: usize = 3; // fallos seguidos: tarjeta desconectada o disco lleno
@@ -71,10 +72,14 @@ enum Phase {
     Ended(Value),
 }
 pub struct Importer {
-    cameras: Box<dyn Cameras>,
+    cameras: Arc<dyn Cameras>,
+    /// La cámara atiende a uno solo.
+    turn: Arc<Mutex<()>>,
+    /// Cuánto se espera a que conteste.
+    patience: Duration,
     phase: Mutex<Phase>,
     plan: Mutex<Option<Plan>>,
-    cancelled: AtomicBool,
+    cancelled: Arc<AtomicBool>,
     done: AtomicUsize,
     bytes: AtomicU64,
     errors: Mutex<Vec<String>>,
@@ -87,11 +92,16 @@ impl Default for Importer {
 }
 impl Importer {
     pub fn with(cameras: Box<dyn Cameras>) -> Self {
+        Self::patient(cameras, Duration::from_secs(30))
+    }
+    pub fn patient(cameras: Box<dyn Cameras>, patience: Duration) -> Self {
         Self {
-            cameras,
+            cameras: cameras.into(),
+            turn: Arc::default(),
+            patience,
             phase: Mutex::default(),
             plan: Mutex::default(),
-            cancelled: AtomicBool::default(),
+            cancelled: Arc::default(),
             done: AtomicUsize::default(),
             bytes: AtomicU64::default(),
             errors: Mutex::default(),
@@ -257,9 +267,13 @@ impl Importer {
             .collect()
     }
 
+    fn line(&self, id: &str) -> Result<Line> {
+        let (cameras, turn) = (self.cameras.clone(), self.turn.clone());
+        Line::open(cameras, id, turn, self.cancelled.clone(), self.patience)
+    }
     /// Fotos de la cámara. La fecha la da Windows, sin traer cada foto.
     fn read_camera(&self, id: &str, others: &mut BTreeMap<String, usize>) -> Result<Vec<Photo>> {
-        let device = self.cameras.connect(id)?;
+        let device = self.line(id)?;
         let mut seen = || {
             self.done.fetch_add(1, Relaxed);
             !self.cancelled.load(Relaxed)
@@ -277,7 +291,7 @@ impl Importer {
         }
         *lock(&self.phase) = Phase::Reading { total: list.len() };
         self.done.store(0, Relaxed);
-        camera::fix_dates(&mut list, &*device, &mut seen)?;
+        camera::fix_dates(&mut list, &device, &mut seen)?;
         camera::shots(list)
             .into_iter()
             .map(|(stem, files)| {
@@ -460,7 +474,12 @@ impl Importer {
             }
         }
         let device = match source {
-            Source::Camera(id) => Some(self.cameras.connect(id)?),
+            Source::Camera(id) => match self.line(id) {
+                Ok(line) => Some(line),
+                // El bucle termina enseguida y cuenta lo que ha quedado sin copiar.
+                Err(_) if self.cancelled.load(Relaxed) => None,
+                Err(e) => return Err(e),
+            },
             Source::Folder(_) => None,
         };
         let (mut copied, mut fails) = (0, 0);

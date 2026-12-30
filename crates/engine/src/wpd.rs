@@ -8,7 +8,7 @@ use std::io::Read;
 use windows::{
     Win32::{
         Devices::PortableDevices::*,
-        Foundation::{GENERIC_READ, GENERIC_WRITE, PROPERTYKEY},
+        Foundation::{E_ACCESSDENIED, GENERIC_READ, GENERIC_WRITE, PROPERTYKEY},
         System::{
             Com::{
                 CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -26,6 +26,11 @@ const FUJIFILM: &str = "vid_04cb";
 
 type Win<T> = windows::core::Result<T>;
 fn lost(e: windows::core::Error) -> Error {
+    if e.code() == E_ACCESSDENIED {
+        return Error::new(
+            "La cámara enseña las fotos, pero no deja copiarlas. Ponla en modo USB CARD READER, apágala y vuelve a encenderla",
+        );
+    }
     Error::new(format!(
         "No puedo leer la cámara. Comprueba que está encendida y en modo USB CARD READER ({})",
         e.message()
