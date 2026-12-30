@@ -1,6 +1,6 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
 import { FORMATS } from './canvas.js';
-import { MAX_PAGES, MAX_PHOTOS, arrange, blank, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
+import { MAX_PAGES, MAX_PHOTOS, arrange, blank, cardScale, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
 
@@ -66,11 +66,14 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     if (!$('y-editor').hidden) { $('y-editor').hidden = true; opened?.(false); }
     $('y-list').hidden = false;
     $('y-none').hidden = layouts.length > 0;
+    // Lo que mide una tarjeta por dentro: 380 px, o el ancho del móvil.
+    const width = Math.min(354, ($('y-grid').clientWidth || 380) - 26);
     $('y-grid').replaceChildren(...layouts.map((l) => {
-      const c = el('div', 'layout'), open = el('button', 'open'), view = el('div', 'view'), paper = el('div', 'paper');
-      paint(paper, l.doc, 150 / l.doc.h, photo, src, 'thumb');
-      for (let p = 1; p < l.doc.pages; p++) view.append(Object.assign(el('i'), { style: `left:${p * l.doc.w * 150 / l.doc.h}px` }));
-      view.prepend(paper);
+      const c = el('div', 'layout'), open = el('button', 'open'), view = el('div', 'view'), strip = el('div', 'strip'), paper = el('div', 'paper'), k = cardScale(l.doc, width);
+      paint(paper, l.doc, k, photo, src, 'thumb');
+      strip.append(paper);
+      for (let p = 1; p < l.doc.pages; p++) strip.append(Object.assign(el('i'), { style: `left:${p * l.doc.w * k}px` }));
+      view.append(strip);
       const used = l.doc.items.filter((i) => i.photo).length, empty = l.doc.items.filter(isHole).length;
       open.append(view, el('strong', '', l.name), el('span', 'dim', [sizeName(l.doc), plural(l.doc.pages, 'página', 'páginas'), plural(used, 'foto', 'fotos'), empty && plural(empty, 'hueco', 'huecos')].filter(Boolean).join(' · ')));
       open.onclick = () => show(l);
