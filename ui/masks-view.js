@@ -116,16 +116,19 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     box.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
     const dot = ([cx, cy], id, label) => { const d = svg('circle', 'dot', { cx, cy, r: 8 * k, 'data-h': id }); d.append(svg('title', '', {})); d.firstChild.textContent = label; out.push(d); };
     if (m.type === 'linear') {
-      const a = toView(m.x0, m.y0), b = toView(m.x1, m.y1), dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, far = v.w + v.h;
-      const across = ([x, y], cls) => out.push(svg('line', cls, { x1: x - dy / n * far, y1: y + dx / n * far, x2: x + dy / n * far, y2: y - dx / n * far }));
-      across(a, 'line'); across(b, 'line soft');
+      const a = toView(m.x0, m.y0), b = toView(m.x1, m.y1), W = base().width, H = base().height, far = v.w + v.h;
+      // En ángulo recto sobre la foto: con la perspectiva corregida, en pantalla puede no serlo.
+      const px = (m.y1 - m.y0) * H, py = (m.x0 - m.x1) * W, s = long() / 100 / (Math.hypot(px, py) || 1);
+      const across = ([x, y], [mx, my], cls) => { const c = toView(mx + px * s / W, my + py * s / H), dx = c[0] - x, dy = c[1] - y, n = far / (Math.hypot(dx, dy) || 1); out.push(svg('line', cls, { x1: x - dx * n, y1: y - dy * n, x2: x + dx * n, y2: y + dy * n })); };
+      across(a, [m.x0, m.y0], 'line'); across(b, [m.x1, m.y1], 'line soft');
       out.push(svg('line', 'hit', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'data-h': 'move' }), svg('line', 'line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
       dot(a, 'a', 'Hasta aquí, todo el efecto'); dot(b, 'b', 'Desde aquí, nada');
     } else if (m.type === 'radial') {
       const c = toView(m.x, m.y), l = long(), t = m.angle * Math.PI / 180, W = base().width, H = base().height;
       const point = (x, y) => toView(m.x + (Math.cos(t) * x - Math.sin(t) * y) * l / W, m.y + (Math.sin(t) * x + Math.cos(t) * y) * l / H);
       const e = point(m.rx, 0), s = point(0, m.ry), turn = Math.atan2(e[1] - c[1], e[0] - c[0]) * 180 / Math.PI;
-      const ring = (cls, f, at) => out.push(svg('ellipse', cls, { cx: c[0], cy: c[1], rx: m.rx * l * f, ry: m.ry * l * f, transform: `rotate(${turn} ${c[0]} ${c[1]})`, ...at }));
+      const bent = (f) => `M${Array.from({ length: 72 }, (_, i) => point(m.rx * f * Math.cos(i * Math.PI / 36), m.ry * f * Math.sin(i * Math.PI / 36)).join(' ')).join('L')}Z`;
+      const ring = (cls, f, at) => out.push(v.bent ? svg('path', cls, { d: bent(f), ...at }) : svg('ellipse', cls, { cx: c[0], cy: c[1], rx: m.rx * l * f, ry: m.ry * l * f, transform: `rotate(${turn} ${c[0]} ${c[1]})`, ...at }));
       ring('hit', 1, { 'data-h': 'move' }); ring('line', 1);
       if (m.feather < 0.98) ring('line soft', 1 - m.feather);
       dot(e, 'x', 'Ancho y giro'); dot(s, 'y', 'Alto');

@@ -1,7 +1,7 @@
 //! Máscaras del retoque: misma matemática que `ui/masks.js`, que dibuja la vista previa.
 //! Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
 use crate::{
-    develop::{Edit, Rgb, clean_tone, get, js_round, lively, tables},
+    develop::{Edit, Place, Rgb, clean_tone, get, js_round, lively, tables},
     error::{Error, Result, err},
     recipe::num,
     segment::Map,
@@ -313,11 +313,9 @@ pub(crate) fn apply(
     e: &Edit,
     maps: &Maps,
     base: (usize, usize),
-    degrees: f64,
-    frame: (usize, usize),
+    place: &Place,
     crop: (usize, usize, usize, usize),
 ) {
-    let (sin, cos) = degrees.to_radians().sin_cos();
     let (bw, bh) = (base.0 as f64, base.1 as f64);
     for m in e
         .get("masks")
@@ -343,11 +341,9 @@ pub(crate) fn apply(
             .par_chunks_mut(w * 3)
             .enumerate()
             .for_each(|(y, row)| {
-                let dy = (y + crop.1) as f64 + 0.5 - frame.1 as f64 / 2.;
                 for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-                    let dx = (x + crop.0) as f64 + 0.5 - frame.0 as f64 / 2.;
-                    let mut k =
-                        mask.weight(cos * dx + sin * dy + bw / 2., cos * dy - sin * dx + bh / 2.);
+                    let (bx, by) = place.base((x + crop.0) as f64 + 0.5, (y + crop.1) as f64 + 0.5);
+                    let mut k = mask.weight(bx, by);
                     if k <= 0. {
                         continue;
                     }
@@ -421,7 +417,8 @@ mod tests {
                 px: vec![100; 4 * 20 * 3],
             };
             let crop = (0, 0, 4, 20);
-            apply(&mut img, &e, &Maps::new(), (4, 20), 0., (4, 20), crop);
+            let place = Place::new((4, 20), 0., (4, 20), (0., 0.), false);
+            apply(&mut img, &e, &Maps::new(), (4, 20), &place, crop);
             i32::from(img.px[0])
         };
         let full = run(json!({}));
