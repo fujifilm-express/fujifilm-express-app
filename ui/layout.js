@@ -215,6 +215,19 @@ export function blocks(d) {
   for (let p = 0; p < d.pages; p++) if (joined.has(p - 1)) out.at(-1)[1]++; else out.push([p, 1]);
   return out;
 }
+/** La primera página sin marcos desde `page`; si no queda ninguna, la primera de las anteriores. -1 si están todas ocupadas. */
+export function freePage(d, page) {
+  const busy = new Set();
+  for (const i of d.items) if (!isText(i)) for (let p = Math.floor((i.x + 2) / d.w); p * d.w < i.x + i.w - 2; p++) busy.add(p);
+  const free = Array.from({ length: d.pages }, (_, p) => p).filter((p) => !busy.has(p));
+  return free.find((p) => p >= page) ?? free[0] ?? -1;
+}
+/** Repite `apply(doc, page)` en todas las páginas, de `pages` en `pages`. Las que sobren al final se quedan como están. */
+export function everyPage(doc, pages, apply) {
+  let d = doc, left = 0;
+  for (let p = 0; p === 0 || p + pages <= doc.pages; p += pages) { const r = apply(d, p); d = r.doc; left += r.left ?? 0; }
+  return { doc: d, left };
+}
 const blockAt = (list, page) => list.findIndex(([p, n]) => page >= p && page < p + n);
 /** Mueve una página un sitio (`by` es −1 o 1), con las que comparten foto con ella. Null si ya está en el extremo. */
 export function movePage(doc, page, by) {

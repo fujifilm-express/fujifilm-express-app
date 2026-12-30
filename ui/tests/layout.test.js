@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
+import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, everyPage, fitTo, frame, freePage, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -185,4 +185,20 @@ test('la miniatura enseña el layout entero, salvo que sea muy largo', () => {
   assert.equal(cardScale(doc(2), 354), 150 / 1350);
   assert.equal(cardScale(doc(4), 354) * 4 * 1080, 354);
   assert.equal(cardScale(doc(20), 354), 80 / 1350);
+});
+
+test('cada foto busca la siguiente página libre', () => {
+  const d = doc(4, [frame(100, 0, 500, 500, 'a'), frame(1100, 0, 1500, 500, 'b')]); // la segunda ocupa dos páginas
+  assert.deepEqual([0, 1, 2, 3].map((p) => freePage(d, p)), [3, 3, 3, 3]);
+  assert.equal(freePage(doc(3, [frame(2200, 0, 500, 500, 'a')]), 2), 0, 'detrás no queda ninguna');
+  assert.equal(freePage(doc(1, [frame(0, 0, 500, 500, 'a')]), 0), -1);
+  assert.equal(freePage(doc(2, [{ ...frame(0, 0, 500, 90), text: 'Hola' }]), 0), 0, 'un texto no la ocupa');
+});
+test('una plantilla puede ponerse en todas las páginas sin perder las fotos', () => {
+  const start = doc(3, [frame(0, 0, 500, 500, 'a'), frame(1100, 0, 500, 500, 'b'), frame(2200, 0, 500, 500, 'c')]);
+  const one = everyPage(start, 1, (d, p) => applyTemplate(d, p, 'one', 5, 2));
+  assert.deepEqual([one.left, one.doc.pages, one.doc.items.map((i) => [i.photo, pageOf(one.doc, i)])], [0, 3, [['a', 0], ['b', 1], ['c', 2]]]);
+  const wide = everyPage(start, 2, (d, p) => applyTemplate(d, p, 'columns', 5, 2)); // la tercera página no da para otro collage
+  assert.deepEqual([wide.doc.pages, wide.doc.items.map((i) => i.photo).sort()], [3, ['a', 'b', 'c', null].sort()]);
+  assert.equal(everyPage(doc(1), 2, (d, p) => applyTemplate(d, p, 'columns', 5, 2)).doc.pages, 2);
 });

@@ -2,7 +2,7 @@
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { storyGuide } from './story-guide.js';
-import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
+import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, everyPage, fitTo, frame, freePage, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { dayOf, matches, outLabel, shortDay, sortByDate, timeOf } from './filter.js';
 import { iconButton } from './icons.js';
 import { openCalendar } from './collection-view.js';
@@ -154,10 +154,10 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-hint').textContent = i && isText(i) ? (finger ? tr('Pellizca para cambiar el tamaño.') : '') : finger
       ? inside ? tr('Arrastra y pellizca la foto.')
         : i ? has ? tr('Arrastra para mover, pellizca para el tamaño.') : tr('Toca una foto para ponerla aquí.')
-          : doc.items.length ? tr('Toca un marco o una foto.') : tr('Elige una plantilla en Página.')
+          : doc.items.length ? tr('Toca un marco o una foto.') : tr('Toca una foto o elige una plantilla en Página.')
       : inside ? tr('Arrastra la foto; la rueda la acerca. Esc para terminar.')
         : i ? tr('Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.')
-          : doc.items.length ? '' : tr('Elige una plantilla o arrastra una foto.');
+          : doc.items.length ? '' : tr('Pulsa una foto o elige una plantilla.');
     markUsed();
   }
   // Retoque de las fotos sin salir del layout; en el móvil, solo los estilos. Cambia la foto, no el layout: Ctrl Z no lo toca.
@@ -203,14 +203,18 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const free = doc.items.map((i, n) => [i, n]).filter(([i]) => isHole(i)).sort(([a], [b]) => pageOf(doc, a) - pageOf(doc, b));
     return (free.find(([i]) => pageOf(doc, i) >= page) ?? free[0])?.[1] ?? null;
   };
+  /** Un marco con la forma de la foto en el centro de la página, o en `at` algo más pequeño. */
+  function centered(p, w, h, at) {
+    const side = at ? 0.6 : 1 - 2 * doc.margin / 100 * Math.min(doc.w, doc.h) / Math.max(doc.w, doc.h);
+    const box = fitTo(frame(0, 0, doc.w * side, doc.h * side, p.id), w, h), c = at ?? { x: (page + 0.5) * doc.w, y: doc.h / 2 };
+    return { ...box, x: Math.round(c.x - box.w / 2), y: Math.round(c.y - box.h / 2) };
+  }
   /** Pone la foto en un marco o, si no hay ninguno, crea uno con su forma en `at` o en el centro de la página. */
   async function place(p, target, at) {
     if (target === null) {
       const mine = doc, [w, h] = await natural(p);
       if (doc !== mine) return; // se ha cambiado algo mientras llegaba la foto
-      const side = at ? 0.6 : 1 - 2 * doc.margin / 100 * Math.min(doc.w, doc.h) / Math.max(doc.w, doc.h);
-      const box = fitTo(frame(0, 0, doc.w * side, doc.h * side, p.id), w, h), c = at ?? { x: (page + 0.5) * doc.w, y: doc.h / 2 };
-      doc.items.push({ ...box, x: Math.round(c.x - box.w / 2), y: Math.round(c.y - box.h / 2) });
+      doc.items.push(centered(p, w, h, at));
       sel = doc.items.length - 1;
     } else {
       Object.assign(doc.items[target], { photo: p.id, fx: 0.5, fy: 0.5, zoom: 1 });
@@ -220,8 +224,24 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     inside = false;
     commit();
   }
-  async function pick(p) { // un clic: marco elegido, primer hueco o marco nuevo
+  /** Sin marcos libres, cada foto va a la siguiente página vacía; si no queda ninguna, a una nueva. */
+  async function spread(p) {
+    const mine = doc, [w, h] = await natural(p);
+    if (doc !== mine) return;
+    const free = freePage(doc, page), more = free < 0 && doc.pages < MAX_PAGES;
+    page = more ? doc.pages++ : Math.max(free, free < 0 ? page : 0);
+    doc.items.push(centered(p, w, h));
+    // Sin elegirla: si no, el siguiente clic la cambiaría por otra.
+    sel = null; inside = false;
+    commit(); revealPage();
+    if (more) say(tr`Página ${page + 1} añadida`);
+  }
+  // De una en una: con clics seguidos, cada foto espera a que la anterior tenga su sitio.
+  let line = Promise.resolve();
+  const pick = (p) => { const turn = line.then(() => put(p)); line = turn.catch(() => {}); return turn; };
+  async function put(p) { // un clic: marco elegido, primer hueco o marco nuevo
     const target = sel !== null && !isText(item()) ? sel : nextEmpty(), was = target !== null && !doc.items[target].photo;
+    if (target === null) return spread(p);
     await place(p, target);
     if (was) { sel = nextEmpty(); if (sel !== null) page = pageOf(doc, item()); draw(); reveal(); }
   }
@@ -510,17 +530,18 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   if ($('y-fit')) $('y-fit').onclick = () => { fit = !fit; $('y-fit').setAttribute('aria-pressed', fit); draw(); revealPage(); };
   $('y-safe').onchange = () => draw();
   $('y-add').onclick = () => { if (doc.pages >= MAX_PAGES) return; doc.pages++; page = doc.pages - 1; sel = null; inside = false; commit(); $('y-stage').scrollLeft = $('y-stage').scrollWidth; };
-  function useTemplate(make) {
+  /** `make(doc, page)` pone la plantilla, que ocupa `pages`; con la casilla marcada, en todo el layout. */
+  function useTemplate(pages, make) {
     try {
-      const r = make();
+      const r = $('y-every').checked ? everyPage(doc, pages, make) : make(doc, page);
       doc = r.doc;
       sel = null; inside = false;
       commit();
-      if (r.left) say(tr`${r.left === 1 ? tr('Una foto no cabe') : tr`${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? tr('ha salido') : tr('han salido')} de la página. Puedes deshacerlo.`);
+      if (r.left) say(tr`${r.left === 1 ? tr('Una foto no cabe') : tr`${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? tr('ha salido') : tr('han salido')} del layout. Puedes deshacerlo.`);
     } catch (e) { say(e.message); }
   }
   $('y-templates').append(...TEMPLATES.map((t) => {
-    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(() => applyTemplate(doc, page, t.id, doc.margin, doc.gap)) }), view = Object.assign(el('span', 'mini'), { style: `width:${32 * t.pages}px` });
+    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(t.pages, (d, p) => applyTemplate(d, p, t.id, d.margin, d.gap)) }), view = Object.assign(el('span', 'mini'), { style: `width:${32 * t.pages}px` });
     b.setAttribute('aria-label', t.label);
     const m = applyTemplate({ w: 32, h: 40, pages: t.pages, background: '#ffffff', items: [] }, 0, t.id, 8, 6).doc.items;
     view.append(...m.map((i) => Object.assign(el('i'), { style: `left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px` })));
@@ -533,7 +554,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   function drawOwn() {
     $('y-own').replaceChildren(...templates().map((t) => {
       const k = 40 / t.doc.h, box = el('span', 'own'), view = Object.assign(el('span', 'mini'), { style: `width:${t.doc.w * t.doc.pages * k}px` });
-      const use = Object.assign(el('button'), { type: 'button', title: t.name, onclick: () => useTemplate(() => applyOwn(doc, page, t.doc)) });
+      const use = Object.assign(el('button'), { type: 'button', title: t.name, onclick: () => useTemplate(t.doc.pages, (d, p) => applyOwn(d, p, t.doc)) });
       use.setAttribute('aria-label', tr`Plantilla ${t.name}`);
       view.append(...t.doc.items.map((i) => Object.assign(el('i', isText(i) ? 'words' : ''), { style: `left:${i.x * k}px;top:${i.y * k}px;width:${i.w * k}px;height:${i.h * k}px` })));
       for (let p = 1; p < t.doc.pages; p++) view.append(Object.assign(el('u'), { style: `left:${p * t.doc.w * k}px` }));
@@ -650,6 +671,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       spaced = null;
       last = JSON.stringify(doc); undo = []; redo = []; dirty = false;
       sel = null; page = 0; inside = false; lines = {};
+      $('y-every').checked = false;
       $('y-name').value = name;
       say('');
       $('y-stage').scrollLeft = 0;
