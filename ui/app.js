@@ -51,6 +51,13 @@ const recipeOf = (p) => state.recipes.find((r) => r.id === p.recipe);
 const stars = (n) => (n > 0 ? '★'.repeat(n) : n < 0 ? '✕' : '');
 const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
 
+/** Quita la pantalla de carga. */
+function ready() {
+  const splash = $('splash');
+  if (!splash || splash.classList.contains('done')) return;
+  splash.classList.add('done');
+  setTimeout(() => splash.remove(), 250);
+}
 async function openFolder(path) {
   const { root } = await api('/api/scan', { path });
   state.root = root;
@@ -59,6 +66,8 @@ async function openFolder(path) {
   state.recipe = state.version = state.album = state.tag = state.recent = null;
   state.scanning = true;
   localStorage.setItem('folder', path);
+  // Al abrir la app se enseña lo que ya se conoce mientras se busca lo nuevo.
+  if (!state.photos.length) await load();
   let s, lastLoad = Date.now();
   do {
     await new Promise((r) => setTimeout(r, 400));
@@ -84,6 +93,7 @@ async function load() {
   options('f-lens', state.photos.map((p) => p.lens));
   render();
   refresh();
+  if (state.photos.length) ready();
   if ($('loupe').open) { state.current = state.shown.findIndex((p) => p.id === currentId); drawLoupe(); }
 }
 
@@ -869,4 +879,5 @@ $('path').value = localStorage.getItem('folder') ?? '';
 await guard(looks.load)();
 await guard(load)(); // recetas guardadas, aunque aún no haya carpeta
 if ($('path').value) await guard(openFolder)($('path').value);
+ready();
 await guard(async () => { const problem = await backupNews(); if (problem) say(problem); })();

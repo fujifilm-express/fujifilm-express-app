@@ -5,7 +5,7 @@ body>header{display:flex;align-items:center;gap:var(--s2);height:48px;flex:none;
 .framed{--win:138px}.framed :is(body>header,.topbar){padding-right:calc(var(--win) + var(--s2));user-select:none}
 #window{position:fixed;inset:0 0 auto auto;height:47px;margin:0;padding:0;border:0;background:none;color:var(--dim)}#window:popover-open{display:flex}.away #window{opacity:.5}
 #window button{width:46px;height:100%;border:0;border-radius:0;background:none;color:inherit}#window button:hover{background:var(--hover);color:var(--text)}#window button:last-child:hover{background:var(--fill);color:var(--text)}
-header h1{margin-right:var(--s3)}header .logo{height:32px;margin-bottom:1px}header .mark path{stroke:var(--panel)}
+header h1{margin-right:var(--s3)}header .logo{height:32px;margin-bottom:1px}header .logo{--behind:var(--panel)}
 #tabs{display:flex;align-self:stretch;gap:2px}
 body>header>button{flex:none;white-space:nowrap}
 /* Cada paso es una pestaña de todo el alto de la cabecera; la del paso en el que estás lleva la raya. */
@@ -178,3 +178,10 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
 #y-list>.choices .choice{padding:var(--s4)}#y-list>h2,#x-last>h2{margin:var(--s5) 0 var(--s3)}
 #x-recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s3)}.lot{display:block;padding:var(--s2);text-align:left}.lot img{display:block;width:100%;height:130px;margin-bottom:var(--s2);object-fit:contain}.lot span{display:block;overflow:hidden;font-size:var(--f2);text-overflow:ellipsis;white-space:nowrap}
 #retouch.docked{position:fixed;inset:49px 0 0;width:auto;height:auto}#retouch.docked .leave{display:none}#retouch.docked .topbar{padding-right:var(--s3)}
+
+/* Al abrir, hasta que la biblioteca está lista. Si algo falla se quita sola: nunca puede dejar la app tapada. */
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:var(--s5);background:var(--bg);animation:gone .2s 15s forwards}
+#splash.done{opacity:0;pointer-events:none;transition:opacity .2s}
+#splash .logo{width:min(380px,60vw)}
+#splash i{width:140px;height:2px;border-radius:var(--pill);background:linear-gradient(90deg,transparent,var(--brand),transparent) 0/50% 100% no-repeat var(--field);animation:sweep 1.2s linear infinite}
+@keyframes gone{to{visibility:hidden;opacity:0}}
