@@ -5,7 +5,6 @@ use super::{
     version,
 };
 use crate::{
-    develop,
     error::{Error, Result, err},
     exif,
     layout::Layout,
@@ -215,7 +214,8 @@ impl Library {
             };
             let jpeg = exif::read_jpeg(&self.file(id)?)
                 .map_err(|e| Error::new(format!("{}: {e}", name())))?;
-            let photo = develop::develop(&jpeg, self.edit(id)?.as_ref(), usize::MAX)
+            let photo = self
+                .develop(id, &jpeg, self.edit(id)?.as_ref(), usize::MAX)
                 .map_err(|e| Error::new(format!("{}: {e}", name())))?;
             layout.paste(&mut out, &photo, item, page)?;
         }
@@ -255,7 +255,7 @@ impl Library {
 }
 
 /// El nombre que se ha escrito, sin espacios de más.
-fn title(b: &Value) -> Result<String> {
+pub(super) fn title(b: &Value) -> Result<String> {
     let words: Vec<&str> = b["name"]
         .as_str()
         .unwrap_or("")

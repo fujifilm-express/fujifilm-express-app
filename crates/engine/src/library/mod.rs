@@ -170,6 +170,7 @@ fn prepare(db: &Connection) -> Result<()> {
           CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS keywords (photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, wanted TEXT NOT NULL, added TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS looks (id INTEGER PRIMARY KEY, name TEXT NOT NULL, settings TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA, layouts::SCHEMA))?;
     // Bibliotecas de versiones anteriores, sin estas columnas.
     for (table, column, default) in [("photos", "missing", 0), ("layouts", "rev", 1)] {

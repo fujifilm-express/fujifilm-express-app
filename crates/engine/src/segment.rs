@@ -32,6 +32,26 @@ impl Map {
         );
         (w > 0 && h > 0 && v.len() == w * h).then(|| Self { w, h, v: v.into() })
     }
+    /// Para guardarlo: ancho, alto y tiradas de puntos iguales, que en un mapa son casi todas largas.
+    pub fn pack(&self) -> Vec<u8> {
+        let mut out = self.bytes();
+        out.truncate(4);
+        for run in self.v.chunk_by(|a, b| a == b) {
+            for part in run.chunks(255) {
+                out.extend([part.len() as u8, part[0]]);
+            }
+        }
+        out
+    }
+    pub fn unpack(b: &[u8]) -> Option<Self> {
+        let (size, runs) = b.split_at_checked(4)?;
+        let (pairs, rest) = runs.as_chunks::<2>();
+        let v = pairs
+            .iter()
+            .flat_map(|&[n, v]| std::iter::repeat_n(v, n.into()));
+        let all: Vec<u8> = size.iter().copied().chain(v).collect();
+        rest.is_empty().then(|| Self::read(&all)).flatten()
+    }
     /// Hay algo seleccionado: al menos una parte de cada 500 de la foto.
     pub fn found(&self) -> bool {
         self.v.iter().filter(|v| **v > 127).count() * 500 >= self.v.len()
@@ -98,7 +118,11 @@ pub fn find(what: &str, img: &Rgb) -> Result<Map> {
         .collect();
     let v = snap(&rough, &luma, w, h)
         .into_iter()
-        .map(|v| (v.clamp(0., 1.) * 255. + 0.5) as u8)
+        .map(|v| match (v.clamp(0., 1.) * 255. + 0.5) as u8 {
+            0..3 => 0, // lo que casi no entra o entra casi del todo es ruido de la red
+            253.. => 255,
+            v => v,
+        })
         .collect();
     Ok(Map { w, h, v })
 }
@@ -145,6 +169,16 @@ fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_stored_map_comes_back_the_same() {
+        let v: Vec<u8> = (0..40 * 20)
+            .map(|n| if n < 600 { 255 } else { n as u8 })
+            .collect();
+        let (map, damaged) = (Map { w: 40, h: 20, v }, [40, 0, 20, 0, 3, 1]);
+        let back = Map::unpack(&map.pack()).unwrap();
+        assert!((back.w, back.h) == (40, 20) && back.v == map.v);
+        assert!(Map::unpack(&damaged).is_none() && Map::unpack(&[1]).is_none());
+    }
     #[test]
     fn a_blue_sky_over_dark_ground_is_found() {
         let (w, h) = (240, 160);

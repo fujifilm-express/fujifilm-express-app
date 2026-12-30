@@ -316,6 +316,10 @@ pub(crate) fn apply(
         .into_iter()
         .flatten()
     {
+        // Sin cielo o sujeto en la foto no hay nada que ajustar: invertida, la máscara la cubriría entera.
+        if m["what"].as_str().is_some_and(|k| !maps.contains_key(k)) {
+            continue;
+        }
         let (mask, range) = (Mask::new(m, bw, bh, maps), m["range"].as_str());
         let none = Edit::new();
         let tone = m["tone"].as_object().unwrap_or(&none);

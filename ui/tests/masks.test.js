@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cleanEdit, geometryOnly, toneOnly } from '../develop.js';
+import { cleanEdit, geometryOnly, portable, restyle, toneOnly } from '../develop.js';
 import { MAX_MASKS, applyMasks, placing, readMap, toneWeight, weigher } from '../masks.js';
 
 const linear = { type: 'linear', x0: 0.5, y0: 0.2, x1: 0.5, y1: 0.8, tone: { exposure: 1 } };
@@ -60,4 +60,12 @@ test('una máscara automática cubre lo que encontró el motor, y el borrador la
   assert.equal(weigher({ ...sky, strokes: [{ r: 0.5, soft: 0, erase: true, p: [0.2, 0.5] }] }, 200, 100, map)(10, 50), 0);
   assert.deepEqual(cleanEdit({ masks: [sky] }).masks, [sky]);
   assert.throws(() => cleanEdit({ masks: [{ ...sky, what: 'otra' }] }));
+});
+test('un estilo cambia la luz, el color y lo automático, y respeta lo propio de la foto', () => {
+  for (const { own, look, want } of JSON.parse(readFileSync(new URL('fixtures/looks.json', import.meta.url)))) assert.deepEqual(cleanEdit(restyle(own, look)), want);
+  assert.deepEqual(portable({ exposure: 0, turns: 1, masks: [{ type: 'brush', strokes: [], tone: { exposure: 1 } }] }), {}, 'nada que llevar');
+});
+test('si en la foto no hay cielo, su máscara no hace nada, ni invertida', () => {
+  const data = Uint8ClampedArray.from([100, 100, 100, 255]), m = { type: 'auto', what: 'sky', strokes: [], invert: true, tone: { exposure: 1 } }, one = { w: 1, h: 1 }, crop = { x: 0, y: 0, w: 1, h: 1 };
+  assert.deepEqual([...applyMasks(data, one, 0, one, crop, [m])], [100, 100, 100, 255]);
 });
