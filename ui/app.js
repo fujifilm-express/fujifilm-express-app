@@ -341,12 +341,14 @@ function drawVersions(p) {
   }));
 }
 
+let way = 1, ahead = []; // hacia dónde se pasa, y las fotos ya pedidas
 function drawLoupe() {
   const p = state.shown[state.current];
   if (!p) return $('loupe').close();
   const r = recipeOf(p);
-  zoom.show({ large: src(p, 'large'), full: src(p, 'full') }); $('big').alt = p.name;
-  for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], zoom.on ? 'full' : 'large');
+  zoom.show({ small: src(p, 'thumb'), large: src(p, 'large'), full: src(p, 'full') }); $('big').alt = p.name;
+  // Se preparan las que vienen, más hacia donde se va pasando.
+  ahead = (zoom.on ? [1, -1] : [1, 2, 3, -1]).map((n) => state.shown[state.current + n * way]).filter(Boolean).map((x) => Object.assign(new Image(), { src: src(x, zoom.on ? 'full' : 'large') }));
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
   $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? `, ${kindOf(p).toLowerCase()}` : ''})`;
   $('l-count').textContent = tr`${state.current + 1} de ${state.shown.length}`;
@@ -818,7 +820,7 @@ $('loupe').onclose = () => {
   render(); // reaplica filtros tras puntuar
   cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };
-const step = (n) => { if (state.shown[state.current + n]) { state.current += n; drawLoupe(); } };
+const step = (n) => { if (state.shown[state.current + n]) { way = n; state.current += n; drawLoupe(); } };
 $('l-before').onclick = () => step(-1);
 $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {

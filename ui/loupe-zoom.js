@@ -53,12 +53,19 @@ export function setupZoom(stage, img, link = {}) {
   img.onpointercancel = () => { drag = null; };
   new ResizeObserver(draw).observe(stage);
   return {
-    /** Enseña una foto: `large` para verla entera y `full` para ampliarla. */
+    /**
+     * Enseña una foto: `large` para verla entera y `full` para ampliarla. Con `small`, que ya está cargada, se ve esa
+     * mientras llega la grande: nunca la foto anterior con el nombre de la nueva.
+     */
     show(next) {
       if (urls?.full === next.full && urls.large === next.large) return;
       urls = next;
-      img.src = next.large;
-      turn++;
+      const mine = ++turn, large = new Image();
+      large.src = next.large;
+      const wait = !!next.small && !large.complete;
+      img.classList.toggle('soon', wait);
+      img.src = wait ? next.small : next.large;
+      if (wait) large.decode().catch(() => {}).then(() => { if (urls !== next) return; img.classList.remove('soon'); if (mine === turn && !on) img.src = next.large; });
       if (on) enlarge(); else draw();
     },
     toggle: () => toggle(),
