@@ -79,7 +79,8 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-over').append(chosen);
   function draw() {
     const stage = $('y-stage');
-    scale = Math.max(0.02, Math.min((stage.clientHeight - 86) / doc.h, (stage.clientWidth - (fit ? 170 : 60)) / (fit ? doc.pages : 1) / doc.w));
+    // El hueco de la barra de desplazamiento se cuenta siempre: si dependiera de verla, el tamaño haría que saliera y se fuera sin parar.
+    scale = Math.max(0.02, Math.min((stage.offsetHeight - 103) / doc.h, (stage.clientWidth - (fit ? 170 : 60)) / (fit ? doc.pages : 1) / doc.w));
     if (sel !== null && !doc.items[sel]) { sel = null; inside = false; }
     page = Math.min(page, doc.pages - 1);
     paint($('y-paper'), doc, scale, photo, src, kind);
