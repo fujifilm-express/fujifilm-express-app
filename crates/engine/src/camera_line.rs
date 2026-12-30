@@ -27,6 +27,7 @@ enum Ask {
     Objects(SyncSender<Result<News>>),
     /// Los trozos del archivo; uno vacío es el final.
     Open(String, SyncSender<Result<Vec<u8>>>),
+    Start(String, u32, SyncSender<Result<Option<Vec<u8>>>>),
 }
 pub struct Line {
     ask: Sender<Ask>,
@@ -102,6 +103,9 @@ fn serve(device: &dyn Device, asked: &Receiver<Ask>) {
                 let r = device.objects(&mut || to.send(Ok(News::Seen)).is_ok());
                 let _ = to.send(r.map(News::All));
             }
+            Ask::Start(id, bytes, to) => {
+                let _ = to.send(device.start(&id, bytes));
+            }
             Ask::Open(id, to) => {
                 if let Err(e) = read(device, &id, &to) {
                     let _ = to.send(Err(e));
@@ -150,6 +154,11 @@ impl Device for Line {
             dead: self.dead.clone(),
             limit: self.limit,
         }))
+    }
+    fn start(&self, id: &str, bytes: u32) -> Result<Option<Vec<u8>>> {
+        let (to, from) = sync_channel(1);
+        let _ = self.ask.send(Ask::Start(id.to_owned(), bytes, to));
+        self.hear(&from)
     }
 }
 struct File {

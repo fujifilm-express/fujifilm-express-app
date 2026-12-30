@@ -289,6 +289,7 @@ impl Importer {
         for o in rest {
             count_other(others, extension(&o.name));
         }
+        camera::drop_mac_files(&mut list, &device)?;
         *lock(&self.phase) = Phase::Reading { total: list.len() };
         self.done.store(0, Relaxed);
         camera::fix_dates(&mut list, &device, &mut seen)?;

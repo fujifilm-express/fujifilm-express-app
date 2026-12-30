@@ -1,6 +1,6 @@
 use crate::support::*;
 use fuji_engine::{
-    camera::{self, Cameras, Device, Object},
+    camera::{self, Cameras, Device, Object, fix_dates},
     error::{Result, err},
     importer::Importer,
 };
@@ -167,6 +167,8 @@ struct State {
     stuck: bool,
     /// No contesta, pero tampoco da error.
     mute: bool,
+    /// Sabe dar solo el principio de una foto.
+    partial: bool,
 }
 struct Whole(Fake, std::io::Cursor<Vec<u8>>);
 impl Read for Whole {
@@ -225,6 +227,12 @@ impl Device for Fake {
             None => {}
         }
         Ok(Box::new(Whole(self.clone(), std::io::Cursor::new(data))))
+    }
+    fn start(&self, id: &str, bytes: u32) -> Result<Option<Vec<u8>>> {
+        let s = self.0.lock().unwrap();
+        let data = &s.files[id.parse::<usize>().unwrap()].3;
+        Ok(s.partial
+            .then(|| data[..data.len().min(bytes as usize)].to_vec()))
     }
 }
 fn shot(hour: u32, iso: u16) -> Vec<u8> {
@@ -565,4 +573,69 @@ fn it_tells_what_was_copied_and_what_is_left() {
         .unwrap();
     let end = wait(&importer);
     assert_eq!((&end["copied"], &end["left"]), (&json!(1), &json!(2)));
+}
+
+#[test]
+fn finding_photos_does_not_bring_them_whole() {
+    let list = |fake: &Fake| {
+        let mut all = fake.objects(&mut || true).unwrap();
+        fix_dates(&mut all, fake, &mut || true).unwrap();
+        let hours: Vec<_> = all
+            .iter()
+            .map(|o| o.date.unwrap().format("%H:%M:%S").to_string())
+            .collect();
+        (hours, fake.0.lock().unwrap().opened)
+    };
+    let fake = Fake::default();
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.dates = true;
+        // Windows da la hora en que se guardó, nueve segundos después de la toma.
+        s.shift = 9;
+        for (n, hour) in [("A.JPG", 9), ("A.RAF", 9), ("B.JPG", 10), ("C.JPG", 11)] {
+            s.files.push(("100", n, hour, shot(hour, 200)));
+        }
+        s.partial = true;
+    }
+    // Solo se abre una, para saber si la cámara las entrega.
+    let real = ["09:00:00", "09:00:00", "10:00:00", "11:00:00"].map(String::from);
+    let (hours, opened) = list(&fake);
+    assert_eq!((&hours[0], &hours[2..], opened), (&real[0], &real[2..], 1));
+
+    // Sin esa orden, una foto revelada otro día en la cámara no obliga a traerlas todas.
+    let old = Fake::default();
+    {
+        let mut s = old.0.lock().unwrap();
+        s.dates = true;
+        s.files.push(("100", "A.JPG", 9, {
+            let taken = exif("2026:01:01 08:00:00", 200, 1, &vec![]);
+            quadrants(Some(&taken))
+        }));
+        for (n, hour) in [("B.JPG", 10), ("C.JPG", 11), ("D.JPG", 12)] {
+            let mut data = shot(hour, 200);
+            data.extend([0; 64]);
+            s.files.push(("100", n, hour, data));
+        }
+    }
+    let (hours, opened) = list(&old);
+    assert_eq!(hours[1..], ["10:00:00", "11:00:00", "12:00:00"]);
+    assert_eq!(opened, 2);
+}
+
+#[test]
+fn files_left_by_a_mac_are_not_photos() {
+    for partial in [true, false] {
+        let fake = Fake::default();
+        {
+            let mut s = fake.0.lock().unwrap();
+            (s.dates, s.partial) = (true, partial);
+            s.files.push(("100", "DSCF0177.JPG", 9, shot(9, 200)));
+            let left = [&[0, 5, 0x16, 7][..], &[0; 4092]].concat();
+            s.files.push(("100", "_DSC~177.JPG", 9, left));
+        }
+        let mut all = fake.objects(&mut || true).unwrap();
+        camera::drop_mac_files(&mut all, &fake).unwrap();
+        let names: Vec<_> = all.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(names, ["DSCF0177.JPG"]);
+    }
 }
