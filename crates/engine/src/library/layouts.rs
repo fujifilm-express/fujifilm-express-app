@@ -1,9 +1,5 @@
 //! Layouts guardados en la biblioteca y su exportación.
-use super::{
-    Library,
-    output::{export_folder, write_new},
-    version,
-};
+use super::{Library, output::export_folder, version};
 use crate::{
     error::{Error, Result, err},
     exif,
@@ -253,7 +249,9 @@ impl Library {
                 stem
             }
         };
-        Ok(json!({ "name": write_new(&folder, &file(&stem, page), &data)?, "stem": stem }))
+        Ok(
+            json!({ "name": self.publish(&folder, &file(&stem, page), &data, &b["lot"])?, "stem": stem }),
+        )
     }
 }
 

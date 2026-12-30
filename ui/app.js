@@ -494,12 +494,13 @@ function openExport(photos) {
   $('x-title').textContent = photos.length === 1 ? tr`Exportar ${photos[0].name}` : tr`Exportar ${photos.length} fotos`;
   $('x-status').textContent = '';
   $('x-start').disabled = false;
+  $('x-folder').hidden = true;
   $('exporter').showModal();
 }
 $('l-export').onclick = inLoupe((p) => openExport([p]));
 $('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
-const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas }) });
+const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }) });
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
 const layouts = setupLayouts({ api, state, src, context, exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
@@ -532,22 +533,25 @@ for (const b of $('cam-nav').children) b.onclick = () => showTab('camera', b.dat
 $('import-now').onclick = () => showTab('camera', 'importer');
 $('i-see').onclick = () => showTab('photos');
 for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
-$('sel-layout').onclick = async () => { const photos = state.shown.filter((p) => state.selected.has(p.id)); await showTab('layouts'); layouts.create(photos); };
+const startLayout = async (photos) => { await showTab('layouts'); layouts.create(photos); };
+$('sel-layout').onclick = () => startLayout(state.shown.filter((p) => state.selected.has(p.id)));
+$('l-layout').onclick = inLoupe((p) => { $('loupe').close(); return startLayout([p]); });
 $('x-close').onclick = () => $('exporter').close();
 $('exporter').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la foto en curso
 $('x-form').onsubmit = async (e) => {
   e.preventDefault();
-  const list = exporting, dest = $('x-dest').value, errors = [];
+  const list = exporting, dest = $('x-dest').value, lot = String(Date.now()), errors = [];
   localStorage.setItem('export-dest', dest);
   $('x-start').disabled = true;
   let done = 0, last;
   for (const p of list) {
     if (exporting !== list) return say(tr`Exportación detenida: ${done} de ${list.length}`);
     $('x-status').textContent = tr`Exportando ${done + errors.length + 1} de ${list.length}…`;
-    try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, quality: Number($('x-quality').value), maxSize: Number($('x-size').value) || null }); done++; }
+    try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, quality: Number($('x-quality').value), maxSize: Number($('x-size').value) || null, lot }); done++; }
     catch (err) { errors.push(`${p.name}: ${err.message}`); if (!done) break; }
   }
   $('x-start').disabled = false;
+  $('x-folder').hidden = !done;
   $('x-status').textContent = errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
 };
 const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
@@ -686,6 +690,8 @@ const about = await api('/api/app').catch(() => ({ native: false }));
 const { native } = about;
 if (native) setupUpdate({ api, about });
 $('m-firewall').hidden = !native;
+// En qué carpeta ha quedado lo exportado.
+for (const b of document.querySelectorAll('[data-open]')) b.onclick = async () => { try { await api('/api/open-folder', { path: $(b.dataset.open).value }); } catch (e) { alert(e.message); } };
 for (const b of document.querySelectorAll('[data-pick]')) {
   b.hidden = !native;
   b.onclick = guard(async () => {

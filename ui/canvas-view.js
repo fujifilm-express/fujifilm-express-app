@@ -158,19 +158,19 @@ $('c-form').onsubmit = async (e) => {
   running = true;
   $('c-save').disabled = true;
   // Todo se fija al empezar: lo que se cambie mientras guarda no afecta a la tanda.
-  const session = photos, fixed = { ...settings }, errors = [];
+  const session = photos, lot = String(Date.now()), fixed = { ...settings }, errors = [];
   const list = Array.from({ length: pages() }, (_, n) => group(n).map((p) => ({ photo: p, ...spot(p) })));
   let done = 0, last;
   for (const items of list) {
     if (photos !== session) break;
     say(tr`Guardando ${done + errors.length + 1} de ${list.length}…`);
-    try { last = await save(items, fixed, $('c-dest')?.value); done++; }
+    try { last = await save(items, fixed, $('c-dest')?.value, lot); done++; }
     catch (err) { errors.push(`${items[0].photo.name}: ${err.message}`); }
   }
   $('c-save').disabled = false;
   if (photos !== session) return;
   running = false;
-  if (done && $('c-dest')) localStorage.setItem('export-dest', $('c-dest').value);
+  if (done && $('c-dest')) { localStorage.setItem('export-dest', $('c-dest').value); $('c-folder').hidden = false; }
   say(errors.length ? tr`${done} guardadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? last.message ?? tr`Guardada como ${last.name}` : tr`${done} lienzos guardados`);
 };
 
@@ -187,7 +187,7 @@ export function openCanvas(options) {
   }));
   $('c-layout').parentElement.hidden = shown.length === 1;
   if (!shown.some((l) => l.id === settings.layout && fits(l))) settings.layout = shown[0].id;
-  if ($('c-dest')) $('c-dest').value = options.dest;
+  if ($('c-dest')) { $('c-dest').value = options.dest; $('c-folder').hidden = true; }
   $('c-save').disabled = false;
   say('');
   $('canvas').showModal();

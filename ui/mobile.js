@@ -5,6 +5,7 @@ import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf } from 
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
+import { setupExports } from './exports-view.js';
 import { isHole } from './layout.js';
 import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
@@ -161,10 +162,11 @@ $('pick-layout').onclick = () => layouts.create(chosen());
 
 function showTab(tab) {
   state.tab = tab;
-  for (const t of ['photos', 'slots', 'recipes', 'layouts']) $(`tab-${t}`).hidden = t !== tab;
+  for (const t of ['photos', 'slots', 'recipes', 'layouts', 'exports']) $(`tab-${t}`).hidden = t !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   drawPicked();
   if (tab === 'layouts' && !layouts.editing()) layouts.sync();
+  if (tab === 'exports') guard(exports.load)();
   scrollTo(0, 0);
 }
 
@@ -372,6 +374,7 @@ const layouts = setupLayouts({
     if (!history.state?.layout) history.pushState({ layout: true }, '');
   },
 });
+const exports = setupExports({ api });
 let making = null;
 async function makePages({ id, name, doc, photo }) {
   const job = making = {}, stamp = Date.now(), total = doc.pages; // el sello evita ver un JPEG anterior de la misma página
@@ -469,6 +472,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !$('pair').hidden || document.querySelector('dialog[open]')) return;
   await guard(load)();
   if (state.tab === 'layouts' && $('pair').hidden) await layouts.sync();
+  if (state.tab === 'exports' && $('pair').hidden) await guard(exports.load)();
 });
 
 showTab('photos');

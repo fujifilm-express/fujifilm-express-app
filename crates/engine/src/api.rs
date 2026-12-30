@@ -148,6 +148,7 @@ const PHONE: &[(&str, &[u8])] = files![
     "layout-editor.js",
     "layout-preview.js",
     "layout-text.js",
+    "exports-view.js",
     "fonts/modern.ttf",
     "fonts/heavy.ttf",
     "fonts/poster.ttf",
@@ -299,6 +300,13 @@ impl App {
                 Err(e) => Response::error(e.status, &e.message),
             };
         }
+        if r.method == "GET" && r.path == "/export" {
+            let small = !query(&r.query, "small").is_empty();
+            return match self.lib.exported(&query(&r.query, "id"), small) {
+                Ok(body) => jpeg_for_phone(body),
+                Err(e) => Response::error(e.status, &e.message),
+            };
+        }
         self.answer(r, PHONE, |b| self.phone(r, b))
     }
 
@@ -377,6 +385,7 @@ impl App {
             ("POST", "/api/albums/photos") => collection::set_album(&mut lib.db(), b)?,
             ("POST", "/api/tags") => collection::set_tag(&mut lib.db(), b)?,
             ("POST", "/api/recipes") => lib.save_recipe(&b["name"], &b["settings"], None)?,
+            ("GET", "/api/exports") => lib.exports()?,
             ("GET", "/api/layouts") => lib.layouts()?,
             ("POST", "/api/layouts") => lib.save_layout(b)?,
             ("POST", "/api/layouts/delete") => lib.delete_layout(b)?,
@@ -469,6 +478,14 @@ impl App {
             ("POST", "/api/edited/check") => json!({ "changed": lib.watch_edited()? }),
             ("POST", "/api/open") => {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;
+                ok
+            }
+            // Solo carpetas: con un archivo, Windows lo ejecutaría.
+            ("POST", "/api/open-folder") => {
+                paths::open(&paths::require_folder(
+                    b["path"].as_str().unwrap_or(""),
+                    "la carpeta de exportación",
+                )?)?;
                 ok
             }
             ("POST", "/api/darkroom/load") => {

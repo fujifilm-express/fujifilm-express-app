@@ -24,7 +24,7 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 3. Una copia de la tarjeta no se da por buena sin releerla y compararla.
 4. La **firma de una receta** (`recipe::signature`) es la clave en las bibliotecas de los usuarios: su formato no puede cambiar.
 5. Los cambios en la base de datos deben abrir bibliotecas anteriores sin perder datos.
-6. El móvil solo llega a las rutas de `App::phone`. Una ruta nueva que abra carpetas o programas, o que escriba archivos en el ordenador, no va ahí. Los lienzos (`/canvas`) y los layouts (`/layout`) solo envían el JPEG al móvil.
+6. El móvil solo llega a las rutas de `App::phone`. Una ruta nueva que abra carpetas o programas, o que escriba archivos en el ordenador, no va ahí. Los lienzos (`/canvas`) y los layouts (`/layout`) solo envían el JPEG al móvil. Lo exportado (`/export`) se pide por su número: el móvil nunca da una ruta.
 7. Un archivo nuevo de `ui/` hay que añadirlo a `DESKTOP` o `PHONE` en `api.rs`: va dentro del ejecutable.
 8. El retoque se calcula dos veces: `ui/develop.js` para la vista previa y `develop.rs` para exportar, con sus máscaras (`ui/masks.js` y `masks.rs`). Si cambia uno, cambia el otro, y los casos de `ui/tests/fixtures`.
    Lo mismo vale para los lienzos (`ui/canvas.js` y `canvas.rs`) y los layouts (`ui/layout.js` y `layout.rs`), con sus textos (`ui/layout-text.js` y `text.rs`).

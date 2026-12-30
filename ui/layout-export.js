@@ -17,6 +17,7 @@ export function setupLayoutExport({ api, state, exportFolder }) {
     $('o-warn').textContent = [gone.size && tr`No encuentro ${[...gone].slice(0, 3).join(', ')}: su página no se podrá exportar.`, empty && tr`${plural(empty, tr('marco vacío'), tr('marcos vacíos'))}: en el JPEG se verá el fondo.`, bare.length && tr`En blanco: ${bare.length === 1 ? tr('página') : tr('páginas')} ${bare.map((p) => p + 1).join(', ')}.`].filter(Boolean).join(' ');
     $('o-status').textContent = '';
     $('o-start').disabled = false;
+    $('o-folder').hidden = true;
     $('y-export').showModal();
   }
   $('o-close').onclick = () => $('y-export').close();
@@ -27,17 +28,18 @@ export function setupLayoutExport({ api, state, exportFolder }) {
     if ($('o-start').disabled) return;
     $('o-start').disabled = true;
     localStorage.setItem('export-dest', dest);
+    const lot = String(Date.now());
     let stem, first, done = 0;
     try {
       for (let page = 0; page < job.pages; page++) {
         if (exporting !== job) { job.say(tr`Exportación detenida: ${done} de ${job.pages} páginas`); return; }
         $('o-status').textContent = tr`Exportando ${page + 1} de ${job.pages}…`;
-        const r = await api('/api/export-layout', { id: job.id, page, dest, root: state.root, stem });
+        const r = await api('/api/export-layout', { id: job.id, page, dest, root: state.root, stem, lot });
         stem = r.stem; first ??= r.name; done++;
       }
       $('o-status').textContent = done === 1 ? tr`Guardada como ${first}` : tr`${done} páginas guardadas, desde ${first}`;
     } catch (err) { $('o-status').textContent = `${done ? `${plural(done, tr('página guardada'), tr('páginas guardadas'))}. ` : ''}${err.message}`; }
-    finally { if (exporting === job || !exporting) $('o-start').disabled = false; }
+    finally { $('o-folder').hidden = !done; if (exporting === job || !exporting) $('o-start').disabled = false; }
   };
   return openExport;
 }
