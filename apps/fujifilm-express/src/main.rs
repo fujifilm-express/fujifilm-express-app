@@ -93,7 +93,10 @@ fn main() {
             .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
             .build()?;
             #[cfg(windows)]
-            paths::taskbar_icon(window.hwnd()?.0 as isize);
+            paths::taskbar_icon(
+                window.hwnd()?.0 as isize,
+                tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID,
+            );
             #[cfg(not(windows))]
             let _ = window;
             Ok(())

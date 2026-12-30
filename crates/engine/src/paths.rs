@@ -85,10 +85,10 @@ pub fn removable_drives() -> Vec<Value> {
     Vec::new()
 }
 
-/// Da a la ventana el icono grande del ejecutable. Sin él, la barra de tareas enseña el que Windows
+/// Da a la ventana el icono grande del ejecutable, guardado con el número `id`. Sin él, la barra de tareas enseña el que Windows
 /// tenga guardado, que tras una actualización puede ser el anterior.
 #[cfg(windows)]
-pub fn taskbar_icon(window: isize) {
+pub fn taskbar_icon(window: isize, id: u16) {
     use windows_sys::Win32::{
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::{
@@ -96,12 +96,10 @@ pub fn taskbar_icon(window: isize) {
             SendMessageW, WM_SETICON,
         },
     };
-    // Con este número lo guarda tauri-build en el ejecutable.
-    const ICON: usize = 32512;
     unsafe {
         let icon = LoadImageW(
             GetModuleHandleW(std::ptr::null()),
-            ICON as *const u16,
+            id as usize as *const u16,
             IMAGE_ICON,
             GetSystemMetrics(SM_CXICON),
             GetSystemMetrics(SM_CYICON),
