@@ -89,9 +89,9 @@ if (-not $SkipSmoke) {
       $title = $Process.MainWindowTitle
     }
     if ($title -ne "Fujifilm Express $Version") { throw "La ventana no ha aparecido (título: '$title')" }
-    # WM_GETICON, ICON_BIG: el de la barra de tareas.
+    # WM_GETICON, ICON_BIG: el de la barra de tareas. La app lo pone al terminar de crear la vista web, después del título.
     $icon = [IntPtr]::Zero
-    for ($i = 0; $i -lt 20 -and $icon -eq [IntPtr]::Zero; $i++) {
+    for ($i = 0; $i -lt 120 -and $icon -eq [IntPtr]::Zero; $i++) {
       $icon = [Fuji.Win]::SendMessageW($Process.MainWindowHandle, 0x7F, [IntPtr]1, [IntPtr]::Zero)
       if ($icon -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
     }
