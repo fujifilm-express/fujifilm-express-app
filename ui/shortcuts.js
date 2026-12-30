@@ -24,6 +24,7 @@ export const SCREENS = {
     [['O'], tr('Ver la zona de la capa')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
     [[CTRL, 'Z'], tr('Deshacer')], [[CTRL, SHIFT, 'Z'], tr('Rehacer')], [[CTRL, '←', '→'], tr('Guardar y cambiar de foto')],
   ],
+  darkroom: [[[CLICK], tr('Ampliar')], [['Y'], tr('Antes y después')], [[DOUBLE], tr('En un ajuste, como en la toma')]],
   layouts: [
     [[DOUBLE], tr('Encuadrar la foto en su marco')], [[WHEEL], tr('Al encuadrar, acercar y alejar')], [['R'], tr('Retocar la foto')],
     [['←', '↑', '↓', '→'], tr('Mover el marco')], [[SHIFT, '←', '↑', '↓', '→'], tr('Moverlo más deprisa')],

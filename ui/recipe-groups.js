@@ -28,6 +28,15 @@ export function versionName(list, r) {
   return !main || main.id === r.id ? r.name : `${r.name} (${describe(r, main)})`;
 }
 
+/** Para elegir receta: primero C1–C7, como están en la cámara, y después las demás con nombre, solo en su versión actual. */
+export function offered(list, slots) {
+  const all = list.flatMap((f) => f.versions);
+  const placed = slots.toSorted((a, b) => a.slot - b.slot).map((s) => ({ slot: s.slot, recipe: all.find((r) => r.signature === s.signature) ?? { id: s.signature, ...s } }));
+  const there = new Set(placed.map((p) => key(p.recipe.name)));
+  const rest = list.filter((f) => f.named && !there.has(key(f.name))).map((f) => ({ slot: null, recipe: f.versions[0] }));
+  return [...placed, ...rest.sort((a, b) => a.recipe.name.localeCompare(b.recipe.name))].filter((x) => x.recipe.settings);
+}
+
 const ALIKE = 5; // ajustes distintos, como mucho, para proponer que son la misma receta
 /** Otras recetas con la misma simulación, de más a menos parecida. */
 export function alike(list, family) {

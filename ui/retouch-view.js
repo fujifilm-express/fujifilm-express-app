@@ -226,7 +226,8 @@ function draw(full) {
     if (canvas.width !== crop.w || canvas.height !== crop.h) { canvas.width = crop.w; canvas.height = crop.h; }
     canvas.getContext('2d').putImageData(new ImageData(data, crop.w, crop.h), 0, 0);
     if (!hid && !tint) drawHistogram($('r-histogram'), data);
-    versus.draw(JSON.stringify([turn, n, degrees, own, crop]), crop.w, crop.h, (to) => {
+    versus.draw(JSON.stringify([turn, n, degrees, own, crop]), (to) => {
+      to.width = crop.w; to.height = crop.h;
       const raw = copies[n];
       if (!next.bent) return framed(raw, to);
       const data = photo === raw ? pixelsOf(photo, healed) : raw.getContext('2d').getImageData(0, 0, raw.width, raw.height).data;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alike, changes, describe, families, suggestion, versionName } from '../recipe-groups.js';
+import { alike, changes, describe, families, offered, suggestion, versionName } from '../recipe-groups.js';
 import { defaults } from '../options.js';
 import { matches } from '../filter.js';
 
@@ -21,6 +21,14 @@ test('las recetas con el mismo nombre son versiones, y manda la última usada', 
   assert.equal(versionName(all, list[1]), 'leica x ');
   assert.equal(versionName(all, list[0]), 'Leica X (nitidez 0)');
   assert.deepEqual(changes(list[0], list[0]), []);
+});
+test('para elegir salen C1–C7 como en la cámara y, de las demás, solo la versión actual', () => {
+  const rows = (slots) => offered(all, slots).map((x) => `${x.slot ?? '-'} ${x.recipe.id}`);
+  assert.deepEqual(rows([]), ['- b', '- e', '- c'], 'una fila por receta, sin las que no tienen nombre');
+  const at = (slot, id) => ({ slot, signature: id });
+  assert.deepEqual(rows([at(7, 'e'), at(1, 'a')]), ['1 a', '7 e', '- c'], 'la versión que lleva la cámara, aunque haya otra más reciente');
+  assert.deepEqual(rows([at(1, 'a'), at(4, 'b')]), ['1 a', '4 b', '- e', '- c'], 'dos versiones en la cámara se distinguen por su posición');
+  assert.deepEqual(rows([{ ...at(2, 'z'), name: 'Otra', settings: {} }]), ['2 z', '- b', '- e', '- c'], 'una que solo está en el planificador');
 });
 test('a una receta sin nombre se le propone la más parecida', () => {
   const by = (id) => all.find((f) => f.versions.some((v) => v.id === id));

@@ -313,14 +313,14 @@
 <dialog id="darkroom">
   <div class="topbar"><div><button type="button" id="dk-close" class="quiet leave" data-icon="left">Volver</button></div>
     <div><h2 id="dk-name"></h2></div>
-    <div><button type="button" id="dk-before" class="quiet" data-icon="split" title="Mantén pulsado para ver la original">Antes</button><button type="button" id="dk-zoom" data-icon="zoom" aria-label="Ampliar al 100 %"></button><button id="dk-save" form="dk-form" class="main">Guardar JPEG</button></div></div>
+    <div><button type="button" data-shortcuts class="quiet" data-icon="keyboard" aria-label="Atajos" title="Atajos (?)"></button><button type="button" id="dk-before" class="quiet" data-icon="split" title="Antes y después, con una línea que se arrastra (Y). Mantén pulsado para ver la original entera">Antes</button><button type="button" id="dk-zoom" data-icon="zoom" aria-label="Ampliar al 100 %"></button><button id="dk-save" form="dk-form" class="main">Guardar JPEG</button></div></div>
   <div id="dk-left">
     <h3>Simulación</h3><div id="dk-sims" role="group" aria-label="Simulación"></div>
     <div id="dk-filter" class="switch" role="group" aria-label="Filtro de color" hidden></div>
     <div class="head"><h3>Recetas</h3><button type="button" id="dk-keep" data-icon="plus" aria-label="Guardar como receta"></button></div>
     <div id="dk-recipes" role="group" aria-label="Recetas"></div>
   </div>
-  <div class="stage" id="dk-stage"><img id="dk-image" class="zoomable" alt=""><span id="dk-tag"></span>
+  <div class="stage" id="dk-stage"><img id="dk-image" class="zoomable" alt=""><div id="dk-fit"><div id="dk-old"><img alt=""></div></div><span id="dk-tag"></span>
     <div id="dk-say"><p id="dk-status" role="status"></p><p id="dk-note" class="warn" role="alert"></p></div>
     <div id="dk-start" class="block"><h2>Revelar en la cámara</h2><p id="dk-why" class="warn" role="alert"></p>
       <p class="how">Conéctala por USB en modo <b>USB RAW CONV./BACKUP RESTORE</b> y cierra X RAW Studio.</p>

@@ -36,7 +36,7 @@
 .line-split::before{content:'';position:absolute;inset:0 auto 0 13px;width:2px;background:var(--ink);box-shadow:0 0 3px var(--shade)}
 .line-split::after{content:'‹ ›';position:absolute;left:0;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:var(--pill);background:var(--ink);color:var(--bg);font-size:var(--f4);line-height:25px;text-align:center;box-shadow:0 0 4px var(--shade)}
 .line-split:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}
-#r-fit .side{position:absolute;top:var(--s2);padding:2px var(--s2);border-radius:var(--pill);background:var(--glass);color:var(--ink);font-size:var(--f1);pointer-events:none;transition:opacity .15s}#r-fit .antes{left:var(--s2)}#r-fit .despues{right:var(--s2)}
+:is(#r-fit,#dk-fit) .side{position:absolute;top:var(--s2);padding:2px var(--s2);border-radius:var(--pill);background:var(--glass);color:var(--ink);font-size:var(--f1);pointer-events:none;transition:opacity .15s}.side.antes{left:var(--s2)}.side.despues{right:var(--s2)}
 .marks{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none;pointer-events:none}
 .marks[hidden]{display:none}
 .marks *{vector-effect:non-scaling-stroke}

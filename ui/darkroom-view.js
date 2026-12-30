@@ -1,7 +1,9 @@
 // Revelar un RAF en la cámara, por USB, con otros ajustes. El color lo pone ella; aquí se elige, se compara y se guarda.
 import { askText } from './ask.js';
+import { setupBeforeAfter, visible } from './before-after.js';
 import { locale, tr } from './i18n.js';
 import { complete, difference, ev, filterable, hasTones, rangeOf, ranges, splitSim } from './darkroom-recipe.js';
+import { offered } from './recipe-groups.js';
 import { setupZoom } from './loupe-zoom.js';
 import { FIELDS, WHITE_BALANCES, applies, isMono } from './options.js';
 import { fill } from './sliders.js';
@@ -24,7 +26,30 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
   let photo = null, ready = false, shot = null, exposes = false, now = null, exposure = 0, recipe = null, kelvin = false;
   let leave = null; // lo que hacer al salir si se ha guardado algo
   let busy = false, waiting = null, before = false, last = null, looks = []; // lo ya revelado, para volver a ello sin esperar
-  const zoom = setupZoom($('dk-stage'), $('dk-image'));
+  let spot = null; // dónde está la foto ampliada
+  const zoom = setupZoom($('dk-stage'), $('dk-image'), { placed: (at) => { spot = at; compare(); } });
+  const versus = setupBeforeAfter({
+    box: $('dk-fit'), button: $('dk-before'), old: $('dk-old'),
+    free: () => !before && !!last, whole: (on) => { before = on; draw(); }, refresh: () => compare(),
+  });
+  /** Pone la línea justo encima de la foto, también ampliada. */
+  function compare() {
+    const img = $('dk-image'), stage = $('dk-stage');
+    if (!photo || !img.naturalWidth) return versus?.show();
+    const v = visible({ w: stage.clientWidth, h: stage.clientHeight }, img.naturalWidth / img.naturalHeight, parseFloat(getComputedStyle(img).paddingLeft), spot);
+    const put = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    put($('dk-fit'), v); put($('dk-old').firstElementChild, v.photo);
+    const url = spot ? original().full : original().large;
+    versus.draw(url, () => {
+      // La ampliada tarda: mientras llega se sigue viendo la normal.
+      const old = $('dk-old').firstElementChild, next = new Image();
+      wanted = next.src = url;
+      if (!old.src) old.src = original().large;
+      next.decode().then(() => { if (photo && wanted === url) old.src = url; }, () => {});
+    });
+  }
+  let wanted = '';
+  $('dk-image').addEventListener('load', () => compare());
   const say = (text, warn = '') => { $('dk-status').textContent = text; $('dk-note').textContent = warn; };
   const sentence = (notes) => { const s = notes.join('; '); return s && `${s[0].toUpperCase()}${s.slice(1)}.`; };
 
@@ -104,13 +129,17 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     $('dk-sims').replaceChildren(...FILMS.map((s) => layer(s, s === film, () => { now.simulation = s; touch(); }, shot && splitSim(shot.simulation).film === s ? tr('toma') : '')));
     $('dk-filter').hidden = !now || !filterable(now.simulation);
     for (const b of $('dk-filter').children) b.setAttribute('aria-pressed', String(b.value === filter));
-    const known = state.recipes.filter((r) => r.settings && r.named).sort((a, b) => a.name.localeCompare(b.name));
-    $('dk-recipes').replaceChildren(...known.map((r) => layer(r.name, recipe?.id === r.id, () => use(r.settings, r))));
+    const known = offered(state.families, state.slots);
+    $('dk-recipes').replaceChildren(...known.map(({ slot, recipe: r }) => {
+      const row = layer(r.name, recipe?.id === r.id, () => use(r.settings, r));
+      if (slot) row.firstChild.prepend(el('small', { className: 'slot', textContent: `C${slot}` }));
+      return row;
+    }));
     if (!known.length) $('dk-recipes').append(el('p', { className: 'none', textContent: tr('Aquí salen tus recetas con nombre') }));
   }
 
   // --- Lo que se ve ---
-  const original = () => ({ large: src(photo, 'large'), full: src(photo, 'full') });
+  const original = () => ({ large: src(photo, 'base'), full: src(photo, 'untouched') });
   function draw() {
     if (!photo) return;
     const look = done();
@@ -118,6 +147,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     if (look || !now || plain()) last = look ?? null;
     const seen = before ? null : last;
     zoom.show(seen ? { large: seen.url, full: seen.url } : original());
+    compare();
     $('dk-tag').textContent = seen ? [seen.name, seen.more].filter(Boolean).join(' · ') : shot ? tr`Original: ${shot.simulation}` : tr('Original');
     $('darkroom').classList.toggle('working', busy);
     $('dk-start').hidden = ready || busy;
@@ -199,10 +229,11 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
 
   $('dk-filter').append(...[['', tr('Sin filtro')], ['Ye', tr('Amarillo')], ['R', tr('Rojo')], ['G', tr('Verde')]].map(([value, textContent]) => el('button', { type: 'button', value, textContent })));
   for (const b of $('dk-filter').children) b.onclick = () => { now.simulation = splitSim(now.simulation).film + (b.value && `+${b.value}`); touch(); };
-  const hold = (on) => () => { if (before !== on) { before = on; draw(); } };
-  Object.assign($('dk-before'), { onpointerdown: hold(true), onpointerup: hold(false), onpointerleave: hold(false), onpointercancel: hold(false), onblur: hold(false) });
-  $('dk-before').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hold(true)(); } };
-  $('dk-before').onkeyup = hold(false);
+  $('darkroom').addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'y' || e.ctrlKey || e.metaKey || e.altKey || $('dk-before').disabled || e.target.matches('input:not([type=range]),select')) return;
+    e.preventDefault();
+    versus.toggle();
+  });
   $('dk-zoom').onclick = () => zoom.toggle();
   $('dk-reset').onclick = reset;
   $('dk-retry').onclick = send;
@@ -236,7 +267,9 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     clearTimeout(waiting);
     photo = null;
     zoom.off();
+    versus.clear();
     forget();
+    $('dk-old').firstElementChild.removeAttribute('src');
     $('dk-image').removeAttribute('src');
     api('/api/darkroom/close', {}).catch(() => {}); // suelta la cámara
     leave?.();

@@ -3,16 +3,17 @@
 /** Dónde poner una foto de `size` en un hueco de `room` para que `at` (0 a 1) quede en el centro, sin dejar bordes vacíos. */
 export const place = (room, size, at) => (size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, room / 2 - at * size)));
 
-/** `link` avisa a otras vistas: `toggled(ampliada, punto)` y `moved(cuánto, solo esta)`. */
+/** `link` avisa a otras vistas: `toggled(ampliada, punto)` y `moved(cuánto, solo esta)`. `placed(sitio)`, dónde queda ampliada, o null si se ve entera. */
 export function setupZoom(stage, img, link = {}) {
   let urls = null, on = false, at = [0.5, 0.5], size = null, turn = 0;
   const room = () => [stage.clientWidth, stage.clientHeight];
   function draw() {
     stage.classList.toggle('zoom', on && !!size);
-    if (!on || !size) { img.style.cssText = ''; return; }
+    if (!on || !size) { img.style.cssText = ''; link.placed?.(null); return; }
     const box = room(), [left, top] = box.map((r, i) => place(r, size[i], at[i]));
     at = at.map((v, i) => (size[i] <= box[i] ? 0.5 : (box[i] / 2 - [left, top][i]) / size[i]));
     Object.assign(img.style, { width: `${size[0]}px`, height: `${size[1]}px`, left: `${left}px`, top: `${top}px` });
+    link.placed?.({ x: left, y: top, w: size[0], h: size[1] });
   }
   /** Trae la foto entera; mientras llega se ve la normal. `keep` es el punto que no se debe mover: [x, y] en la pantalla. */
   async function enlarge(keep) {
