@@ -1,4 +1,5 @@
 // Vista previa de un layout: se pasa página a página, como al publicarlo. Un carrusel se desliza; una historia salta.
+import { icon } from './icons.js';
 import { paint } from './layouts-view.js';
 
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -10,9 +11,12 @@ export function setupPreview({ photo, src, kind, closed }) {
   const box = Object.assign(el('dialog'), { id: 'y-show' });
   const count = el('span', 'count'), marks = el('div', 'marks'), view = el('div', 'view'), paper = el('div', 'paper bare'), stops = el('div', 'stops');
   const back = button('turn', '‹', 'Página anterior', () => go(page - 1)), next = button('turn', '›', 'Página siguiente', () => go(page + 1));
-  const top = el('div', 'bar'), middle = el('div', 'middle');
+  const top = el('div', 'topbar'), left = el('div'), right = el('div'), leave = button('quiet leave', 'Volver', 'Volver al layout', () => box.close()), middle = el('div', 'middle');
   count.setAttribute('role', 'status');
-  top.append(el('h2', '', 'Vista previa'), count, button('', '✕', 'Cerrar la vista previa', () => box.close()));
+  leave.prepend(icon('left'));
+  left.append(leave);
+  right.append(count);
+  top.append(left, el('h2', '', 'Vista previa'), right);
   view.append(paper, stops);
   middle.append(back, view, next);
   box.append(top, middle, marks);
@@ -70,6 +74,6 @@ export function setupPreview({ photo, src, kind, closed }) {
     marks.hidden = doc.pages < 2;
     box.showModal();
     fit();
-    (doc.pages > 1 ? next.disabled ? back : next : top.lastChild).focus();
+    (doc.pages > 1 ? next.disabled ? back : next : leave).focus();
   };
 }

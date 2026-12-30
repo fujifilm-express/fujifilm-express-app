@@ -88,6 +88,10 @@ label>:is(input:not([type=checkbox],[type=color]),select){width:100%}
 .page>.bar h2{font-size:var(--f5)}
 .bar{display:flex;align-items:center;gap:var(--s2);min-height:var(--control);margin-bottom:var(--s4)}
 .bar h2{flex:1;min-width:0;overflow-wrap:anywhere}.bar [role=status]{color:var(--dim)}
+/* Barra de las pantallas completas. La salida es siempre su primer botón, «Volver»; los diálogos pequeños llevan su ✕ arriba a la derecha. */
+.topbar{position:relative;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--s3);min-height:48px;padding:0 var(--s3);background:var(--panel);border-bottom:1px solid var(--line)}
+.topbar>div{display:flex;align-items:center;gap:var(--s1);min-width:0}.topbar>div:last-child{justify-content:flex-end}
+.topbar h2{min-width:92px;font-size:var(--f3);text-align:center}.leave{padding-left:var(--s1)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:var(--s2) 0}
 .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--s2);margin-top:var(--s4)}.foot>.first{margin-right:auto}
 .block{max-width:760px;margin-bottom:var(--s4);padding:var(--s4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r3)}.block>h2{margin-bottom:var(--s2)}
