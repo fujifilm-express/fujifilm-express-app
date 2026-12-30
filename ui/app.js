@@ -443,13 +443,23 @@ function keepThis(p = state.shown[state.current]) {
   $('l-message').textContent = text;
   return saved;
 }
+/** Puntúa todas las elegidas en la Biblioteca. */
+function rateMany(rating) {
+  const photos = picked(), changes = photos.filter((p) => p.rating !== rating).map((p) => [p, rating]);
+  if (changes.length) rated.push(changes.map(([p]) => ({ id: p.id, rating: p.rating })));
+  const saved = apply(changes), n = photos.length;
+  render(); // los filtros pueden ocultar las que acaban de cambiar
+  say(`${n} ${n === 1 ? tr('foto') : tr('fotos')}: ${rating < 0 ? (n === 1 ? tr('descartada') : tr('descartadas')) : stars(rating) || tr('sin puntuar')}`);
+  return saved;
+}
 async function undoRating() {
   const back = (rated.pop() ?? []).map(({ id, rating }) => [state.photos.find((x) => x.id === id), rating]).filter(([p]) => p);
   if (!back.length) return;
   const [p, rating] = back[0], i = state.shown.indexOf(p);
   if (i >= 0) state.current = i;
   const saved = apply(back);
-  tell(tr`Deshecho: ${back.length > 1 ? tr`serie de ${p.name}` : `${p.name}, ${stars(rating) || tr('sin puntuar')}`}`);
+  if (!$('loupe').open && !compare.isOpen) render();
+  tell(tr`Deshecho: ${back.length > 1 ? `${back.length} ${tr('fotos')}` : `${p.name}, ${stars(rating) || tr('sin puntuar')}`}`);
   await saved;
 }
 const compare = setupCompare({
@@ -593,6 +603,7 @@ const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
 useLibrary({ find: (id) => state.photos.find((p) => p.id === id), search: (text) => sortByDate(state.photos.filter((p) => matches(p, { text }, context()))), url: (p) => src(p, 'base'), thumb: (p) => src(p, 'thumb') });
 $('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = tr('Copiado. Selecciona fotos en la galería y elige «Retoque…».'); });
+$('sel-rate').onchange = () => { const v = $('sel-rate').value; $('sel-rate').value = ''; $('sel-rate').blur(); if (v) rateMany(Number(v)); };
 $('sel-look').onchange = guard(async () => {
   const pick = $('sel-look').value, edit = pick === 'copied' ? state.tone : looks.byId(pick)?.edit;
   $('sel-look').value = '';
@@ -813,6 +824,11 @@ $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
   const inLibrary = !document.querySelector('dialog[open]') && document.body.dataset.tab === 'photos' && !e.target.matches('input:not([type=checkbox]),select,textarea') && !e.altKey, key = e.key.toLowerCase();
   if (inLibrary && key === 'c' && !e.ctrlKey && !e.metaKey && state.selected.size) { e.preventDefault(); return compareSelected(); }
+  if (inLibrary && key === 'a' && (e.ctrlKey || e.metaKey) && state.shown.length) { e.preventDefault(); for (const p of state.shown) state.selected.add(p.id); drawPicked(); return drawSelection(); }
+  if (inLibrary && !e.ctrlKey && !e.metaKey && state.selected.size) {
+    if (/^[0-5x]$/.test(key)) { e.preventDefault(); return rateMany(key === 'x' ? -1 : Number(key)); }
+    if (key === 'escape' && !document.querySelector(':popover-open')) { e.preventDefault(); return $('sel-clear').click(); }
+  }
   if (inLibrary && key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); return undoRating(); }
   if (inLibrary && key === 'delete' && state.selected.size) { e.preventDefault(); return trashMany(picked()); }
   if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
