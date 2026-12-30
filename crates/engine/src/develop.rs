@@ -1,5 +1,6 @@
 //! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
 use crate::{
+    detail,
     error::{Error, Result, err},
     exif, masks, mix, segment,
 };
@@ -15,7 +16,7 @@ use zune_jpeg::{
 };
 
 pub type Edit = Map<String, Value>;
-const SLIDERS: [(&str, f64, f64, f64); 8] = [
+const SLIDERS: [(&str, f64, f64, f64); 16] = [
     ("exposure", -2., 2., 0.05),
     ("contrast", -100., 100., 1.),
     ("highlights", -100., 100., 1.),
@@ -23,6 +24,14 @@ const SLIDERS: [(&str, f64, f64, f64); 8] = [
     ("temperature", -100., 100., 1.),
     ("tint", -100., 100., 1.),
     ("saturation", -100., 100., 1.),
+    ("whites", -100., 100., 1.),
+    ("blacks", -100., 100., 1.),
+    ("vibrance", -100., 100., 1.),
+    ("clarity", -100., 100., 1.),
+    ("sharpen", 0., 100., 1.),
+    ("denoise", 0., 100., 1.),
+    ("vignette", -100., 100., 1.),
+    ("grain", 0., 100., 1.),
     ("angle", -15., 15., 0.1),
 ];
 pub fn is_tone(k: &str) -> bool {
@@ -96,7 +105,8 @@ fn sliders(input: &Value, keep: impl Fn(&str) -> bool) -> Result<Edit> {
 }
 /// Luz y color de una máscara, validados.
 pub(crate) fn clean_tone(input: &Value) -> Result<Edit> {
-    sliders(input, is_tone)
+    const WHOLE: [&str; 5] = ["clarity", "sharpen", "denoise", "vignette", "grain"];
+    sliders(input, |k| is_tone(k) && !WHOLE.contains(&k))
 }
 /// Valida y normaliza un retoque. None si no cambia nada.
 pub fn clean(input: &Value) -> Result<Option<Edit>> {
@@ -178,7 +188,17 @@ fn curve(mut v: f64, e: &Edit) -> f64 {
     );
     v += s * if s > 0. { 2.2 } else { 0.9 } * v * (1. - v).powi(3);
     v += h * if h > 0. { 0.9 } else { 2.2 } * (1. - v) * v.powi(3);
-    v + c * if c > 0. { 0.9 } else { 1.2 } * v * (1. - v) * (2. * v - 1.)
+    v += c * if c > 0. { 0.9 } else { 1.2 } * v * (1. - v) * (2. * v - 1.);
+    let (w, b) = (get(e, "whites") / 100., get(e, "blacks") / 100.);
+    v + w * 0.15 * v.powi(4) + b * 0.13 * (1. - v).powi(4)
+}
+/// Viveza: satura más lo apagado y respeta lo que ya tiene color.
+pub(crate) fn lively(vib: f64, v: [f64; 3]) -> f64 {
+    let (mx, mn) = (v[0].max(v[1]).max(v[2]), v[0].min(v[1]).min(v[2]));
+    if vib == 0. || mx <= 0. {
+        return 1.;
+    }
+    1. + vib * mn / mx
 }
 fn gain(x: f64, g: f64) -> f64 {
     if g <= 1. {
@@ -339,15 +359,17 @@ impl Rgb {
         }
         self.part((x, y, w, h))
     }
-    fn tone(&mut self, e: &Edit) {
+    pub(crate) fn tone(&mut self, e: &Edit) {
         if !e.keys().any(|k| is_tone(k)) {
             return;
         }
         let ([r, g, b], sat) = (tables(e), 1. + get(e, "saturation") as f32 / 100.);
+        let vib = get(e, "vibrance") / 100.;
         self.px.par_chunks_mut(self.w * 3).for_each(|row| {
             for p in row.as_chunks_mut::<3>().0 {
                 let v = [r[p[0] as usize], g[p[1] as usize], b[p[2] as usize]];
                 let l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+                let sat = sat * lively(vib, v.map(f64::from)) as f32;
                 for c in 0..3 {
                     p[c] = ((if sat == 1. {
                         v[c]
@@ -449,9 +471,12 @@ pub fn develop_with(
     } else {
         img.cropped(crop)
     };
+    let long = base.0.max(base.1);
+    detail::apply(&mut img, e, long);
     img.tone(e);
     let degrees = get(e, "turns") * 90. + get(e, "angle");
     masks::apply(&mut img, e, &maps, base, degrees, frame, crop);
+    detail::effects(&mut img, e, long, (crop.0, crop.1));
     Ok(img)
 }
 

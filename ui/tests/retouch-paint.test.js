@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { applyDetail, applyEffects } from '../detail.js';
 import { applyTone } from '../develop.js';
 import { applyMasks, weigher } from '../masks.js';
 import { setupPace, setupPaint } from '../retouch-paint.js';
@@ -14,7 +15,7 @@ const start = () => ({ exposure: 0.3, saturation: 20, masks: [
   { type: 'brush', strokes: [stroke(0.1), stroke(0.5)], invert: true, tone: { temperature: 50 } },
 ] });
 /** La cuenta entera, sin nada guardado: copias nuevas de todo. */
-const direct = (edit, maps, degrees) => { const e = structuredClone(edit), d = photo.slice(); applyTone(d, 4, e); return applyMasks(d, size, degrees, size, crop, e.masks, null, structuredClone(maps)); };
+const direct = (edit, maps, degrees) => { const e = structuredClone(edit), d = photo.slice(); applyDetail(d, 4, crop.w, crop.h, W, e); applyTone(d, 4, e); applyMasks(d, size, degrees, size, crop, e.masks, null, structuredClone(maps)); return applyEffects(d, 4, crop, crop, W, e); };
 
 test('lo guardado da lo mismo que calcularlo todo, se cambie lo que se cambie', () => {
   const paint = setupPaint(), edit = start();
@@ -28,6 +29,9 @@ test('lo guardado da lo mismo que calcularlo todo, se cambie lo que se cambie', 
   edit.masks[2].strokes.push(stroke(0.3, { erase: true })); check('otro trazo', 2);
   edit.masks[2].strokes.splice(1, 1); check('sin un trazo de en medio', 2);
   edit.masks[1].range = 'darks'; check('otros tonos', 2);
+  edit.clarity = 40; check('claridad', 2); check('claridad sin elegir', null);
+  edit.clarity = -30; edit.grain = 50; check('otra claridad y grano', 2);
+  edit.vignette = -40; delete edit.clarity; check('viñeta sin claridad', 2); edit.clarity = 20;
   degrees = 3; check('girada', 2);
   maps = { sky: { ...map(), v: map().v.reverse() } }; turn++; check('otra foto', 1);
   edit.masks.shift(); check('borrada', 1); check('ninguna elegida', null);

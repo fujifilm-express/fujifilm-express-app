@@ -1,4 +1,5 @@
 import { placing, readMap } from './masks.js';
+import { autoLight, neutral } from './auto-light.js';
 import { drawStrip } from './film-strip.js';
 import { drawHistogram } from './histogram.js';
 import { iconButton } from './icons.js';
@@ -24,13 +25,13 @@ async function find(what) {
 }
 const mix = setupMix({ edit: () => edit, refresh: () => { changed(); refresh(); }, settle: () => settle() });
 /** Lo que mueven los controles de luz y color: la foto o la máscara elegida. */
-const target = (s) => (s.group === 'Encuadre' ? edit : masks.current()?.tone ?? edit);
+const target = (s) => (!['Luz', 'Color'].includes(s.group) ? edit : masks.current()?.tone ?? edit);
 
 const same = (a, b) => JSON.stringify(cleanEdit(a)) === JSON.stringify(cleanEdit(b));
 const refresh = () => { pending ??= requestAnimationFrame(() => { pending = null; draw(false); }); };
 const show = (s) => { const v = target(s)[s.key] ?? 0; return `${v > 0 ? '+' : ''}${v.toLocaleString('es', { maximumFractionDigits: 2 })}`.replace('-', '−'); };
 
-for (const group of ['Luz', 'Color', 'Encuadre']) {
+for (const group of ['Luz', 'Color', 'Detalle', 'Efectos', 'Encuadre']) {
   const box = $(`r-${group.toLowerCase()}`);
   for (const s of SLIDERS.filter((x) => x.group === group)) {
     const label = el('label', 'slider');
@@ -43,12 +44,58 @@ for (const group of ['Luz', 'Color', 'Encuadre']) {
   }
 }
 
-/** Cada sección, lo que mueve y su botón para dejarla como estaba. */
-const SECTIONS = ['Luz', 'Color', 'Por color'].map((name, i) => {
-  const keys = SLIDERS.filter((s) => s.group === name).map((s) => s.key), on = () => (i === 2 ? edit : masks.current()?.tone ?? edit);
-  const button = iconButton('undo', `Restablecer ${name}`, (e) => { e.preventDefault(); for (const k of i === 2 ? ['mix'] : keys) delete on()[k]; sync(); settle(); });
-  document.querySelectorAll('#r-adjust summary')[i].append(button);
-  return () => { button.hidden = !(i === 2 ? on().mix : keys.some((k) => on()[k])); };
+/** Botones propios de una sección. */
+const MORE = {
+  Luz: () => Object.assign(el('button', '', 'Auto'), {
+    type: 'button', id: 'r-auto', title: 'Ajusta la luz a esta foto',
+    onclick: (e) => {
+      e.preventDefault();
+      const c = copies.at(-1);
+      if (!c) return;
+      for (const s of SLIDERS) if (s.group === 'Luz') delete edit[s.key];
+      Object.assign(edit, autoLight(c.getContext('2d').getImageData(0, 0, c.width, c.height).data));
+      sync(); settle();
+    },
+  }),
+  Color: () => {
+    const b = iconButton('dropper', 'Cuentagotas: pulsa algo gris o blanco', (e) => { e.preventDefault(); picking(!dropping); });
+    b.id = 'r-pick';
+    return b;
+  },
+};
+let dropping = false;
+/** Con el cuentagotas en la mano, el siguiente clic en la foto elige lo que debe quedar gris. */
+function picking(on) {
+  dropping = on;
+  $('r-pick').setAttribute('aria-pressed', on);
+  $('r-stage').classList.toggle('pick', on);
+}
+addEventListener('pointerdown', (e) => {
+  if (!dropping || !$('r-stage').contains(e.target)) return;
+  e.preventDefault(); e.stopPropagation();
+  if (!view || !$('r-fit').contains(e.target)) return;
+  const b = $('r-fit').getBoundingClientRect(), [x, y] = view.toBase((e.clientX - b.left) / b.width * view.w, (e.clientY - b.top) / b.height * view.h);
+  const r = 4, d = base.getContext('2d').getImageData(Math.round(x) - r, Math.round(y) - r, 2 * r + 1, 2 * r + 1).data, sum = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { n++; for (let c = 0; c < 3; c++) sum[c] += d[i + c]; }
+  const found = n && neutral(sum.map((v) => v / n));
+  $('r-status').textContent = found ? '' : 'Prueba en un sitio menos claro y menos oscuro.';
+  if (!found) return;
+  for (const k in found) if (found[k]) edit[k] = found[k]; else delete edit[k];
+  picking(false); sync(); settle();
+}, true);
+/** Cada sección, lo que mueve y su botón para dejarla como estaba. Se recuerda cuáles están abiertas. */
+const OPEN = 'retoque-secciones', kept = JSON.parse(localStorage.getItem(OPEN) ?? '{}');
+const SECTIONS = [...document.querySelectorAll('#r-adjust details')].map((box) => {
+  const summary = box.querySelector('summary'), name = summary.textContent, mixes = name === 'Por color';
+  const keys = mixes ? ['mix'] : SLIDERS.filter((s) => s.group === name).map((s) => s.key), on = () => (['Luz', 'Color'].includes(name) ? masks.current()?.tone ?? edit : edit);
+  const button = iconButton('undo', `Restablecer ${name}`, (e) => { e.preventDefault(); for (const k of keys) delete on()[k]; sync(); settle(); });
+  const extra = Object.assign(el('span', 'extra')), more = MORE[name]?.();
+  extra.append(button, ...(more ? [more] : []));
+  summary.append(extra);
+  if (name in kept) box.open = kept[name];
+  box.addEventListener('toggle', () => { kept[name] = box.open; localStorage.setItem(OPEN, JSON.stringify(kept)); });
+  return () => { button.hidden = !keys.some((k) => on()[k]); };
 });
 const changed = () => { for (const show of SECTIONS) show(); };
 
@@ -56,7 +103,8 @@ function sync() {
   for (const s of SLIDERS) { fill($(`r-${s.key}`), target(s)[s.key] ?? 0); $(`rv-${s.key}`).textContent = show(s); }
   masks.sync();
   mix.sync();
-  $('r-by-color').hidden = !!masks.current();
+  for (const id of ['r-by-color', 'r-detail', 'r-effects', 'r-auto', 'r-pick']) $(id).hidden = !!masks.current();
+  if (masks.current()) picking(false);
   $('r-adjust').hidden = !!cropping; $('r-frame').hidden = !cropping;
   changed();
   refresh();
@@ -92,6 +140,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
+  if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (!ctrl || !/^[zy]$/i.test(e.key)) return;
   e.preventDefault(); e.stopPropagation();
@@ -113,7 +162,7 @@ function draw(full) {
   view = { ...placing(size, degrees, frame, crop), w: crop.w, h: crop.h };
   const at = list.indexOf(masks.current());
   const data = paint.draw({
-    key: JSON.stringify([turn, n, degrees, crop]), edit: e, masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
+    key: JSON.stringify([turn, n, degrees, crop]), edit: e, area: cut(base)[1], masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
     pixels() {
       film.width = crop.w; film.height = crop.h;
       const ctx = film.getContext('2d', { willReadFrequently: true });
@@ -149,7 +198,7 @@ function ratio() {
 }
 function setCropping(on) {
   cropping = on;
-  if (on) { masks.select(null); zoom.reset(); }
+  if (on) { masks.select(null); zoom.reset(); picking(false); }
   $('r-crop-toggle').setAttribute('aria-pressed', on); $('r-tune').setAttribute('aria-pressed', !on);
   sync();
 }
@@ -201,8 +250,8 @@ $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
 const leave = () => { if (same(edit, saved) || confirm('¿Salir sin guardar el retoque?')) $('retouch').close(); };
 $('r-close').onclick = leave;
-$('retouch').oncancel = (e) => { e.preventDefault(); leave(); };
-$('retouch').onclose = () => { clearTimeout(idle); base = shape = null; copies = []; paint.clear(); turn++; };
+$('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; paint.clear(); turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */

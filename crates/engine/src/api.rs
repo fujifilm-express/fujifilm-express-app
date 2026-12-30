@@ -78,6 +78,8 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "histogram.js",
     "film-strip.js",
     "sliders.js",
+    "detail.js",
+    "auto-light.js",
     "retouch.css",
     "color-mix.js",
     "mix-view.js",

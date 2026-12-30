@@ -1,6 +1,6 @@
 // Máscaras del retoque: dónde se aplica cada ajuste. crates/engine/src/masks.rs hace las mismas cuentas al exportar.
 // Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
-import { bytes, cleanTone, toneTables } from './develop.js';
+import { bytes, cleanTone, lively, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_POINTS = 8000;
 const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
@@ -175,9 +175,9 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
     const tone = m.tone ?? {}, shown = m === tint;
     if (m.off || (!Object.keys(tone).length && !shown)) continue;
     if (m.what && !maps[m.what]) continue; // no hay cielo o sujeto: invertida cubriría toda la foto
-    const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, part = m.amount ?? 1;
+    const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1;
     const range = m.range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(m.range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
-    if (sat === 1 && !shown) {
+    if (sat === 1 && !vib && !shown) {
       // Lo que suma cada tono con la máscara entera: así solo queda multiplicar por el peso.
       const [R, G, B] = [r, g, b].map((t) => t.map((x, i) => x - i));
       for (let n = 0, i = 0; n < v.length; n++, i += 4) {
@@ -195,7 +195,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
       const p = px[i], q = px[i + 1], s = px[i + 2];
       if (range) { w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0]; if (!w && !shown) continue; }
       let R = r[p], G = g[q], B = b[s];
-      if (sat !== 1) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B; R = L + (R - L) * sat; G = L + (G - L) * sat; B = L + (B - L) * sat; }
+      if (sat !== 1 || vib) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = vib ? sat * lively(vib, R, G, B) : sat; R = L + (R - L) * k; G = L + (G - L) * k; B = L + (B - L) * k; }
       R = p + ((R < 0 ? 0 : R > 255 ? 255 : R) - p) * w; G = q + ((G < 0 ? 0 : G > 255 ? 255 : G) - q) * w; B = s + ((B < 0 ? 0 : B > 255 ? 255 : B) - s) * w;
       if (shown) { const k = w * 0.55; R += (235 - R) * k; G += (30 - G) * k; B += (45 - B) * k; }
       px[i] = R + 0.5 | 0; px[i + 1] = G + 0.5 | 0; px[i + 2] = B + 0.5 | 0;

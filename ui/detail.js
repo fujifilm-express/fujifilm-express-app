@@ -1,0 +1,106 @@
+// Detalle (claridad, nitidez y ruido) y efectos (viñeta y grano). crates/engine/src/detail.rs hace las mismas cuentas al exportar.
+// Los tamaños van en partes del lado largo de la foto entera: así la vista previa y el JPEG se parecen a cualquier tamaño.
+const FINE = 0.0004, WIDE = 0.012, GRAINS = 2000;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
+
+export const hasDetail = (e) => !!(e.clarity || e.sharpen || e.denoise);
+export const hasEffects = (e) => !!(e.vignette || e.grain);
+
+/** Luz de cada píxel, de 0 a 255. */
+export function lumaOf(px, channels) {
+  const out = new Float32Array(px.length / channels);
+  for (let i = 0, n = 0; n < out.length; n++, i += channels) out[n] = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+  return out;
+}
+/** Desenfoque gaussiano. Los grandes se hacen sobre una copia reducida, que da casi lo mismo mucho antes. */
+export function blur(src, w, h, sigma) {
+  const f = Math.max(1, Math.floor(sigma / 3)), sw = Math.ceil(w / f), sh = Math.ceil(h / f);
+  let small = src;
+  if (f > 1) {
+    small = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      const x1 = Math.min(w, (x + 1) * f), y1 = Math.min(h, (y + 1) * f);
+      let sum = 0;
+      for (let j = y * f; j < y1; j++) for (let i = x * f; i < x1; i++) sum += src[j * w + i];
+      small[y * sw + x] = sum / ((x1 - x * f) * (y1 - y * f));
+    }
+  }
+  const s = sigma / f, r = Math.max(1, Math.ceil(s * 2.5)), k = Float32Array.from({ length: r + 1 }, (_, i) => Math.exp(-i * i / (2 * s * s)));
+  const total = k.reduce((a, v, i) => a + (i ? 2 * v : v), 0);
+  for (let i = 0; i <= r; i++) k[i] /= total;
+  const mid = new Float32Array(sw * sh), out = new Float32Array(sw * sh);
+  for (let y = 0; y < sh; y++) for (let x = 0, o = y * sw; x < sw; x++) {
+    let v = small[o + x] * k[0];
+    for (let i = 1; i <= r; i++) v += (small[o + (x > i ? x - i : 0)] + small[o + (x + i < sw ? x + i : sw - 1)]) * k[i];
+    mid[o + x] = v;
+  }
+  for (let y = 0; y < sh; y++) {
+    const o = y * sw;
+    for (let x = 0; x < sw; x++) out[o + x] = mid[o + x] * k[0];
+    for (let i = 1; i <= r; i++) {
+      const a = (y > i ? y - i : 0) * sw, b = (y + i < sh ? y + i : sh - 1) * sw, v = k[i];
+      for (let x = 0; x < sw; x++) out[o + x] += (mid[a + x] + mid[b + x]) * v;
+    }
+  }
+  if (f === 1) return out;
+  const big = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const v = clamp((y + 0.5) / f - 0.5, 0, sh - 1), j = Math.floor(v), b = v - j, p = j * sw, q = Math.min(j + 1, sh - 1) * sw;
+    for (let x = 0; x < w; x++) {
+      const u = clamp((x + 0.5) / f - 0.5, 0, sw - 1), i = Math.floor(u), a = u - i, i1 = Math.min(i + 1, sw - 1);
+      big[y * w + x] = (out[p + i] * (1 - a) + out[p + i1] * a) * (1 - b) + (out[q + i] * (1 - a) + out[q + i1] * a) * b;
+    }
+  }
+  return big;
+}
+/** Aplica el detalle, en el mismo búfer. `long` es el lado largo de la foto entera a esta escala; `kept` guarda los desenfoques de estos píxeles. */
+export function applyDetail(data, channels, w, h, long, e, kept = {}) {
+  const px = new Uint8Array(data.buffer, data.byteOffset, data.length), S = (e.sharpen ?? 0) / 100 * 1.6, N = (e.denoise ?? 0) / 100, C = (e.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
+  const L = kept.luma ??= lumaOf(px, channels), tiny = long * FINE;
+  const A = (S || N) && tiny >= 0.25 ? kept.fine ??= blur(L, w, h, tiny) : null, B = C ? kept.wide ??= blur(L, w, h, long * WIDE) : null;
+  if (!A && !B) return data;
+  for (let n = 0, i = 0; n < L.length; n++, i += channels) {
+    let d = 0;
+    if (A) {
+      const v = L[n] - A[n], a = v < 0 ? -v : v, q = v * v / (T * T);
+      d = S * v * a / (a + 2) - N * v / (1 + q * q); // lo pequeño es ruido; lo grande, un borde
+    }
+    if (B) { const v = L[n] - B[n], m = B[n] / 127.5 - 1, m2 = m * m; d += C * v / (1 + (v < 0 ? -v : v) / 60) * (1 - m2 * m2); }
+    for (let c = i; c < i + 3; c++) { const v = px[c] + d + 0.5; px[c] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
+  }
+  return data;
+}
+/** Número de −1 a 1 siempre igual para el mismo punto de la rejilla del grano. */
+function speck(x, y) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return ((h & 0xffff) + (h >>> 16 & 0xffff)) / 65535 - 1;
+}
+const RINGS = 2048;
+/** Viñeta y grano, lo último de todo. `win` es la parte que se calcula y `area`, el encuadre final, ambos en píxeles del marco. */
+export function applyEffects(data, channels, win, area, long, e) {
+  const px = new Uint8Array(data.buffer, data.byteOffset, data.length), V = (e.vignette ?? 0) / 100, G = (e.grain ?? 0) / 100 * 34, k = GRAINS / long;
+  // De cuánto se aleja del centro (al cuadrado, de 0 a 1) a por cuánto se multiplica y cuánto se suma.
+  const ring = Float32Array.from({ length: RINGS + 2 }, (_, i) => smooth((Math.sqrt(i / RINGS) - 0.3) / 0.7) * V * (V < 0 ? 0.8 : 0.7));
+  const add = V > 0 ? 255 : 0, sign = V > 0 ? -1 : 1, flat = Float32Array.from({ length: 256 }, (_, l) => G * (0.35 + 2.6 * (l / 255) * (1 - l / 255)));
+  const across = Float32Array.from({ length: win.w }, (_, x) => ((x + win.x + 0.5 - area.x) / area.w * 2 - 1) ** 2 / 2 * RINGS);
+  for (let y = 0, i = 0; y < win.h; y++) {
+    const down = ((y + win.y + 0.5 - area.y) / area.h * 2 - 1) ** 2 / 2 * RINGS, v = (y + win.y + 0.5) * k, j = Math.floor(v), b = v - j;
+    let col = -1, n0 = 0, n1 = 0;
+    for (let x = 0; x < win.w; x++, i += channels) {
+      let r = px[i], g = px[i + 1], z = px[i + 2];
+      if (V) { const t = ring[Math.min(RINGS, across[x] + down + 0.5 | 0)], m = 1 + sign * t, p = add * t; r = r * m + p; g = g * m + p; z = z * m + p; }
+      if (G) {
+        const u = (x + win.x + 0.5) * k, c = u | 0, a = u - c;
+        if (c !== col) { if (c === col + 1 && col >= 0) n0 = n1; else n0 = speck(c, j) * (1 - b) + speck(c, j + 1) * b; col = c; n1 = speck(c + 1, j) * (1 - b) + speck(c + 1, j + 1) * b; }
+        const d = (n0 + (n1 - n0) * a) * flat[0.2126 * r + 0.7152 * g + 0.0722 * z + 0.5 | 0];
+        r += d; g += d; z += d;
+      }
+      r += 0.5; g += 0.5; z += 0.5;
+      px[i] = r < 0 ? 0 : r > 255 ? 255 : r | 0; px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0; px[i + 2] = z < 0 ? 0 : z > 255 ? 255 : z | 0;
+    }
+  }
+  return data;
+}
