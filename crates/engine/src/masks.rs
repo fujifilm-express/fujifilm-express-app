@@ -1,0 +1,345 @@
+//! Máscaras del retoque: misma matemática que `ui/masks.js`, que dibuja la vista previa.
+//! Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
+use crate::{
+    develop::{Edit, Rgb, clean_tone, get, js_round, tables},
+    error::{Error, Result, err},
+    recipe::num,
+};
+use rayon::prelude::*;
+use serde_json::{Value, json};
+
+const MAX_MASKS: usize = 12;
+const MAX_POINTS: usize = 8000;
+/// Lado largo de la rejilla en la que se pinta el pincel.
+const GRID: f64 = 640.;
+
+fn smooth(t: f64) -> f64 {
+    let v = t.clamp(0., 1.);
+    v * v * (3. - 2. * v)
+}
+fn bad() -> Error {
+    Error::new("Máscara no válida")
+}
+fn limited(v: Option<&Value>, min: f64, max: f64) -> Result<f64> {
+    let n = v
+        .and_then(Value::as_f64)
+        .filter(|n| n.is_finite())
+        .ok_or_else(bad)?;
+    Ok((n.clamp(min, max) * 1e4).round() / 1e4)
+}
+
+/// Valida las máscaras. Las que no cambian nada se quitan.
+pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
+    let list = match input {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(v) => v.as_array().ok_or_else(bad)?,
+    };
+    let (mut out, mut points) = (Vec::new(), 0);
+    for m in list {
+        let tone = clean_tone(&m["tone"])?;
+        let mut c = Edit::new();
+        c.insert("type".into(), m["type"].clone());
+        let mut put = |k: &str, min, max| -> Result<()> {
+            c.insert(k.into(), num(limited(m.get(k), min, max)?));
+            Ok(())
+        };
+        let mut empty = false;
+        match m["type"].as_str() {
+            Some("linear") => {
+                for k in ["x0", "y0", "x1", "y1"] {
+                    put(k, -1., 2.)?;
+                }
+            }
+            Some("radial") => {
+                for k in ["x", "y"] {
+                    put(k, -1., 2.)?;
+                }
+                for k in ["rx", "ry"] {
+                    put(k, 0.01, 2.)?;
+                }
+                put("angle", -360., 360.)?;
+                put("feather", 0., 1.)?;
+            }
+            Some("brush") => {
+                let mut strokes = Vec::new();
+                for s in m["strokes"].as_array().ok_or_else(bad)? {
+                    let p = s["p"].as_array().ok_or_else(bad)?;
+                    if p.is_empty() || p.len() % 2 == 1 {
+                        return Err(bad());
+                    }
+                    points += p.len() / 2;
+                    let p = p
+                        .iter()
+                        .map(|v| Ok(num(limited(Some(v), -1., 2.)?)))
+                        .collect::<Result<Vec<_>>>()?;
+                    let mut one = json!({ "r": num(limited(s.get("r"), 0.003, 0.5)?), "soft": num(limited(s.get("soft"), 0., 1.)?), "p": p });
+                    if s["erase"] == true {
+                        one["erase"] = json!(true);
+                    }
+                    strokes.push(one);
+                }
+                empty = strokes.is_empty() && m["invert"] != true;
+                c.insert("strokes".into(), json!(strokes));
+            }
+            _ => return Err(bad()),
+        }
+        if m["invert"] == true {
+            c.insert("invert".into(), json!(true));
+        }
+        if let Some(r) = m.get("range").filter(|r| !r.is_null()) {
+            if !matches!(r.as_str(), Some("lights" | "mids" | "darks")) {
+                return Err(bad());
+            }
+            c.insert("range".into(), r.clone());
+        }
+        if tone.is_empty() || empty {
+            continue;
+        }
+        c.insert("tone".into(), Value::Object(tone));
+        out.push(Value::Object(c));
+    }
+    if out.len() > MAX_MASKS {
+        return err(format!("Caben {MAX_MASKS} máscaras por foto"));
+    }
+    if points > MAX_POINTS {
+        return err("Demasiados trazos: usa un pincel más grande");
+    }
+    Ok(out)
+}
+
+enum Area {
+    Linear {
+        from: [f64; 2],
+        by: [f64; 2],
+        len: f64,
+    },
+    Radial {
+        at: [f64; 2],
+        r: [f64; 2],
+        sin: f64,
+        cos: f64,
+        soft: f64,
+    },
+    Brush {
+        w: usize,
+        h: usize,
+        k: f64,
+        grid: Vec<f32>,
+    },
+}
+struct Mask {
+    area: Area,
+    invert: bool,
+}
+impl Mask {
+    fn new(m: &Value, w: f64, h: f64) -> Self {
+        let n = |k: &str| m[k].as_f64().unwrap_or(0.);
+        let long = w.max(h);
+        let area = match m["type"].as_str() {
+            Some("linear") => {
+                let from = [n("x0") * w, n("y0") * h];
+                let by = [n("x1") * w - from[0], n("y1") * h - from[1]];
+                Area::Linear {
+                    from,
+                    by,
+                    len: (by[0] * by[0] + by[1] * by[1]).max(1e-9),
+                }
+            }
+            Some("radial") => {
+                let (sin, cos) = n("angle").to_radians().sin_cos();
+                Area::Radial {
+                    at: [n("x") * w, n("y") * h],
+                    r: [n("rx") * long, n("ry") * long],
+                    sin,
+                    cos,
+                    soft: n("feather").max(0.001),
+                }
+            }
+            _ => brush(&m["strokes"], w / long, h / long, GRID / long),
+        };
+        Self {
+            area,
+            invert: m["invert"] == true,
+        }
+    }
+    /// Peso de 0 a 1 en un punto de la foto, sin contar el tono.
+    fn weight(&self, x: f64, y: f64) -> f64 {
+        let v = match &self.area {
+            Area::Linear { from, by, len } => {
+                1. - smooth(((x - from[0]) * by[0] + (y - from[1]) * by[1]) / len)
+            }
+            Area::Radial {
+                at,
+                r,
+                sin,
+                cos,
+                soft,
+            } => {
+                let (dx, dy) = (x - at[0], y - at[1]);
+                let d = ((cos * dx + sin * dy) / r[0]).hypot((cos * dy - sin * dx) / r[1]);
+                1. - smooth((d - 1. + soft) / soft)
+            }
+            Area::Brush { w, h, k, grid } => {
+                let (u, v) = (
+                    (x * k - 0.5).clamp(0., *w as f64 - 1.),
+                    (y * k - 0.5).clamp(0., *h as f64 - 1.),
+                );
+                let (i, j) = (u as usize, v as usize);
+                let (i1, j1) = ((i + 1).min(w - 1), (j + 1).min(h - 1));
+                let (a, b) = (u - i as f64, v - j as f64);
+                let g = |i: usize, j: usize| f64::from(grid[j * w + i]);
+                (g(i, j) * (1. - a) + g(i1, j) * a) * (1. - b)
+                    + (g(i, j1) * (1. - a) + g(i1, j1) * a) * b
+            }
+        };
+        if self.invert { 1. - v } else { v }
+    }
+}
+
+fn brush(strokes: &Value, ax: f64, ay: f64, k: f64) -> Area {
+    let side = |a: f64| (js_round(a * GRID) as usize).max(1);
+    let (w, h) = (side(ax), side(ay));
+    let mut grid = vec![0f32; w * h];
+    for s in strokes.as_array().into_iter().flatten() {
+        let r = s["r"].as_f64().unwrap_or(0.) * GRID;
+        let inner = r * (1. - s["soft"].as_f64().unwrap_or(0.));
+        let p: Vec<f64> = s["p"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_f64)
+            .collect();
+        let p: Vec<[f64; 2]> = p
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| [c[0] * ax * GRID, c[1] * ay * GRID])
+            .collect();
+        let mut cover = vec![0f32; w * h];
+        for (n, b) in p.iter().enumerate() {
+            let a = p[n.saturating_sub(1)];
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len = dx * dx + dy * dy;
+            let low = |c: usize| (a[c].min(b[c]) - r).floor().max(0.) as usize;
+            let high = |c: usize, n: usize| (a[c].max(b[c]) + r).ceil().min(n as f64 - 1.);
+            let (right, bottom) = (high(0, w), high(1, h));
+            if right < 0. || bottom < 0. {
+                continue;
+            }
+            for y in low(1)..=bottom as usize {
+                for x in low(0)..=right as usize {
+                    let (px, py) = (x as f64 + 0.5 - a[0], y as f64 + 0.5 - a[1]);
+                    let t = if len > 0. {
+                        ((px * dx + py * dy) / len).clamp(0., 1.)
+                    } else {
+                        0.
+                    };
+                    let d = (px - t * dx).hypot(py - t * dy);
+                    let v = if d >= r {
+                        0.
+                    } else if d <= inner {
+                        1.
+                    } else {
+                        1. - smooth((d - inner) / (r - inner))
+                    } as f32;
+                    let c = &mut cover[y * w + x];
+                    *c = c.max(v);
+                }
+            }
+        }
+        let erase = s["erase"] == true;
+        for (g, c) in grid.iter_mut().zip(cover) {
+            *g = if erase { *g * (1. - c) } else { g.max(c) };
+        }
+    }
+    Area::Brush { w, h, k, grid }
+}
+
+/// Cuánto entra un tono (0–255) en luces, medios o sombras.
+fn tone_weight(range: Option<&str>, l: f64) -> f64 {
+    let lights = || smooth((l / 255. - 0.45) / 0.35);
+    let darks = || 1. - smooth((l / 255. - 0.2) / 0.35);
+    match range {
+        Some("lights") => lights(),
+        Some("darks") => darks(),
+        Some(_) => 1. - lights().max(darks()),
+        None => 1.,
+    }
+}
+
+/// Aplica las máscaras, en orden, a una imagen ya girada y recortada. `base` es la foto sin girar, a la misma escala.
+pub(crate) fn apply(
+    img: &mut Rgb,
+    e: &Edit,
+    base: (usize, usize),
+    degrees: f64,
+    frame: (usize, usize),
+    crop: (usize, usize, usize, usize),
+) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (bw, bh) = (base.0 as f64, base.1 as f64);
+    for m in e
+        .get("masks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let (mask, range) = (Mask::new(m, bw, bh), m["range"].as_str());
+        let none = Edit::new();
+        let tone = m["tone"].as_object().unwrap_or(&none);
+        let (t, sat) = (tables(tone), 1. + get(tone, "saturation") / 100.);
+        let w = img.w;
+        img.px
+            .par_chunks_mut(w * 3)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let dy = (y + crop.1) as f64 + 0.5 - frame.1 as f64 / 2.;
+                for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    let dx = (x + crop.0) as f64 + 0.5 - frame.0 as f64 / 2.;
+                    let mut k =
+                        mask.weight(cos * dx + sin * dy + bw / 2., cos * dy - sin * dx + bh / 2.);
+                    if k <= 0. {
+                        continue;
+                    }
+                    let luma = |v: [f64; 3]| 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+                    let old = p.map(f64::from);
+                    k *= tone_weight(range, luma(old));
+                    let new: [f64; 3] = std::array::from_fn(|c| f64::from(t[c][p[c] as usize]));
+                    let l = luma(new);
+                    for c in 0..3 {
+                        let v = (l + (new[c] - l) * sat).clamp(0., 255.);
+                        p[c] = (old[c] + (v - old[c]) * k + 0.5) as u8;
+                    }
+                }
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// La vista previa la calcula `ui/masks.js`: ambos se comparan con los mismos valores.
+    #[test]
+    fn weights_match_the_preview() {
+        let f: Value =
+            serde_json::from_str(include_str!("../../../ui/tests/fixtures/masks.json")).unwrap();
+        for case in f["areas"].as_array().unwrap() {
+            let (w, h) = (case["w"].as_f64().unwrap(), case["h"].as_f64().unwrap());
+            let m = Mask::new(&case["mask"], w, h);
+            for p in case["points"].as_array().unwrap() {
+                let n = |i: usize| p[i].as_f64().unwrap();
+                let got = m.weight(n(0), n(1));
+                assert!(
+                    (got - n(2)).abs() < 0.002,
+                    "{} {p}: {got}",
+                    case["mask"]["type"]
+                );
+            }
+        }
+        for t in f["tones"].as_array().unwrap() {
+            let got = tone_weight(t[0].as_str(), t[1].as_f64().unwrap());
+            assert!((got - t[2].as_f64().unwrap()).abs() < 0.002, "{t}: {got}");
+        }
+    }
+}

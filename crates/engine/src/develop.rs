@@ -1,7 +1,7 @@
 //! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
 use crate::{
     error::{Error, Result, err},
-    exif,
+    exif, masks,
 };
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -28,22 +28,21 @@ const SLIDERS: [(&str, f64, f64, f64); 8] = [
 pub fn is_tone(k: &str) -> bool {
     k != "angle" && SLIDERS.iter().any(|s| s.0 == k)
 }
-fn get(e: &Edit, k: &str) -> f64 {
+pub(crate) fn get(e: &Edit, k: &str) -> f64 {
     e.get(k).and_then(Value::as_f64).unwrap_or(0.)
 }
 pub(crate) fn js_round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
-/// Valida y normaliza un retoque. None si no cambia nada.
-pub fn clean(input: &Value) -> Result<Option<Edit>> {
+fn number(v: &Value, m: &str) -> Result<f64> {
+    v.as_f64()
+        .filter(|n| n.is_finite())
+        .ok_or_else(|| Error::new(m))
+}
+fn sliders(input: &Value, keep: impl Fn(&str) -> bool) -> Result<Edit> {
     let mut out = Edit::new();
-    let number = |v: &Value, m: &str| {
-        v.as_f64()
-            .filter(|n| n.is_finite())
-            .ok_or_else(|| Error::new(m))
-    };
-    for (key, min, max, step) in SLIDERS {
+    for (key, min, max, step) in SLIDERS.into_iter().filter(|s| keep(s.0)) {
         let Some(v) = input.get(key).filter(|v| !v.is_null()) else {
             continue;
         };
@@ -54,6 +53,15 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
             out.insert(key.into(), crate::recipe::num(r));
         }
     }
+    Ok(out)
+}
+/// Luz y color de una máscara, validados.
+pub(crate) fn clean_tone(input: &Value) -> Result<Edit> {
+    sliders(input, is_tone)
+}
+/// Valida y normaliza un retoque. None si no cambia nada.
+pub fn clean(input: &Value) -> Result<Option<Edit>> {
+    let mut out = sliders(input, |_| true)?;
     let turns = match input.get("turns") {
         None | Some(Value::Null) => 0,
         Some(v) => v.as_i64().ok_or_else(|| Error::new("Retoque no válido"))?,
@@ -82,6 +90,10 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
                 json!({ "x": n(cx), "y": n(cy), "w": n(w), "h": n(h) })
             });
         }
+    }
+    let masks = masks::clean(input.get("masks"))?;
+    if !masks.is_empty() {
+        out.insert("masks".into(), Value::Array(masks));
     }
     Ok((!out.is_empty()).then_some(out))
 }
@@ -137,7 +149,7 @@ fn gain(x: f64, g: f64) -> f64 {
     let (t, m) = ((v - k) / (g - k), (g - k) / (1. - k));
     k + (1. - k) * m * t / (1. + (m - 1.) * t)
 }
-fn tables(e: &Edit) -> [[f32; 256]; 3] {
+pub(crate) fn tables(e: &Edit) -> [[f32; 256]; 3] {
     let (t, n) = (get(e, "temperature") / 100., get(e, "tint") / 100.);
     let g = [(0.35 * t).exp2(), (-0.25 * n).exp2(), (-0.35 * t).exp2()];
     let luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2];
@@ -347,7 +359,7 @@ pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb>
     let fit = |n: usize| (js_round(n as f64 * scale) as usize).max(1);
     // Reducir antes de girar: menos píxeles que mover.
     let mut img = Rgb { w, h, px }.resized(fit(w), fit(h))?.oriented(o);
-    let frame = frame_size(img.w, img.h, e);
+    let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
     img = img.oriented([1, 6, 3, 8][get(e, "turns") as usize & 3]);
     let crop = crop_pixels(frame, e);
     img = if get(e, "angle") != 0. {
@@ -356,6 +368,8 @@ pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb>
         img.cropped(crop)
     };
     img.tone(e);
+    let degrees = get(e, "turns") * 90. + get(e, "angle");
+    masks::apply(&mut img, e, base, degrees, frame, crop);
     Ok(img)
 }
 

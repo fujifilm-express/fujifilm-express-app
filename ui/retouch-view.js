@@ -1,30 +1,63 @@
+import { applyMasks, placing } from './masks.js';
+import { setupMasks } from './masks-view.js';
 import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, toneOnly, geometryOnly, turnCrop } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIZE = 1500; // lado largo de la vista previa
-let base, edit, saved, cropping, before, pending, frame, onSave;
+let base, edit, saved, cropping, before, pending, frame, view, onSave, past = [], next = [], settled;
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
+/** Lo que mueven los controles de luz y color: la foto o la máscara elegida. */
+const target = (s) => (s.group === 'Encuadre' ? edit : masks.current()?.tone ?? edit);
 
 const same = (a, b) => JSON.stringify(cleanEdit(a)) === JSON.stringify(cleanEdit(b));
 const refresh = () => { pending ??= requestAnimationFrame(() => { pending = null; draw(); }); };
-const show = (s) => { const v = edit[s.key] ?? 0; return `${v > 0 ? '+' : ''}${v.toLocaleString('es', { maximumFractionDigits: 2 })}`.replace('-', '−'); };
+const show = (s) => { const v = target(s)[s.key] ?? 0; return `${v > 0 ? '+' : ''}${v.toLocaleString('es', { maximumFractionDigits: 2 })}`.replace('-', '−'); };
 
 for (const group of ['Luz', 'Color', 'Encuadre']) {
   const box = $(`r-${group.toLowerCase()}`);
   for (const s of SLIDERS.filter((x) => x.group === group)) {
     const label = el('label', 'slider');
     const input = Object.assign(el('input'), { type: 'range', min: s.min, max: s.max, step: s.step, id: `r-${s.key}` });
-    input.oninput = () => { edit[s.key] = Number(input.value); $(`rv-${s.key}`).textContent = show(s); refresh(); };
-    label.ondblclick = () => { edit[s.key] = 0; sync(); };
+    input.oninput = () => { target(s)[s.key] = Number(input.value); masks.touched(); $(`rv-${s.key}`).textContent = show(s); refresh(); };
+    input.onchange = () => settle();
+    label.ondblclick = () => { target(s)[s.key] = 0; sync(); settle(); };
     label.append(el('span', '', s.label), Object.assign(el('output', '', '0'), { id: `rv-${s.key}` }), input);
     box.append(label);
   }
 }
 
 function sync() {
-  for (const s of SLIDERS) { $(`r-${s.key}`).value = edit[s.key] ?? 0; $(`rv-${s.key}`).textContent = show(s); }
+  for (const s of SLIDERS) { $(`r-${s.key}`).value = target(s)[s.key] ?? 0; $(`rv-${s.key}`).textContent = show(s); }
+  masks.sync();
+  $('r-frame').hidden = !!masks.current();
   refresh();
 }
+/** Apunta el último cambio para poder deshacerlo. */
+function settle() {
+  const now = JSON.stringify(edit);
+  if (now === settled) return;
+  past.push(settled);
+  if (past.length > 100) past.shift();
+  settled = now; next = [];
+  history();
+}
+const history = () => { $('r-undo').disabled = !past.length; $('r-redo').disabled = !next.length; };
+function step(from, to) {
+  if (!from.length) return;
+  to.push(settled);
+  settled = from.pop();
+  edit = JSON.parse(settled);
+  masks.keep();
+  history(); sync();
+}
+$('r-undo').onclick = () => step(past, next);
+$('r-redo').onclick = () => step(next, past);
+$('retouch').addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !/^[zy]$/i.test(e.key)) return;
+  e.preventDefault(); e.stopPropagation();
+  (e.key.toLowerCase() === 'y' || e.shiftKey ? $('r-redo') : $('r-undo')).click();
+});
 
 function draw() {
   if (!base) return;
@@ -40,10 +73,14 @@ function draw() {
   ctx.drawImage(base, -base.width / 2, -base.height / 2);
   const pixels = ctx.getImageData(0, 0, crop.w, crop.h);
   applyTone(pixels.data, 4, e);
+  const degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: base.width, h: base.height };
+  view = { ...placing(size, degrees, frame, crop), w: crop.w, h: crop.h };
+  applyMasks(pixels.data, size, degrees, frame, crop, e.masks ?? [], before ? null : masks.tinted());
   ctx.putImageData(pixels, 0, 0);
   // El lienzo se ajusta al hueco sin deformarse; el marco de recorte se coloca encima.
   const room = $('r-stage').getBoundingClientRect(), z = Math.min((room.width - 40) / crop.w, (room.height - 40) / crop.h);
   $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
+  masks.draw(!cropping && !before);
   $('r-crop').hidden = !cropping;
   if (cropping) {
     const c = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
@@ -61,6 +98,7 @@ function ratio() {
 }
 function setCropping(on) {
   cropping = on;
+  if (on) masks.select(null);
   $('r-crop-toggle').setAttribute('aria-pressed', on);
   $('r-crop-toggle').textContent = on ? 'Terminar recorte' : 'Recortar';
   refresh();
@@ -79,7 +117,7 @@ $('r-crop').onpointerdown = (down) => {
       : { ...start, x: Math.min(1 - start.w, Math.max(0, start.x + x - sx)), y: Math.min(1 - start.h, Math.max(0, start.y + y - sy)) };
     refresh();
   };
-  $('r-crop').onpointerup = $('r-crop').onpointercancel = () => { $('r-crop').onpointermove = null; };
+  $('r-crop').onpointerup = $('r-crop').onpointercancel = () => { $('r-crop').onpointermove = null; settle(); };
 };
 $('r-crop').onkeydown = (e) => {
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -87,12 +125,12 @@ $('r-crop').onkeydown = (e) => {
   e.preventDefault();
   const c = edit.crop;
   edit.crop = { ...c, x: Math.min(1 - c.w, Math.max(0, c.x + d[0] / 100)), y: Math.min(1 - c.h, Math.max(0, c.y + d[1] / 100)) };
-  refresh();
+  refresh(); settle();
 };
 $('r-crop-toggle').onclick = () => setCropping(!cropping);
-$('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); };
-$('r-turn').onclick = () => { edit.turns = ((edit.turns ?? 0) + 1) % 4; edit.crop = turnCrop(edit.crop); refresh(); };
-$('r-reset').onclick = () => { edit = {}; $('r-ratio').value = ''; setCropping(false); sync(); };
+$('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); settle(); };
+$('r-turn').onclick = () => { edit.turns = ((edit.turns ?? 0) + 1) % 4; edit.crop = turnCrop(edit.crop); refresh(); settle(); };
+$('r-reset').onclick = () => { edit = {}; masks.select(null); $('r-ratio').value = ''; setCropping(false); sync(); settle(); };
 const compare = (on) => () => { before = on; refresh(); };
 $('r-before').onpointerdown = compare(true);
 $('r-before').onpointerup = $('r-before').onpointerleave = $('r-before').onblur = compare(false);
@@ -111,13 +149,16 @@ export async function openRetouch({ name, url, current, save }) {
   onSave = save;
   saved = current ?? {};
   edit = structuredClone(saved);
+  settled = JSON.stringify(edit); past = []; next = [];
+  view = null;
   base = null;
   $('r-title').textContent = name;
   $('r-status').textContent = 'Cargando…';
   $('r-ratio').value = '';
   $('retouch').showModal();
+  masks.select(null);
   setCropping(false);
-  sync();
+  history(); sync();
   const img = Object.assign(new Image(), { src: url });
   try { await img.decode(); } catch { $('r-status').textContent = 'No puedo cargar esta foto.'; return; }
   const z = Math.min(1, SIZE / Math.max(img.naturalWidth, img.naturalHeight));

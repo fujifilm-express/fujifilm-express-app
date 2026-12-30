@@ -1,3 +1,5 @@
+import { cleanMasks } from './masks.js';
+
 // Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
 export const SLIDERS = [
   { key: 'exposure', label: 'Exposición', min: -2, max: 2, step: 0.05, group: 'Luz' },
@@ -13,16 +15,22 @@ const TONE = SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MIN_CROP = 0.05;
 
-/** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
-export function cleanEdit(input) {
+function sliders(input, list) {
   const out = {};
-  for (const { key, min, max, step } of SLIDERS) {
+  for (const { key, min, max, step } of list) {
     const v = input?.[key];
     if (v === undefined || v === null) continue;
     if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('Retoque no válido');
     const r = Number((Math.round(clamp(v, min, max) / step) * step).toFixed(2));
     if (r) out[key] = r;
   }
+  return out;
+}
+/** Luz y color de una máscara, validados. */
+export const cleanTone = (input) => sliders(input, SLIDERS.filter((s) => s.group !== 'Encuadre'));
+/** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
+export function cleanEdit(input) {
+  const out = sliders(input, SLIDERS);
   const turns = input?.turns ?? 0;
   if (!Number.isInteger(turns)) throw new Error('Retoque no válido');
   if (((turns % 4) + 4) % 4) out.turns = ((turns % 4) + 4) % 4;
@@ -34,11 +42,14 @@ export function cleanEdit(input) {
     const crop = { x: round(clamp(c[0], 0, 1 - w)), y: round(clamp(c[1], 0, 1 - h)), w: round(w), h: round(h) };
     if (crop.w < 0.9995 || crop.h < 0.9995) out.crop = crop;
   }
+  const masks = cleanMasks(input?.masks);
+  if (masks.length) out.masks = masks;
   return Object.keys(out).length ? out : null;
 }
 /** Solo luz y color: lo que tiene sentido copiar de una foto a otra. */
 export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
-export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k)));
+/** Solo el encuadre: la foto sin luz, color ni máscaras. */
+export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k) && k !== 'masks'));
 
 /** Mayor marco con la proporción original que cabe en la imagen girada, sin esquinas vacías. */
 export function frameSize(width, height, edit) {

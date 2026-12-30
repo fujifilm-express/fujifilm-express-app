@@ -9,6 +9,7 @@ pub mod exif;
 pub mod importer;
 pub mod layout;
 pub mod library;
+mod masks;
 pub mod mobile;
 pub mod paths;
 pub mod presets;
