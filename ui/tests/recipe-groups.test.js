@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { alike, changes, describe, families, suggestion, versionName } from '../recipe-groups.js';
 import { defaults } from '../options.js';
 import { matches } from '../filter.js';
-import { computeStats } from '../stats.js';
 
 const recipe = (id, name, o = {}, named = true) => ({ id, signature: id, name, named, count: 0, settings: { ...defaults(), simulation: 'Classic Chrome', ...o } });
 const list = [
@@ -35,9 +34,4 @@ test('el filtro abarca todas las versiones o solo una', () => {
   assert.equal(ids({ recipe: 'a' }), 'a,b');
   assert.equal(ids({ recipe: 'a', version: 'b' }), 'b');
   assert.equal(ids({ recipe: 'c' }), 'c');
-});
-test('las estadísticas juntan las versiones', () => {
-  const same = list.map((r) => (r.id === 'b' ? { ...r, name: 'Leica X' } : r));
-  const s = computeStats(photos, same);
-  assert.deepEqual(s.recipes.map((r) => [r.label, r.value])[0], ['Leica X', 2]);
 });

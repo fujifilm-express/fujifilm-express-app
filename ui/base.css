@@ -8,7 +8,7 @@
   /* Tinta */
   --text:#e8e6e3;--dim:#a09c96;--faint:#7d7973;--ink:#fff;
   /* Acentos: relleno del botón principal, texto o borde de lo elegido y su fondo */
-  --fill:#d6172b;--fill-up:#e6293d;--accent:#ff5a61;--tint:#3a2023;--warn:#f0b84a;--brand:#e0182d;--chart:#e0404b;
+  --fill:#d6172b;--fill-up:#e6293d;--accent:#ff5a61;--tint:#3a2023;--warn:#f0b84a;--brand:#e6293d;
   /* Encima de una foto o de una página */
   --shade:#000a;--glass:#111c;--glass-line:#fff5;--vacant:#8883;--dash:#888;--guide:#2f9bff;--covered:#e5a55d4d;
   --lift:0 8px 28px #000a;--halo:0 0 4px #000,0 1px 2px #000;
@@ -125,5 +125,5 @@ dialog{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;pad
 .day-cell.has{overflow:hidden;border:0;background:var(--well);color:var(--ink)}
 .day-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.72)}.day-cell.has:hover img{filter:none}
 .day-cell :is(strong,span){position:absolute;text-shadow:var(--halo)}.day-cell strong{left:6px;top:4px}.day-cell span{right:6px;bottom:4px}
-.logo{display:block;flex:none}.logo .word{fill:var(--text)}.logo .word.hot{fill:var(--accent)}
+.logo{display:block;flex:none}.logo .word{fill:var(--text)}.logo .word.hot{fill:var(--brand)}
 .mark path{fill:var(--ink);stroke:var(--bg);stroke-width:18;stroke-linejoin:round}.mark .hot{fill:var(--brand)}

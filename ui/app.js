@@ -4,7 +4,6 @@ import { setupUpdate } from './update-view.js';
 import { buildRecipe, defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
-import { openStats } from './stats-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, useLooks } from './retouch-view.js';
@@ -438,7 +437,7 @@ const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: 
 $('l-send').onclick = inLoupe((p) => editors.open([p]));
 $('sel-send').onclick = () => editors.open(state.shown.filter((p) => state.selected.has(p.id)));
 // Al volver a esta ventana, recoge lo que se haya hecho desde el móvil.
-window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && document.body.dataset.tab !== 'camera' && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) { await load(); if (!$('layouts').hidden) await layouts.sync(); } }));
+window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && (document.body.dataset.tab !== 'camera' || pane === 'book') && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) { await load(); if (!$('layouts').hidden) await layouts.sync(); } }));
 const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
@@ -479,20 +478,17 @@ const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
 const layouts = setupLayouts({ api, state, src, context, exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
-const SECTIONS = { photos: document.querySelector('main'), recipes: $('book'), camera: $('cam'), layouts: $('layouts'), stats: $('stats') };
+const SECTIONS = { photos: document.querySelector('main'), camera: $('cam'), layouts: $('layouts') };
 const PANES = {
   importer: () => importing.open(),
+  book: () => drawBook(state, { show: showRecipe, src }),
   planner: async () => drawPlanner(await api('/api/slots')),
   camera: () => camera.open(),
   xraw: (photo) => openXraw(photo),
 };
 let pane = 'importer';
-/** Lo que enseñan las secciones que salen de la biblioteca, cuando esta cambia. */
-function refresh() {
-  const { tab } = document.body.dataset;
-  if (tab === 'recipes') drawBook(state, { show: showRecipe, src });
-  if (tab === 'stats') openStats(state.photos.filter((p) => !p.edited), state.recipes);
-}
+/** Las recetas salen de la biblioteca: se vuelven a pintar cuando esta cambia. */
+function refresh() { if (document.body.dataset.tab === 'camera' && pane === 'book') PANES.book(); }
 /** Cambia de sección. En Cámara, `part` elige el apartado; si no, sigue en el último. */
 async function showTab(name, part, photo = null) {
   if (name !== 'layouts' && layouts.editing() && !await layouts.leave()) return;
@@ -501,7 +497,6 @@ async function showTab(name, part, photo = null) {
   for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false');
   if (name === 'photos') render(); // por si C1–C7 ha cambiado
   else if (!state.scanning) say('');
-  refresh();
   if (name === 'layouts') await layouts.sync();
   if (name !== 'camera') return;
   pane = part ?? pane;

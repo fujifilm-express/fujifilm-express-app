@@ -24,16 +24,15 @@ La app guarda una copia al día en la carpeta `backups`, y antes de estrenar ver
 
 La app está en español y en inglés. Usa el idioma de Windows, y se cambia en el botón de la versión, arriba a la derecha; en el móvil, en **Filtros**.
 
-La app se divide en cinco secciones: **Biblioteca** (ver, elegir, organizar y retocar), **Recetas**, **Cámara** (importar, C1–C7, recetas por USB y X RAW Studio), **Layouts** y **Estadísticas**.
+La app se divide en tres secciones: **Biblioteca** (ver, elegir, organizar y retocar), **Cámara** (importar, recetas, C1–C7, recetas por USB y X RAW Studio) y **Layouts**.
 
 - **Recetas:** agrupa las fotos por sus ajustes de cámara. Se pueden crear a mano o pegando el texto de una web en inglés, y las fotos hechas con ellos se asignan solas.
   - La receta sale de los datos propios de Fuji, que muchos editores eliminan al exportar.
   - Si solo cambia un rango dinámico que el ISO no permitía (DR200 pide ISO 320 y DR400, ISO 640), la foto se agrupa con su receta.
 - **Selección:** puntuación con el teclado (`1`–`5`, `0`, `X`), que puede pasar sola a la siguiente foto y deshacerse con `Ctrl+Z`. Las fotos seguidas, con 3 segundos o menos entre una y otra, se agrupan en una serie: `Q` se queda con la que miras y descarta las demás sin estrellas. `C` compara la serie, con hasta seis fotos juntas y ampliadas en el mismo punto. Un clic o `Z` amplía al 100 % para ver el enfoque. **Guardar XMP** escribe junto al RAF las estrellas y, como palabras clave, las etiquetas y la receta. Si el XMP ya existe, conserva lo demás y queda una copia `.xmp_original`. Las fotos que solo tienen JPEG no se exportan a XMP.
 - **Colección:** días, calendario, buscador, álbumes normales y automáticos, y etiquetas. Si mueves una foto dentro de la carpeta abierta, conserva sus datos.
-- **Versiones de una receta:** las que comparten nombre cuentan como una sola en la galería, los filtros y las estadísticas. La ficha de cada receta enseña qué ajustes cambian entre versiones y permite unirlas o separarlas.
+- **Versiones de una receta:** las que comparten nombre cuentan como una sola en la galería y los filtros. La ficha de cada receta enseña qué ajustes cambian entre versiones y permite unirlas o separarlas.
 - **C1–C7:** reparte recetas entre las siete posiciones y genera una ficha para copiarlas a mano, o las escribe en la cámara por USB.
-- **Estadísticas:** recetas, objetivos, apertura, velocidad, ISO, hora y mes.
 - **RAF y JPEG:** los dos archivos de un disparo son una sola foto. Se ve, se retoca y se exporta el JPEG de la cámara, que tiene toda la resolución; al editor se envía el RAF. Si solo hay RAF, se usa el JPEG que lleva dentro. Los layouts enseñan de entrada las fotos con JPEG.
 - **Retoque ligero:** luz (con ajuste automático), curva de tonos, color (con cuentagotas de blancos), cada color por separado, claridad, nitidez, ruido, viñeta, grano, corrector de manchas, enderezar, corregir la perspectiva, girar, voltear y recortar, con exportación a JPEG. Con máscaras (sujeto o cielo, que encuentra sola y sin conexión, degradado, radial y pincel, para todos los tonos o solo luces, medios o sombras) se ajusta una parte de la foto. Un retoque se puede guardar como estilo y aplicar a muchas fotos a la vez: el sujeto y el cielo se buscan en cada una. Las capas se ocultan, se duplican y se atenúan por separado. Se puede ampliar para trabajar un detalle y pasar de una foto a otra sin salir. Trabaja sobre el JPEG que la cámara incrusta en el RAF, no sobre los datos RAW.
 - **Lienzos para redes:** coloca de una a cuatro fotos en el tamaño de un post o una historia de Instagram, con marco, separación y fondo blanco, negro, de color o con la propia foto difuminada. También prepara varios lienzos de una vez.
