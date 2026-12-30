@@ -403,7 +403,9 @@ function drawPlanner(slots) {
 const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p-status').textContent = e.message; } };
 
 const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { await fn(state.shown[state.current]); } catch (e) { $('l-message').textContent = e.message; } };
-$('l-retouch').onclick = inLoupe((p) => openRetouch({
+/** La foto anterior o siguiente en la galería, tal como está filtrada. */
+const beside = (p, d) => { const i = state.shown.findIndex((x) => x.id === p.id); return i < 0 ? undefined : state.shown[i + d]; };
+const retouch = (p) => openRetouch({
   name: p.name, url: src(p, 'base'), current: p.edit,
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); },
   find: async (what) => {
@@ -411,7 +413,12 @@ $('l-retouch').onclick = inLoupe((p) => openRetouch({
     if (!r.ok) throw new Error((await r.json()).error);
     return r.arrayBuffer();
   },
-}));
+  go: {
+    can: (d) => !!beside(p, d),
+    to: (d) => { const next = beside(p, d); state.current = state.shown.indexOf(next); drawLoupe(); retouch(next); },
+  },
+});
+$('l-retouch').onclick = inLoupe(retouch);
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });

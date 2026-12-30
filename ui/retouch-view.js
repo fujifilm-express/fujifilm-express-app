@@ -1,12 +1,14 @@
 import { applyMasks, placing, readMap } from './masks.js';
 import { setupMasks } from './masks-view.js';
+import { setupRetouchZoom } from './retouch-zoom.js';
 import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, geometryOnly, turnCrop } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const SIZE = 1500; // lado largo de la vista previa
-let fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find });
+const SIZE = 1500, LARGE = 2400; // lado largo de la vista previa, entera y ampliada
+let small, large, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => small, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find });
+const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 /** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
   const own = maps, answer = own[what] ? null : await onFind(what);
@@ -59,17 +61,26 @@ function step(from, to) {
 }
 $('r-undo').onclick = () => step(past, next);
 $('r-redo').onclick = () => step(next, past);
-$('retouch').addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey) || !/^[zy]$/i.test(e.key)) return;
+// En el documento: tras un clic en la foto, el teclado ya no está en la ventana de retoque.
+document.addEventListener('keyup', (e) => { if ($('retouch').open && e.key === ' ' && zoom.hold(false)) e.preventDefault(); });
+document.addEventListener('keydown', (e) => {
+  if (!$('retouch').open) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (e.key === ' ' && zoom.hold(true)) { e.preventDefault(); return; }
+  if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
+  if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
+  if (!ctrl || !/^[zy]$/i.test(e.key)) return;
   e.preventDefault(); e.stopPropagation();
   (e.key.toLowerCase() === 'y' || e.shiftKey ? $('r-redo') : $('r-undo')).click();
 });
 
 function draw() {
-  if (!base) return;
+  if (!small) return;
   const e = before ? geometryOnly(edit) : edit;
-  frame = frameSize(base.width, base.height, e);
-  const crop = cropPixels(frame, cropping ? null : e.crop);
+  const cut = (photo) => { const f = frameSize(photo.width, photo.height, e); return [f, cropPixels(f, cropping ? null : e.crop)]; };
+  const { wide, win: crop, scale: z } = zoom.place(cut(small)[1], large && cut(large)[1]);
+  base = wide ? large : small;
+  [frame] = cut(base);
   const canvas = $('r-canvas');
   canvas.width = crop.w; canvas.height = crop.h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -84,7 +95,6 @@ function draw() {
   applyMasks(pixels.data, size, degrees, frame, crop, e.masks ?? [], before ? null : masks.tinted(), maps);
   ctx.putImageData(pixels, 0, 0);
   // El lienzo se ajusta al hueco sin deformarse; el marco de recorte se coloca encima.
-  const room = $('r-stage').getBoundingClientRect(), z = Math.min((room.width - 40) / crop.w, (room.height - 40) / crop.h);
   $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
   masks.draw(!cropping && !before);
   $('r-crop').hidden = !cropping;
@@ -104,7 +114,7 @@ function ratio() {
 }
 function setCropping(on) {
   cropping = on;
-  if (on) masks.select(null);
+  if (on) { masks.select(null); zoom.reset(); }
   $('r-crop-toggle').setAttribute('aria-pressed', on);
   $('r-crop-toggle').textContent = on ? 'Terminar recorte' : 'Recortar';
   refresh();
@@ -145,49 +155,64 @@ $('r-before').onkeyup = compare(false);
 $('r-save').onclick = async () => {
   try { await onSave(cleanEdit(edit)); saved = edit; $('retouch').close(); } catch (e) { $('r-status').textContent = e.message; }
 };
+/** Pasa a la foto anterior o siguiente. Lo que se haya cambiado se guarda antes. */
+async function go(d) {
+  if (busy || !onGo?.can(d)) return;
+  busy = true;
+  try { if (!same(edit, saved)) { await onSave(cleanEdit(edit)); saved = edit; } await onGo.to(d); } catch (e) { $('r-status').textContent = e.message; } finally { busy = false; }
+}
+$('r-prev').onclick = () => go(-1);
+$('r-next').onclick = () => go(1);
 const leave = () => { if (same(edit, saved) || confirm('¿Salir sin guardar el retoque?')) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); leave(); };
-$('retouch').onclose = () => { base = null; };
+$('retouch').onclose = () => { base = small = large = null; turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
 async function findAll() {
-  const photo = base, wanted = [...new Set((edit.masks ?? []).filter((m) => m.what && !maps[m.what]).map((m) => m.what))];
+  const photo = small, wanted = [...new Set((edit.masks ?? []).filter((m) => m.what && !maps[m.what]).map((m) => m.what))];
   $('r-status').textContent = wanted.length ? 'Cargando las máscaras…' : '';
   if (!wanted.length) return;
   const answers = await Promise.allSettled(wanted.map(find));
-  if (base === photo) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
+  if (small === photo) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
 }
 /** Conecta los estilos guardados con el retoque abierto. */
 export function useLooks(looks) {
   fillLooks = looks.bind({
     edit: () => edit, say: (t) => { $('r-status').textContent = t; },
-    async apply(e) { if (!base) return; edit = e; masks.select(null); sync(); settle(); await findAll(); },
+    async apply(e) { if (!small) return; edit = e; masks.select(null); sync(); settle(); await findAll(); },
   });
 }
 
-export async function openRetouch({ name, url, current, save, find: ask }) {
-  onSave = save; onFind = ask; maps = {};
+export async function openRetouch({ name, url, current, save, find: ask, go: around }) {
+  const mine = ++turn;
+  onSave = save; onFind = ask; onGo = around; maps = {};
   saved = current ?? {};
   edit = structuredClone(saved);
   settled = JSON.stringify(edit); past = []; next = [];
   view = null;
-  base = null;
+  base = small = large = null;
+  for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
   $('r-status').textContent = 'Cargando…';
   $('r-ratio').value = '';
-  $('retouch').showModal();
+  if (!$('retouch').open) { zoom.reset(); $('retouch').showModal(); }
   masks.select(null);
   setCropping(false);
   fillLooks(); history(); sync();
   const img = Object.assign(new Image(), { src: url });
-  try { await img.decode(); } catch { $('r-status').textContent = 'No puedo cargar esta foto.'; return; }
-  const z = Math.min(1, SIZE / Math.max(img.naturalWidth, img.naturalHeight));
-  base = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * z), height: Math.round(img.naturalHeight * z) });
-  const ctx = base.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, base.width, base.height);
+  try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = 'No puedo cargar esta foto.'; return; }
+  if (mine !== turn) return; // ya se ha pasado a otra
+  const copy = (side) => {
+    const z = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * z), height: Math.round(img.naturalHeight * z) }), ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  };
+  base = small = copy(SIZE);
+  if (Math.max(img.naturalWidth, img.naturalHeight) > SIZE) large = copy(LARGE);
   refresh();
   await findAll();
 }

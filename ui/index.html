@@ -206,8 +206,8 @@
     <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div></div>
   <div class="panel">
     <button id="r-close" aria-label="Cerrar">✕</button>
-    <h2 id="r-title"></h2><p id="r-status" role="status"></p>
-    <div class="row"><button id="r-undo" data-icon="undo" aria-label="Deshacer"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer"></button><button id="r-before">Ver antes</button></div>
+    <div class="row" id="r-photo"><button id="r-prev" data-icon="left" aria-label="Foto anterior" title="Guardar y anterior (Ctrl ←)"></button><h2 id="r-title"></h2><button id="r-next" data-icon="right" aria-label="Foto siguiente" title="Guardar y siguiente (Ctrl →)"></button></div><p id="r-status" role="status"></p>
+    <div class="row"><button id="r-undo" data-icon="undo" aria-label="Deshacer"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer"></button><button id="r-before">Ver antes</button><button id="r-zoom" title="Clic en la foto o Z. La rueda acerca; con espacio se mueve">Ampliar</button></div>
     <div class="row"><select id="r-look" aria-label="Aplicar un estilo"></select><button id="r-look-save" data-icon="keep" aria-label="Guardar como estilo" title="Guardar como estilo"></button><button id="r-look-drop" data-icon="trash" aria-label="Borrar el estilo" title="Borrar el estilo" hidden></button></div>
     <h3>Añadir máscara</h3>
     <div class="row"><button data-mask="auto" data-what="subject">Sujeto</button><button data-mask="auto" data-what="sky">Cielo</button><button data-mask="linear">Degradado</button><button data-mask="radial">Radial</button><button data-mask="brush">Pincel</button></div>
