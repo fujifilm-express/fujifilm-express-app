@@ -13,7 +13,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs::{self, File},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
@@ -436,6 +436,12 @@ impl Importer {
             return err("No hay nada que importar en esos días");
         }
         let (count, targets, source) = (photos.len(), plan.targets.clone(), plan.source.clone());
+        // Fotos nuevas de los días que no se han elegido.
+        let left = plan
+            .photos
+            .iter()
+            .filter(|p| !days.contains(&p.day.as_str()) && p.files.iter().any(|f| !f.known))
+            .count();
         *slot = None;
         drop(slot);
         self.cancelled.store(false, Relaxed);
@@ -452,7 +458,7 @@ impl Importer {
         };
         drop(phase);
         let lib = lib.clone();
-        self.spawn(move |me| me.copy_all(&lib, &source, files, &targets));
+        self.spawn(move |me| me.copy_all(&lib, &source, files, &targets, left));
         Ok(self.state())
     }
 
@@ -462,7 +468,10 @@ impl Importer {
         source: &Source,
         files: Vec<(Item, String)>,
         targets: &[PathBuf],
+        left: usize,
     ) -> Result<Phase> {
+        // Si el equipo se suspende a mitad, se pierde la cámara.
+        let _awake = paths::Awake::hold();
         for t in targets {
             let need: u64 = files
                 .iter()
@@ -483,6 +492,7 @@ impl Importer {
             Source::Folder(_) => None,
         };
         let (mut copied, mut fails) = (0, 0);
+        let mut shots = BTreeSet::new();
         for (f, day) in &files {
             if self.cancelled.load(Relaxed) || fails >= MAX_FAILS {
                 break;
@@ -513,6 +523,7 @@ impl Importer {
                 Ok(()) => {
                     copied += 1;
                     fails = 0;
+                    shots.insert(paths::show(&f.relative.with_extension("")).replace('\\', "/"));
                 }
                 Err(_) if self.cancelled.load(Relaxed) => break,
                 Err(e) => {
@@ -523,7 +534,7 @@ impl Importer {
             self.done.fetch_add(1, Relaxed);
         }
         Ok(Phase::Ended(
-            json!({ "phase": "done", "copied": copied, "pending": files.len() - copied, "errors": *lock(&self.errors), "cancelled": self.cancelled.load(Relaxed), "aborted": fails >= MAX_FAILS }),
+            json!({ "phase": "done", "copied": copied, "shots": shots, "left": left, "pending": files.len() - copied, "errors": *lock(&self.errors), "cancelled": self.cancelled.load(Relaxed), "aborted": fails >= MAX_FAILS }),
         ))
     }
 

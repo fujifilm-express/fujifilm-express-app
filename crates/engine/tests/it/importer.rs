@@ -512,7 +512,9 @@ fn photos_already_imported_can_go_to_another_folder() {
     );
     let days = json!(["2026-11-02"]);
     importer.start(&app.lib, &days, false).unwrap();
-    assert_eq!(wait(&importer)["copied"], 1);
+    let end = wait(&importer);
+    assert_eq!((&end["copied"], &end["left"]), (&json!(1), &json!(0)));
+    assert_eq!(end["shots"], json!([format!("{day}/A3")]));
     assert_eq!(names(&other.join(day)), ["A3.JPG"]);
     // Sin pedirlo no se repiten; al pedirlo, sí.
     read(&other);
@@ -521,4 +523,46 @@ fn photos_already_imported_can_go_to_another_folder() {
     assert_eq!(wait(&importer)["copied"], 2);
     assert_eq!(names(&other.join(day)), ["A1.JPG", "A2.JPG", "A3.JPG"]);
     assert_eq!(read(&other)["again"], 0);
+}
+
+#[test]
+fn it_tells_what_was_copied_and_what_is_left() {
+    let (d, app) = setup();
+    let dest = d.path().join("dst");
+    fs::create_dir(&dest).unwrap();
+    let card = d.path().join("sd");
+    for (i, n) in ["B1.JPG", "B2.JPG"].iter().enumerate() {
+        photo(&card.join("DCIM/100_FUJI").join(n), i as u8);
+    }
+    let fake = Fake::default();
+    fake.0.lock().unwrap().files = vec![
+        ("100_FUJI", "A1.JPG", 10, shot(10, 640)),
+        ("100_FUJI", "A1.RAF", 10, raf(&shot(10, 640))),
+    ];
+    let importer = Arc::new(Importer::with(Box::new(fake)));
+    let read = |source: Value| {
+        let b = json!({ "source": source, "dest": dest });
+        importer.read(&app.lib, &b).unwrap();
+        let s = wait(&importer);
+        assert_eq!(s["phase"], "ready", "{s}");
+        s["days"].clone()
+    };
+    // El RAF y el JPG de un disparo son una sola foto.
+    read(json!("camara:usb"));
+    importer
+        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .unwrap();
+    let end = wait(&importer);
+    assert_eq!((&end["copied"], &end["left"]), (&json!(2), &json!(0)));
+    assert_eq!(end["shots"], json!(["2026/2026-11-02/A1"]));
+    // Lo que se deja sin marcar se cuenta.
+    let extra = card.join("DCIM/100_FUJI/C1.JPG");
+    fs::write(&extra, shot(12, 200)).unwrap();
+    let days = read(json!(card));
+    assert_eq!(days.as_array().unwrap().len(), 2, "{days}");
+    importer
+        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .unwrap();
+    let end = wait(&importer);
+    assert_eq!((&end["copied"], &end["left"]), (&json!(1), &json!(2)));
 }

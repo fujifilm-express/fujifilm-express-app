@@ -49,7 +49,7 @@ async function openFolder(path) {
   state.root = root;
   $('folder').lastChild.textContent = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
   $('folder').title = root;
-  state.recipe = state.version = state.album = state.tag = null;
+  state.recipe = state.version = state.album = state.tag = state.recent = null;
   state.scanning = true;
   localStorage.setItem('folder', path);
   let s, lastLoad = Date.now();
@@ -122,7 +122,7 @@ function render() {
   if (!tags.has(state.tag)) state.tag = null;
   if (!familyOf(state.families, state.recipe)) state.recipe = state.version = null;
   const c = criteria();
-  state.shown = sortByDate(state.photos.filter((p) => p.id === state.also || matches(p, c, ctx)), $('sort').value === 'old');
+  state.shown = sortByDate(state.photos.filter((p) => p.id === state.also || ((!state.recent || state.recent.has(`${p.folder}/${p.name}`)) && matches(p, c, ctx))), $('sort').value === 'old');
   const visible = new Set(state.shown.map((p) => p.id));
   for (const id of state.selected) if (!visible.has(id)) state.selected.delete(id); // nunca actuar sobre fotos ocultas
 
@@ -133,10 +133,11 @@ function render() {
   sideList($('tags'), names.map(([name, count]) => ({ name, count, active: state.tag === name, onclick: toggle('tag', name) })), '');
   $('s-tags').hidden = !names.length;
   $('tag-names').replaceChildren(...names.map(([name]) => new Option(name)));
-  $('save-rule').hidden = !!state.album || !isActive(c);
+  $('save-rule').hidden = !!state.album || !!state.recent || !isActive(c);
   drawRecipes(state, { choose, show: showRecipe });
   const recipe = familyOf(state.families, state.recipe);
   drawActive([
+    state.recent && { text: tr('Última importación'), clear: () => { state.recent = null; } },
     recipe && { text: state.version ? `${recipe.name} · ${versionLabel(recipe, state.version)}` : recipe.name, clear: () => { state.recipe = state.version = null; } },
     state.album && { text: ctx.albums.get(state.album).name, clear: () => { state.album = null; } },
     state.tag && { text: state.tag, clear: () => { state.tag = null; } },
@@ -567,7 +568,6 @@ async function showTab(name, part, photo = null) {
 }
 for (const b of $('cam-nav').children) b.onclick = () => showTab('camera', b.dataset.pane);
 $('import-now').onclick = () => showTab('camera', 'importer');
-$('i-see').onclick = () => showTab('photos');
 for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
 const startLayout = async (photos) => { await showTab('layouts'); layouts.create(photos); };
 $('sel-layout').onclick = () => startLayout(state.shown.filter((p) => state.selected.has(p.id)));
@@ -590,7 +590,14 @@ $('x-form').onsubmit = async (e) => {
   $('x-folder').hidden = !done;
   $('x-status').textContent = errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
 };
-const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
+const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }),
+  // Lo recién importado, sin nada más que lo tape.
+  onSee: (shots) => {
+    for (const id of FILTERS) $(id).value = '';
+    $('f-warn').checked = false;
+    Object.assign(state, { recipe: null, version: null, album: null, tag: null, recent: new Set(shots) });
+    return showTab('photos');
+  } });
 $('p-fill').onclick = plannerAction(async () => drawPlanner(await api('/api/slots/fill', { root: state.root })));
 $('p-copy').onclick = plannerAction(async () => {
   await navigator.clipboard.writeText(state.slots.map((s) => [`C${s.slot} · ${slotName(s)}`,

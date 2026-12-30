@@ -73,6 +73,32 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
+/// Mientras vive, el equipo no se suspende solo. La pantalla sí se puede apagar. Vale para el hilo que lo crea.
+pub struct Awake(std::marker::PhantomData<*const ()>);
+impl Awake {
+    pub fn hold() -> Self {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::System::Power::{
+                ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+            };
+            // SAFETY: solo recibe opciones y afecta a este hilo.
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+        }
+        Self(std::marker::PhantomData)
+    }
+}
+impl Drop for Awake {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::System::Power::{ES_CONTINUOUS, SetThreadExecutionState};
+            // SAFETY: deshace lo anterior en el mismo hilo.
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        }
+    }
+}
+
 /// Unidades extraíbles conectadas.
 #[cfg(windows)]
 pub fn removable_drives() -> Vec<Value> {
