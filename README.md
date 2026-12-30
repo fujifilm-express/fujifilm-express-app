@@ -1,4 +1,4 @@
-<img src="assets/app-icon/icon.svg" width="96" alt="">
+<img src="assets/app-icon/logo.svg" width="380" alt="">
 
 # Fujifilm Express
 
@@ -59,4 +59,4 @@ pwsh packaging/windows/package.ps1         # instalador y portable en dist\relea
 
 GitHub Actions compila y publica las versiones: consulta [AGENTS.md](AGENTS.md), que recoge también la estructura y las normas del proyecto.
 
-Este programa se basa en parte en el trabajo del Independent JPEG Group. Los textos de los layouts usan fuentes de [Google Fonts](https://github.com/google/fonts) sin modificar (Poppins, Archivo Black, Bebas Neue, DM Serif Display, Courier Prime y Caveat Brush), con licencia OFL: está junto a cada una en `ui/fonts`. La selección del sujeto y del cielo usa dos modelos [U²-Net](https://github.com/xuebinqin/U-2-Net), con licencias Apache 2.0 y MIT: su origen está en `assets/models`. No tiene relación con FUJIFILM Corporation.
+Este programa se basa en parte en el trabajo del Independent JPEG Group. Los textos de los layouts usan fuentes de [Google Fonts](https://github.com/google/fonts) sin modificar (Poppins, Archivo Black, Bebas Neue, DM Serif Display, Courier Prime y Caveat Brush), con licencia OFL: está junto a cada una en `ui/fonts`. Las letras del logotipo son trazos de [Chakra Petch](https://github.com/google/fonts/tree/main/ofl/chakrapetch), también OFL. La selección del sujeto y del cielo usa dos modelos [U²-Net](https://github.com/xuebinqin/U-2-Net), con licencias Apache 2.0 y MIT: su origen está en `assets/models`. No tiene relación con FUJIFILM Corporation.

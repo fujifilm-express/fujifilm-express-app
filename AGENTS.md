@@ -11,7 +11,7 @@ Una capa no puede depender de otra superior.
 | `crates/engine` | Todo lo que hace la app: biblioteca, recetas, EXIF, retoque, importación, móvil y rutas (`api.rs`). Sin ventana, se prueba en cualquier sistema |
 | `apps/fujifilm-express` | La ventana de Windows (Tauri). Solo conecta el motor con el sistema |
 | `ui` | Interfaz del ordenador y del móvil: HTML, CSS y JavaScript sin dependencias ni compilación |
-| `assets/app-icon` | Icono |
+| `assets/app-icon` | Icono y logotipo |
 | `assets/models` | Modelos que buscan el sujeto y el cielo, con su origen y licencia |
 | `packaging/windows` | Instalador (NSIS) y `package.ps1` |
 
