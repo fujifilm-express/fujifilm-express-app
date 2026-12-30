@@ -2,7 +2,7 @@
 use crate::{
     detail,
     error::{Error, Result, err},
-    exif, heal, masks, mix, segment,
+    exif, heal, masks, mix, segment, tone_curve,
 };
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -35,7 +35,7 @@ const SLIDERS: [(&str, f64, f64, f64); 16] = [
     ("angle", -15., 15., 0.1),
 ];
 pub fn is_tone(k: &str) -> bool {
-    k == "mix" || (k != "angle" && SLIDERS.iter().any(|s| s.0 == k))
+    matches!(k, "mix" | "curve") || (k != "angle" && SLIDERS.iter().any(|s| s.0 == k))
 }
 pub(crate) fn get(e: &Edit, k: &str) -> f64 {
     e.get(k).and_then(Value::as_f64).unwrap_or(0.)
@@ -143,6 +143,9 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
     if let Some(mix) = mix::clean(input.get("mix"))? {
         out.insert("mix".into(), mix);
     }
+    if let Some(bend) = tone_curve::clean(input.get("curve"))? {
+        out.insert("curve".into(), bend);
+    }
     let spots = heal::clean(input.get("spots"))?;
     if !spots.is_empty() {
         out.insert("spots".into(), Value::Array(spots));
@@ -219,6 +222,7 @@ pub(crate) fn tables(e: &Edit) -> [[f32; 256]; 3] {
     let (t, n) = (get(e, "temperature") / 100., get(e, "tint") / 100.);
     let g = [(0.35 * t).exp2(), (-0.25 * n).exp2(), (-0.35 * t).exp2()];
     let luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2];
+    let bend = e.get("curve").and_then(tone_curve::Curve::new);
     g.map(|v| {
         let k = v / luma * get(e, "exposure").exp2();
         std::array::from_fn(|i| {
@@ -236,7 +240,8 @@ pub(crate) fn tables(e: &Edit) -> [[f32; 256]; 3] {
             } else {
                 1.055 * lin.powf(1. / 2.4) - 0.055
             };
-            (curve(gam, e).clamp(0., 1.) * 255.) as f32
+            let v = curve(gam, e).clamp(0., 1.) * 255.;
+            bend.as_ref().map_or(v, |b| b.at(v)) as f32
         })
     })
 }

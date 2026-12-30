@@ -1,6 +1,7 @@
 import { applyMix, cleanMix } from './color-mix.js';
 import { cleanSpots } from './heal.js';
 import { cleanMasks } from './masks.js';
+import { cleanCurve, curveAt } from './tone-curve.js';
 
 // Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
 export const SLIDERS = [
@@ -21,7 +22,7 @@ export const SLIDERS = [
   { key: 'grain', label: 'Grano', min: 0, max: 100, step: 1, group: 'Efectos' },
   { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
 ];
-const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix'];
+const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix', 'curve'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MIN_CROP = 0.05;
 
@@ -54,6 +55,8 @@ export function cleanEdit(input) {
   }
   const mix = cleanMix(input?.mix);
   if (mix) out.mix = mix;
+  const bend = cleanCurve(input?.curve);
+  if (bend) out.curve = bend;
   const spots = cleanSpots(input?.spots);
   if (spots.length) out.spots = spots;
   const masks = cleanMasks(input?.masks);
@@ -129,7 +132,8 @@ export function toneTables(edit) {
   let g = [2 ** (0.35 * t), 2 ** (-0.25 * n), 2 ** (-0.35 * t)];
   const luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2]; // cambiar el color no debe cambiar la luz
   g = g.map((v) => (v / luma) * 2 ** (e.exposure ?? 0));
-  return g.map((k) => Float32Array.from({ length: 256 }, (_, i) => clamp(curve(toGamma(gain(toLinear(i / 255), k)), e), 0, 1) * 255));
+  const bend = e.curve ? curveAt(e.curve) : (v) => v;
+  return g.map((k) => Float32Array.from({ length: 256 }, (_, i) => bend(clamp(curve(toGamma(gain(toLinear(i / 255), k)), e), 0, 1) * 255)));
 }
 
 /** Viveza: satura más lo apagado y respeta lo que ya tiene color. */

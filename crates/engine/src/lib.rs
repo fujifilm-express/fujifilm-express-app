@@ -19,6 +19,7 @@ pub mod presets;
 pub mod recipe;
 pub mod segment;
 pub mod text;
+pub mod tone_curve;
 pub mod update;
 pub mod util;
 #[cfg(windows)]
