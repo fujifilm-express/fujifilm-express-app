@@ -108,8 +108,8 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     $('n-view').hidden = true;
     $('n-photos').textContent = '';
     if (!starting.length || sizes.length !== starting.length || !$('n-form').checkValidity()) return;
-    const auto = starting.length > 1 && $('n-mode').value === 'auto', f = page();
-    ready = auto ? arrange(starting.map((p, n) => ({ id: p.id, w: sizes[n][0], h: sizes[n][1] })), f, variant) : single(f);
+    const auto = starting.length > 1 && $('n-mode').value !== 'one', f = page();
+    ready = auto ? arrange(starting.map((p, n) => ({ id: p.id, w: sizes[n][0], h: sizes[n][1] })), f, variant, $('n-mode').value === 'collage') : single(f);
     $('n-again').hidden = !auto;
     $('n-photos').textContent = `${plural(starting.length, 'foto', 'fotos')} en ${plural(ready.pages, 'página', 'páginas')}`;
     $('n-view').hidden = false;
@@ -131,8 +131,9 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     if (photos.length > MAX_PHOTOS) return say(`Elige como mucho ${MAX_PHOTOS} fotos; puedes añadir más después`);
     starting = photos; sizes = []; variant = 0;
     const many = photos.length > MAX_PAGES, turn = ++asked;
-    $('n-mode').value = many ? 'auto' : localStorage.getItem('layout-mode') ?? 'auto';
-    $('n-mode').options[1].disabled = many;
+    $('n-mode').value = localStorage.getItem('layout-mode') ?? 'auto';
+    $('n-mode').namedItem('n-one').disabled = many;
+    if (many && $('n-mode').value === 'one') $('n-mode').value = 'auto';
     $('n-mode').parentElement.hidden = photos.length < 2;
     $('n-again').hidden = true;
     $('n-name').value = `Layout ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'long' })}`;
