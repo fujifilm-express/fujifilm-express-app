@@ -14,7 +14,7 @@ import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill } from './sliders.js';
-import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, inLayer, turned } from './develop.js';
+import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -284,8 +284,14 @@ $('r-before').onpointerdown = compare(true);
 $('r-before').onpointerup = $('r-before').onpointerleave = $('r-before').onblur = compare(false);
 $('r-before').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true)(); };
 $('r-before').onkeyup = compare(false);
+/** Lo guardado es una copia: los controles cambian `edit` sin crear otro, y lo que se toque mientras se guarda sigue pendiente. */
+async function keep() {
+  const now = snapshot(edit);
+  await onSave(now);
+  saved = snapshot(now);
+}
 async function store() {
-  try { await onSave(cleanEdit(edit)); saved = edit; if (docked) { $('r-status').textContent = tr('Guardado'); refresh(); } return true; } catch (e) { $('r-status').textContent = e.message; return false; }
+  try { await keep(); if (docked) { $('r-status').textContent = tr('Guardado'); refresh(); } return true; } catch (e) { $('r-status').textContent = e.message; return false; }
 }
 /** Como paso de la app, al irse a otro se guarda solo. Falso si no se ha podido. */
 export async function leaveDocked() {
@@ -301,7 +307,7 @@ $('r-save').onclick = async () => {
 async function go(d, id) {
   if (busy || (d ? !onGo?.can(d) : id === onGo?.id)) return;
   busy = true;
-  try { if (!same(edit, saved)) { await onSave(cleanEdit(edit)); saved = edit; } await onGo.to(d, id); } catch (e) { $('r-status').textContent = e.message; } finally { busy = false; }
+  try { if (!same(edit, saved)) await keep(); await onGo.to(d, id); } catch (e) { $('r-status').textContent = e.message; } finally { busy = false; }
 }
 $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);

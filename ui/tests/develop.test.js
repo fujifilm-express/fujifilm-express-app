@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, centeredCrop, turnCrop } from '../develop.js';
+import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, centeredCrop, turnCrop, snapshot } from '../develop.js';
 
 const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
 
@@ -41,4 +41,16 @@ test('recorte: límites, proporción y giro', () => {
 test('las curvas son las que usa la exportación', () => {
   for (const { edit, curves } of JSON.parse(readFileSync(new URL('fixtures/tone.json', import.meta.url))))
     toneTables(edit).forEach((t, c) => curves[c].forEach((v, i) => assert.ok(Math.abs(t[i * 15] - v) < 0.05, `${JSON.stringify(edit)} ${c} ${i}`)));
+});
+
+test('lo guardado no cambia al seguir retocando la misma foto', () => {
+  const edit = { exposure: 0.5, masks: [{ type: 'auto', what: 'sky', strokes: [], tone: { exposure: 1 } }], double: { photo: 'a1', mode: 'additive', amount: 70, x: 0, y: 0, size: 1 } };
+  const saved = snapshot(edit), before = JSON.stringify(saved);
+  edit.exposure = 1; edit.masks[0].tone.exposure = -1; edit.double.amount = 20;
+  assert.equal(JSON.stringify(saved), before);
+  assert.notEqual(JSON.stringify(snapshot(edit)), before);
+});
+test('la pantalla de retoque no se queda con el mismo objeto como guardado', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.doesNotMatch(readFileSync(new URL('../retouch-view.js', import.meta.url), 'utf8'), /saved = edit;/);
 });
