@@ -470,13 +470,15 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     } catch (e) { say(e.message); }
   }
   $('y-templates').append(...TEMPLATES.map((t) => {
-    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(() => applyTemplate(doc, page, t.id, doc.margin, doc.gap)) }), view = el('span', t.id === 'wide' ? 'mini two' : 'mini');
+    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(() => applyTemplate(doc, page, t.id, doc.margin, doc.gap)) }), view = Object.assign(el('span', 'mini'), { style: `width:${32 * t.pages}px` });
     b.setAttribute('aria-label', t.label);
-    const w = t.id === 'wide' ? 64 : 32, m = applyTemplate({ w, h: 40, pages: 2, background: '#ffffff', items: [] }, 0, t.id === 'wide' ? 'one' : t.id, 8, 6).doc.items;
+    const m = applyTemplate({ w: 32, h: 40, pages: t.pages, background: '#ffffff', items: [] }, 0, t.id, 8, 6).doc.items;
     view.append(...m.map((i) => Object.assign(el('i'), { style: `left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px` })));
+    for (let p = 1; p < t.pages; p++) view.append(Object.assign(el('u'), { style: `left:${32 * p}px` }));
     b.append(view);
     return b;
   }));
+  $('y-templates').children[TEMPLATES.findIndex((t) => t.pages > 1)].before(el('span', 'dim', 'Collage en varias páginas'));
   // Plantillas propias: están en la biblioteca, así que valen para todos los layouts y también en el móvil.
   function drawOwn() {
     $('y-own').replaceChildren(...templates().map((t) => {

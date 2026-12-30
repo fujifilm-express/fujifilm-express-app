@@ -1,6 +1,6 @@
 // Cuentas de los layouts: páginas seguidas con marcos de posición libre. Sin interfaz.
 // crates/engine/src/layout.rs encuadra las fotos igual al exportar: si cambia `part`, cambia allí.
-import { LAYOUTS, cells, cover } from './canvas.js';
+import { LAYOUTS, cover, split } from './canvas.js';
 
 export const MAX_PAGES = 20;
 export const MIN = 40; // lado mínimo de un marco
@@ -34,23 +34,42 @@ export function pan(w, h, i, dx, dy) {
 
 export const pageOf = (d, i) => clamp(Math.floor((i.x + i.w / 2) / d.w), 0, d.pages - 1);
 
-/** Plantillas de una página, más la foto que ocupa dos. */
-export const TEMPLATES = [...LAYOUTS.map((l) => ({ id: l.id, label: l.label })), { id: 'wide', label: 'Una foto en dos páginas' }];
-/** Pone una plantilla en una página. Las fotos que hubiera pasan a los marcos nuevos; `left` son las que no caben. */
+/** Collages que siguen de una página a otra: siempre hay alguna foto en la unión. */
+const SPREADS = [
+  { id: 'wide', label: 'Una foto en dos páginas', pages: 2, cols: 1, rows: 1, cells: [[0, 0, 1, 1]] },
+  { id: 'columns', label: 'Tres columnas en dos páginas', pages: 2, cols: 3, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1]] },
+  { id: 'big-left', label: 'Una grande y dos a la derecha', pages: 2, cols: 3, rows: 2, cells: [[0, 0, 2, 2], [2, 0, 1, 1], [2, 1, 1, 1]] },
+  { id: 'big-right', label: 'Dos a la izquierda y una grande', pages: 2, cols: 3, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 2, 2]] },
+  { id: 'big-middle', label: 'Una grande en el centro y dos a cada lado', pages: 2, cols: 4, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 2, 2], [3, 0, 1, 1], [3, 1, 1, 1]] },
+  { id: 'album', label: 'Seis: dos verticales, una grande y tres debajo', pages: 2, cols: 8, rows: 5, cells: [[0, 0, 2, 3], [2, 0, 4, 3], [6, 0, 2, 3], [0, 3, 3, 2], [3, 3, 2, 2], [5, 3, 3, 2]] },
+  { id: 'wall', label: 'Seis en dos filas desiguales', pages: 2, cols: 12, rows: 2, cells: [[0, 0, 4, 1], [4, 0, 4, 1], [8, 0, 4, 1], [0, 1, 3, 1], [3, 1, 6, 1], [9, 1, 3, 1]] },
+  { id: 'steps', label: 'Seis en tres columnas desiguales', pages: 2, cols: 3, rows: 5, cells: [[0, 0, 1, 3], [0, 3, 1, 2], [1, 0, 1, 2], [1, 2, 1, 3], [2, 0, 1, 3], [2, 3, 1, 2]] },
+  { id: 'mosaic', label: 'Mosaico de nueve', pages: 2, cols: 8, rows: 3, cells: [[0, 0, 3, 1], [3, 0, 3, 1], [6, 0, 2, 1], [0, 1, 2, 1], [2, 1, 4, 1], [6, 1, 2, 1], [0, 2, 3, 1], [3, 2, 3, 1], [6, 2, 2, 1]] },
+  { id: 'trio', label: 'Dos grandes y cuatro pequeñas en tres páginas', pages: 3, cols: 12, rows: 2, cells: [[0, 0, 2, 1], [0, 1, 2, 1], [2, 0, 4, 2], [6, 0, 4, 2], [10, 0, 2, 1], [10, 1, 2, 1]] },
+  { id: 'ribbon', label: 'Ocho en dos filas y tres páginas', pages: 3, cols: 12, rows: 5, cells: [[0, 0, 2, 3], [2, 0, 4, 3], [6, 0, 4, 3], [10, 0, 2, 3], [0, 3, 3, 2], [3, 3, 3, 2], [6, 3, 3, 2], [9, 3, 3, 2]] },
+];
+export const TEMPLATES = [...LAYOUTS.map((l) => ({ ...l, pages: 1 })), ...SPREADS];
+/**
+ * Pone una plantilla en una página, o desde ella si ocupa varias. Las fotos que hubiera pasan a los marcos nuevos; `left` son
+ * las que no caben.
+ */
 export function applyTemplate(doc, page, id, margin, gap) {
-  const d = structuredClone(doc), wide = id === 'wide';
-  if (wide && page + 1 >= d.pages) {
-    if (d.pages >= MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
-    d.pages++;
+  const d = structuredClone(doc), t = TEMPLATES.find((x) => x.id === id);
+  // Sobre un collage que ya sigue en otra página, se empieza donde empieza él.
+  const list = blocks(d), first = t.pages > 1 ? list[blockAt(list, page)][0] : page;
+  if (first + t.pages > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
+  d.pages = Math.max(d.pages, first + t.pages);
+  const from = first * d.w, to = from + t.pages * d.w, here = d.items.filter((i) => { const p = pageOf(d, i); return p >= first && p < first + t.pages; });
+  const words = here.filter(isText), photos = here.filter((i) => i.photo).map((i) => i.photo);
+  d.items = d.items.filter((i) => !here.includes(i));
+  // Una foto de la página de al lado que asomaba aquí se queda en la suya.
+  for (const i of d.items) {
+    if (isText(i) || i.x + i.w <= from + 2 || i.x >= to - 2) continue;
+    if (i.x < from) i.w = from - i.x; else { i.w -= to - i.x; i.x = to; }
   }
-  const holes = cells({ w: wide ? d.w * 2 : d.w, h: d.h, margin, gap, layout: wide ? 'one' : id });
-  if (wide) { // el margen sale del lado corto de una página, no de las dos
-    const m = Math.round(Math.min(d.w, d.h) * margin / 100);
-    holes[0] = [m, m, d.w * 2 - 2 * m, d.h - 2 * m];
-  }
-  const words = d.items.filter((i) => isText(i) && pageOf(d, i) === page), mine = d.items.filter((i) => !isText(i) && pageOf(d, i) === page), photos = mine.filter((i) => i.photo).map((i) => i.photo);
-  d.items = d.items.filter((i) => !mine.includes(i) && !words.includes(i));
-  d.items.push(...holes.map(([x, y, w, h], n) => frame(page * d.w + x, y, w, h, photos[n] ?? null)), ...words); // el texto, siempre delante
+  // El margen y la separación salen del lado corto de una página, no de todas.
+  const holes = split(t.pages * d.w, d.h, pixels(d, margin), pixels(d, gap), t);
+  d.items.push(...holes.map(([x, y, w, h], n) => frame(from + x, y, w, h, photos[n] ?? null)), ...words); // el texto, siempre delante
   return { doc: d, left: Math.max(0, photos.length - holes.length) };
 }
 const PER_PAGE = 4;
@@ -59,19 +78,20 @@ export const MAX_PHOTOS = MAX_PAGES * PER_PAGE;
 const chance = (...n) => { const x = Math.sin(n.reduce((a, b) => a * 31.7 + b + 1, 7)) * 43758.5453; return x - Math.floor(x); };
 /**
  * Reparte fotos `{ id, w, h }` en páginas, en su orden: elige las plantillas que menos las recortan y evita repetir la de la
- * página anterior. Cada `variant` da otro reparto.
+ * página anterior. Con `collage` prefiere las que siguen de una página a otra. Cada `variant` da otro reparto.
  */
-export function arrange(photos, { w, h, margin, gap }, variant = 0) {
+export function arrange(photos, { w, h, margin, gap }, variant = 0, collage = false) {
   if (!photos.length || photos.length > MAX_PHOTOS) throw new Error(`Elige entre 1 y ${MAX_PHOTOS} fotos`);
   const page = { ...blank(w, h), margin, gap };
   const kinds = [...TEMPLATES.map((t) => t.id), 'whole'].map((id) => {
     const { pages, items } = applyTemplate(page, 0, id === 'whole' ? 'one' : id, margin, gap).doc;
-    return { id, pages, items, n: items.length };
+    return { id, pages, items, n: items.length, spread: pages > 1 && items.length > 1 };
   }).filter((k) => k.items.every((i) => i.w >= MIN && i.h >= MIN));
   const cost = (k, from) => {
     // Lo que se recorta de cada foto; una entera no pierde nada, pero deja mucho fondo.
     const cut = k.id === 'whole' ? 0.3 : k.items.reduce((sum, i, n) => { const a = photos[from + n].w / photos[from + n].h, b = i.w / i.h; return sum + 1 - Math.min(a / b, b / a); }, 0);
-    return cut + (k.id === 'wide' ? 0.35 : 0.1) + [0, 0, 0, 0.05, 0.15][k.n] + (variant ? 0.5 * chance(variant, from, kinds.indexOf(k)) : 0);
+    const size = k.spread ? 0.1 * k.pages + 0.03 * k.n : (k.id === 'wide' ? 0.35 : 0.1) + [0, 0, 0, 0.05, 0.15][k.n];
+    return cut + size + (collage && !k.spread ? 0.6 : 0) + (variant ? 0.8 * chance(variant, from, kinds.indexOf(k)) : 0);
   };
   // Mejor reparto hasta cada foto, según las páginas gastadas y la última plantilla.
   const best = photos.map(() => new Map());
@@ -118,6 +138,12 @@ const overlap = (a, b, axis) => (axis === 'x' ? a.x < b.x + b.w && b.x < a.x + a
 /** Pasa los marcos a otra medida, margen o separación. Conserva fotos y encuadres; lo que ya invade el margen sigue haciéndolo. */
 function reshape(doc, to) {
   const d = Object.assign(structuredClone(doc), to), [m0, g0, m1, g1] = [pixels(doc, doc.margin), pixels(doc, doc.gap), pixels(d, d.margin), pixels(d, d.gap)];
+  // Un collage que sigue de una página a otra se ajusta entero, salvo que sus páginas tengan cada una su margen.
+  const list = blocks(doc), whole = list.map(([p, n]) => n > 1 && !(m0 > 2 && doc.items.some((i) => {
+    if (isText(i)) return false;
+    for (let s = p + 1; s < p + n; s++) if (Math.abs(i.x - s * doc.w - m0) <= 2 || Math.abs(s * doc.w - m0 - i.x - i.w) <= 2) return true;
+    return false;
+  })));
   // Cada borde guarda su sitio en la cuadrícula que forman el margen y la separación.
   const edge = (v, was, now, end) => {
     if (v < m0 - 2 || v > was - m0 + 2) return v * now / was;
@@ -133,6 +159,11 @@ function reshape(doc, to) {
       const k = Math.min(d.w / doc.w, d.h / doc.h), cx = (o.x + o.w / 2) * d.w / doc.w, cy = (o.y + o.h / 2) * d.h / doc.h;
       if (d.w !== doc.w || d.h !== doc.h) Object.assign(d.items[n], { size: o.size * k, x: Math.round(cx - o.w * k / 2), y: Math.round(cy - o.h * k / 2), w: Math.max(8, Math.round(o.w * k)), h: Math.max(8, Math.round(o.h * k)) });
       return;
+    }
+    const at = blockAt(list, pageOf(doc, o));
+    if (whole[at]) {
+      const [p, count] = list[at], x = o.x - p * doc.w, was = count * doc.w, now = count * d.w;
+      return put(d.items[n], p * d.w + edge(x, was, now, false), edge(o.y, doc.h, d.h, false), p * d.w + edge(x + o.w, was, now, true), edge(o.y + o.h, doc.h, d.h, true));
     }
     const i = d.items[n], first = Math.floor(o.x / doc.w), last = Math.ceil((o.x + o.w) / doc.w) - 1;
     const x = o.x - first * doc.w, near = (a, b) => Math.abs(a - b) <= 2;
@@ -180,12 +211,12 @@ export function linked(d, n, side) {
   const axis = 'ew'.includes(side) ? 'x' : 'y', size = axis === 'x' ? 'w' : 'h', cross = axis === 'x' ? 'y' : 'x';
   const from = (i) => i[axis], to = (i) => i[axis] + i[size], me = d.items[n], g = pixels(d, d.gap ?? 0);
   const ends = 'es'.includes(side), line = ends ? to(me) : from(me) - g; // donde acaban los de antes
-  const before = [], after = [], page = pageOf(d, me);
+  const list = blocks(d), block = (i) => blockAt(list, pageOf(d, i)), before = [], after = [], here = block(me);
   (ends ? before : after).push(n);
   for (let grown = true; grown;) {
     grown = false;
     d.items.forEach((i, k) => {
-      if (before.includes(k) || after.includes(k) || isText(i) || pageOf(d, i) !== page) return;
+      if (before.includes(k) || after.includes(k) || isText(i) || block(i) !== here) return;
       const touches = (list) => list.some((j) => overlap(d.items[j], i, cross));
       if (Math.abs(to(i) - line) <= 2 && touches(after)) { before.push(k); grown = true; } else if (Math.abs(from(i) - line - g) <= 2 && touches(before)) { after.push(k); grown = true; }
     });

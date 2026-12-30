@@ -32,10 +32,14 @@ export function cover(w, h, holeW, holeH, x = 0.5, y = 0.5, zoom = 1) {
 export function cells(c) {
   const short = Math.min(c.w, c.h), layout = LAYOUTS.find((l) => l.id === (c.layout ?? 'one'));
   const m = Math.round(short * c.margin / 100), gap = Math.round(short * (c.gap ?? 0) / 100);
+  return split(c.w, c.h, m, gap, layout);
+}
+/** Reparte w × h en una cuadrícula con margen y separación, en píxeles. */
+export function split(w, h, m, gap, layout) {
   const step = (side, n) => (side - 2 * m + gap) / n; // una casilla más la separación
   const span = (at, n, s) => { const from = Math.round(at * s); return [m + from, Math.round((at + n) * s - gap) - from]; };
-  return layout.cells.map(([x, y, w, h]) => {
-    const [left, width] = span(x, w, step(c.w, layout.cols)), [top, height] = span(y, h, step(c.h, layout.rows));
+  return layout.cells.map(([x, y, cw, ch]) => {
+    const [left, width] = span(x, cw, step(w, layout.cols)), [top, height] = span(y, ch, step(h, layout.rows));
     return [left, top, width, height];
   });
 }

@@ -17,11 +17,11 @@ test('arrastrar dentro del marco sigue al ratón y no enseña huecos', () => {
   assert.equal(to.fy, 1);
 });
 test('cada plantilla cabe en su página y conserva las fotos', () => {
-  for (const { id } of TEMPLATES) {
+  for (const { id, pages } of TEMPLATES) {
     const start = doc(3, [frame(1100, 10, 500, 500, 'a'), frame(1700, 10, 300, 500, 'b'), frame(0, 0, 900, 900, 'otra página')]);
     const { doc: d, left } = applyTemplate(start, 1, id, 5, 2);
     assert.equal(d.items[0].photo, 'otra página');
-    const mine = d.items.slice(1), end = id === 'wide' ? 3240 : 2160;
+    const mine = d.items.slice(1), end = 1080 * (1 + pages);
     assert.equal(left, Math.max(0, 2 - mine.length));
     assert.equal(mine[0].photo, 'a');
     for (const i of mine) assert.ok(i.x >= 1080 + 54 && i.x + i.w <= end - 54 && i.y >= 54 && i.y + i.h <= 1350 - 54, id);
@@ -129,13 +129,13 @@ test('los marcos se pegan a la separación de sus vecinos', () => {
   assert.ok(g.x.includes(322) && g.x.includes(78) && g.y.includes(322));
 });
 test('una plantilla propia se adapta a otro formato como lo haría la de fábrica', () => {
-  for (const { id } of TEMPLATES) {
+  for (const { id, pages } of TEMPLATES) {
     const d = spaced(applyTemplate(doc(4), 1, id, 5, 2).doc, 5, 2);
     d.items[0].photo = 'privada';
     const own = toTemplate(d, 1);
-    assert.equal(own.pages, id === 'wide' ? 2 : 1);
+    assert.equal(own.pages, pages);
     assert.ok(own.items.every((i) => i.photo === null));
-    const story = spaced({ ...blank(1080, 1920, 3), items: [frame(2300, 100, 200, 200, 'otra')] }, 8, 3);
+    const story = spaced({ ...blank(1080, 1920, 4), items: [frame(3400, 100, 200, 200, 'otra')] }, 8, 3);
     const got = applyOwn(story, 0, own).doc.items.slice(1), want = applyTemplate(story, 0, id, 8, 3).doc.items.slice(1);
     assert.equal(got.length, want.length);
     got.forEach((i, n) => { for (const k of 'xywh') assert.ok(Math.abs(i[k] - want[n][k]) <= 3, `${id} ${k} ${i[k]} ${want[n][k]}`); });
@@ -181,4 +181,28 @@ test('el montaje automático agrupa según la forma y ofrece otros repartos', ()
   const photos = [1, 2, 3, 4, 5, 6].map((n) => (n % 2 ? wide(n) : tall(n)));
   assert.deepEqual(arrange(photos, POST, 3), arrange(photos, POST, 3));
   assert.ok(new Set([0, 1, 2, 3, 4, 5].map((v) => JSON.stringify(arrange(photos, POST, v)))).size > 2);
+});
+test('cada collage une sus páginas con alguna foto', () => {
+  for (const { id, pages } of TEMPLATES) {
+    const { doc: d } = applyTemplate(doc(1), 0, id, 5, 2);
+    assert.deepEqual(blocks(d), [[0, pages]], id);
+  }
+});
+test('un collage recoge las fotos de sus páginas y no deja nada debajo', () => {
+  const start = doc(4, [frame(0, 0, 500, 500, 'a'), frame(1100, 0, 500, 500, 'b'), frame(2000, 0, 900, 500, 'c'), frame(3300, 0, 500, 500, 'd')]);
+  const { doc: d, left } = applyTemplate(start, 0, 'big-left', 5, 2);
+  assert.deepEqual([left, d.pages, d.items.map((i) => i.photo)], [0, 4, ['c', 'd', 'a', 'b', null]]);
+  assert.deepEqual([d.items[0].x, d.items[0].w], [2160, 740], 'la de la página de al lado se queda en la suya');
+  // Desde su segunda página se cambia el mismo collage, no se pone otro encima.
+  const again = applyTemplate(d, 1, 'columns', 5, 2).doc;
+  assert.deepEqual([again.pages, again.items.map((i) => i.photo)], [4, ['c', 'd', 'a', 'b', null]]);
+});
+test('en un collage, un borde compartido mueve a los vecinos de la otra página', () => {
+  const d = spaced(applyTemplate(doc(2), 0, 'columns', 5, 2).doc, 5, 2), link = linked(d, 1, 'e');
+  assert.deepEqual([link.before, link.after, link.alone], [[1], [2], false]);
+});
+test('el montaje en collage prefiere las fotos entre páginas', () => {
+  const photos = Array.from({ length: 12 }, (_, i) => (i % 3 ? wide(i) : tall(i))), d = arrange(photos, POST, 0, true);
+  assert.ok(blocks(d).filter(([, n]) => n > 1).length >= 2);
+  assert.deepEqual(d.items.map((i) => i.photo), photos.map((p) => p.id));
 });
