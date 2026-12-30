@@ -153,6 +153,7 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
 #b-list{width:100%;padding:4px}#b-list option{padding:5px 6px}#b-folder{margin-top:var(--s4);overflow-wrap:anywhere}#u-page{user-select:all;word-break:break-all}
 
 @media(hover:none){.card>input{opacity:.8}.line>.icon,.day-head button{opacity:1}}
+@media(max-width:1500px){#selection{gap:var(--s1)}#sel-tag input{width:84px}#selection select{max-width:108px}#selection>button:not(.icon){padding:0 var(--s2)}}
 @media(max-width:1080px){#side{width:min(var(--side,216px),40vw)}#sel-tag input{width:90px}#selection select{max-width:130px}#selection>button:not(.icon){padding:0 var(--s2)}.panel{width:min(var(--wide,270px),45vw)}body>header{padding:0 var(--s3)}#tabs button{padding:0 var(--s2)}}
 /* En una ventana estrecha queda el símbolo sin el nombre, y el de la carpeta se corta, para que quepan los pasos. */
 @media(max-width:1200px){header h1{flex:none;width:33px;margin-right:0;overflow:hidden}#tabs{flex:none}#tabs button{gap:var(--s1);padding:0 6px}body>header>#folder{flex:0 1 auto;min-width:36px;justify-content:flex-start;padding:0 var(--s2)}}
