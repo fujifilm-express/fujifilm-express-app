@@ -293,6 +293,8 @@ async function keep() {
 async function store() {
   try { await keep(); if (docked) { $('r-status').textContent = tr('Guardado'); refresh(); } return true; } catch (e) { $('r-status').textContent = e.message; return false; }
 }
+/** Antes de cerrar la app: guarda lo que esté a medias, sin salir de la pantalla. Falso si no se ha podido. */
+export const saveOpen = async () => !$('retouch').open || same(edit, saved) || store();
 /** Como paso de la app, al irse a otro se guarda solo. Falso si no se ha podido. */
 export async function leaveDocked() {
   if (!$('retouch').open || !docked) return true;

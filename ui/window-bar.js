@@ -2,11 +2,11 @@
 import { tr } from './i18n.js';
 import { iconButton, icon } from './icons.js';
 
-const ask = async (what) => {
+export const askWindow = async (what) => {
   const r = await fetch('/window', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) });
   return r.ok ? r.json() : null;
 };
-const start = await ask('state').catch(() => null);
+const ask = askWindow, start = await ask('state').catch(() => null);
 if (start) {
   const bar = Object.assign(document.createElement('div'), { id: 'window' }), root = document.documentElement;
   const button = (name, label, what) => { const b = iconButton(name, label, () => ask(what)); b.tabIndex = -1; b.setAttribute('aria-label', label); return b; };
