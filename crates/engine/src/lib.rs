@@ -7,6 +7,7 @@ pub mod develop;
 pub mod editors;
 pub mod error;
 pub mod exif;
+mod heal;
 pub mod importer;
 pub mod layout;
 pub mod library;

@@ -1,4 +1,5 @@
 import { applyMix, cleanMix } from './color-mix.js';
+import { cleanSpots } from './heal.js';
 import { cleanMasks } from './masks.js';
 
 // Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
@@ -53,6 +54,8 @@ export function cleanEdit(input) {
   }
   const mix = cleanMix(input?.mix);
   if (mix) out.mix = mix;
+  const spots = cleanSpots(input?.spots);
+  if (spots.length) out.spots = spots;
   const masks = cleanMasks(input?.masks);
   if (masks.length) out.masks = masks;
   return Object.keys(out).length ? out : null;
@@ -69,7 +72,7 @@ export function restyle(edit, look) {
   const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => m.type !== 'auto')];
   return structuredClone({ ...geometryOnly(edit), ...tone, ...(masks.length && { masks }) });
 }
-/** Solo el encuadre: la foto sin luz, color ni máscaras. */
+/** El encuadre y las manchas tapadas: la foto sin luz, color ni máscaras. */
 export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k) && k !== 'masks'));
 
 /** Mayor marco con la proporción original que cabe en la imagen girada, sin esquinas vacías. */
