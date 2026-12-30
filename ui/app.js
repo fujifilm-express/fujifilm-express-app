@@ -26,7 +26,7 @@ import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
 import { setupBackup } from './backup-view.js';
 import { setupZoom } from './loupe-zoom.js';
-import { setupCompare } from './compare-view.js';
+import { setupCompare, MOST } from './compare-view.js';
 import { setupLayoutExport } from './layout-export.js';
 import { setupExport } from './export-view.js';
 import { drawChosen } from './chosen.js';
@@ -265,6 +265,7 @@ function drawSelection() {
   $('selection').hidden = !n;
   if (!n) return;
   $('sel-count').textContent = `${n} ${n === 1 ? tr('seleccionada') : tr('seleccionadas')}`;
+  $('sel-compare').disabled = n < 2 || n > MOST;
   albumOptions($('sel-album'), tr('Álbum…'));
   $('sel-look').hidden = !state.tone && !looks.any;
   $('sel-look').replaceChildren(new Option(tr('Retoque…'), ''), ...(state.tone ? [new Option(tr('Pegar el copiado'), 'copied')] : []), ...looks.options());
@@ -380,7 +381,7 @@ function drawLoupe() {
 }
 
 const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
-const tell = (text) => { $('l-message').textContent = text; compare.say(text); };
+const tell = (text) => { $('l-message').textContent = text; compare.say(text); if (!$('loupe').open && !compare.isOpen) say(text); };
 const rated = []; // lo puntuado, para deshacerlo; cada paso puede ser de varias fotos
 let saving = Promise.resolve(); // en orden, aunque se puntúe más rápido de lo que se guarda
 /** Puntúa `changes`, [foto, puntuación]. Se enseña al momento y la que no se pueda guardar vuelve atrás, con un aviso. */
@@ -410,20 +411,36 @@ function rate(rating) {
   if (rating && $('l-next').checked && state.shown[state.current + 1]) state.current++;
   return apply([[p, rating]]);
 }
-/** Descarta el resto de la serie, menos lo que ya tenga estrellas, y pasa a la foto siguiente a la serie. */
+let together = null; // las elegidas en la Biblioteca, mientras se comparan
+/** Al dejar de compararlas siguen elegidas las que no se han descartado. */
+function parted(p) {
+  for (const x of together) if (x.rating < 0) state.selected.delete(x.id);
+  together = null;
+  render();
+  cardOf(p)?.querySelector('.open').focus();
+}
+/** Descarta el resto de la serie o de las comparadas, menos lo que ya tenga estrellas, y pasa a la foto siguiente a la serie. */
 function keepThis(p = state.shown[state.current]) {
-  const series = state.series.get(p.id);
+  const series = together ?? state.series.get(p.id);
   if (!series) return;
   const changes = series.filter((x) => x !== p && x.rating === 0).map((x) => [x, -1]);
   if (p.rating < 0) changes.unshift([p, 0]);
   if (changes.length) rated.push([p, ...changes.map(([x]) => x).filter((x) => x !== p)].map((x) => ({ id: x.id, rating: x.rating })));
+  const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
+  const text = `${p.name}: ${n} ${n === 1 ? tr('descartada') : tr('descartadas')}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`;
+  if (together) {
+    if (compare.isOpen) compare.close();
+    const saved = apply(changes);
+    parted(p);
+    say(text);
+    return saved;
+  }
   const after = Math.max(...series.map((x) => state.shown.indexOf(x))) + 1;
   if (compare.isOpen) compare.close();
   state.current = state.shown[after] ? after : state.shown.indexOf(p);
-  const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
   const saved = apply(changes);
   drawLoupe();
-  $('l-message').textContent = `${p.name}: ${n} ${n === 1 ? tr('descartada') : tr('descartadas')}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`;
+  $('l-message').textContent = text;
   return saved;
 }
 async function undoRating() {
@@ -438,9 +455,17 @@ async function undoRating() {
 const compare = setupCompare({
   src, stars, undo: () => undoRating(), keep: (p) => keepThis(p),
   rate(p, rating) { rated.push([{ id: p.id, rating: p.rating }]); compare.say(''); apply([[p, rating]]); },
-  closed(p) { state.current = state.shown.indexOf(p); drawLoupe(); },
+  closed(p) { if (together) return parted(p); state.current = state.shown.indexOf(p); drawLoupe(); },
 });
 const compareThis = () => { const p = state.shown[state.current], s = state.series.get(p.id); if (s) { zoom.off(); compare.open(s, p); } };
+function compareSelected() {
+  const hidden = picked().filter((p) => !state.shown.includes(p)), photos = [...state.shown.filter((p) => state.selected.has(p.id)), ...hidden]; // en el orden en que se ven
+  if (photos.length < 2 || photos.length > MOST) return;
+  together = photos;
+  compare.open(photos, photos[0]);
+}
+$('sel-compare').title = tr('Verlas juntas, de 2 a 6 (C)');
+$('sel-compare').onclick = compareSelected;
 $('l-compare').onclick = () => { $('l-compare').blur(); compareThis(); };
 $('l-keep').onclick = () => { $('l-keep').blur(); keepThis(); };
 $('series').setAttribute('aria-pressed', String(localStorage.getItem('series') !== 'no'));
@@ -786,7 +811,10 @@ const step = (n) => { if (state.shown[state.current + n]) { state.current += n; 
 $('l-before').onclick = () => step(-1);
 $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
-  if (e.key === 'Delete' && !document.querySelector('dialog[open]') && document.body.dataset.tab === 'photos' && state.selected.size && !['INPUT', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); return trashMany(picked()); }
+  const inLibrary = !document.querySelector('dialog[open]') && document.body.dataset.tab === 'photos' && !e.target.matches('input:not([type=checkbox]),select,textarea') && !e.altKey, key = e.key.toLowerCase();
+  if (inLibrary && key === 'c' && !e.ctrlKey && !e.metaKey && state.selected.size) { e.preventDefault(); return compareSelected(); }
+  if (inLibrary && key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); return undoRating(); }
+  if (inLibrary && key === 'delete' && state.selected.size) { e.preventDefault(); return trashMany(picked()); }
   if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];

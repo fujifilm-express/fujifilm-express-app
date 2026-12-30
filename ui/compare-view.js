@@ -1,9 +1,9 @@
-// Comparar las fotos de una serie, una al lado de otra y ampliadas en el mismo punto.
+// Comparar las fotos de una serie, o las elegidas en la Biblioteca, una al lado de otra y ampliadas en el mismo punto.
 import { tr } from './i18n.js';
 import { setupZoom } from './loupe-zoom.js';
 import { iconButton } from './icons.js';
 
-const MOST = 6; // ampliadas, cada una son unos 13 MP en memoria
+export const MOST = 6; // ampliadas, cada una son unos 13 MP en memoria
 
 /**
  * Lado largo de cada foto en una celda de `w` × `h`. Ninguna pasa del que tiene la mayoría:

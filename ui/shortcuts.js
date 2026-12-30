@@ -10,7 +10,7 @@ const RATE = [
 
 /** Cada fila: las teclas y lo que hacen. '/' separa dos formas de hacer lo mismo y '–' un intervalo. */
 export const SCREENS = {
-  photos: [[[SHIFT, CLICK], tr('Seleccionar hasta esa foto')], [[DEL], tr('Borrar las seleccionadas')]],
+  photos: [[[SHIFT, CLICK], tr('Seleccionar hasta esa foto')], [['C'], tr('Comparar las seleccionadas')], [[DEL], tr('Borrar las seleccionadas')], [[CTRL, 'Z'], tr('Deshacer la puntuación')]],
   loupe: [
     [['←', '→'], tr('Foto anterior y siguiente')], ...RATE, [['Z', '/', CLICK], tr('Ampliar')],
     [['C'], tr('Comparar la serie')], [['Q'], tr('Quedarme con esta de la serie')], [[DEL], tr('Borrar')], [[CTRL, 'Z'], tr('Deshacer la puntuación')],
