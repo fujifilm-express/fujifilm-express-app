@@ -1,7 +1,7 @@
 //! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
 use crate::{
     error::{Error, Result, err},
-    exif, masks, segment,
+    exif, masks, mix, segment,
 };
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -26,7 +26,7 @@ const SLIDERS: [(&str, f64, f64, f64); 8] = [
     ("angle", -15., 15., 0.1),
 ];
 pub fn is_tone(k: &str) -> bool {
-    k != "angle" && SLIDERS.iter().any(|s| s.0 == k)
+    k == "mix" || (k != "angle" && SLIDERS.iter().any(|s| s.0 == k))
 }
 pub(crate) fn get(e: &Edit, k: &str) -> f64 {
     e.get(k).and_then(Value::as_f64).unwrap_or(0.)
@@ -129,6 +129,9 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
                 json!({ "x": n(cx), "y": n(cy), "w": n(w), "h": n(h) })
             });
         }
+    }
+    if let Some(mix) = mix::clean(input.get("mix"))? {
+        out.insert("mix".into(), mix);
     }
     let masks = masks::clean(input.get("masks"))?;
     if !masks.is_empty() {
@@ -355,6 +358,9 @@ impl Rgb {
                 }
             }
         });
+        if let Some(mix) = e.get("mix") {
+            mix::apply(&mut self.px, self.w, mix);
+        }
     }
     pub fn jpeg(&self, quality: u8, full_chroma: bool, exif: Option<&[u8]>) -> Result<Vec<u8>> {
         let bad = |_| Error::new("No he podido guardar el JPEG");

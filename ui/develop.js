@@ -1,3 +1,4 @@
+import { applyMix, cleanMix } from './color-mix.js';
 import { cleanMasks } from './masks.js';
 
 // Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
@@ -11,7 +12,7 @@ export const SLIDERS = [
   { key: 'saturation', label: 'Saturación', min: -100, max: 100, step: 1, group: 'Color' },
   { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
 ];
-const TONE = SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key);
+const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MIN_CROP = 0.05;
 
@@ -42,6 +43,8 @@ export function cleanEdit(input) {
     const crop = { x: round(clamp(c[0], 0, 1 - w)), y: round(clamp(c[1], 0, 1 - h)), w: round(w), h: round(h) };
     if (crop.w < 0.9995 || crop.h < 0.9995) out.crop = crop;
   }
+  const mix = cleanMix(input?.mix);
+  if (mix) out.mix = mix;
   const masks = cleanMasks(input?.masks);
   if (masks.length) out.masks = masks;
   return Object.keys(out).length ? out : null;
@@ -118,7 +121,12 @@ export function toneTables(edit) {
 
 /** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. */
 export function applyTone(data, channels, edit) {
-  if (!Object.keys(toneOnly(edit)).length) return data;
+  const { mix, ...tone } = toneOnly(edit);
+  if (Object.keys(tone).length) applyLight(data, channels, tone);
+  if (mix) applyMix(bytes(data), channels, mix);
+  return data;
+}
+function applyLight(data, channels, edit) {
   const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100, px = bytes(data);
   if (sat === 1) {
     const [R, G, B] = [r, g, b].map((t) => Uint8Array.from(t, (v) => v + 0.5));
