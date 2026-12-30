@@ -1,6 +1,6 @@
 //! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
 use crate::{
-    detail,
+    detail, double,
     error::{Error, Result, err},
     exif, focus, heal, masks, mix, segment, tone_curve,
 };
@@ -170,6 +170,9 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
     let spots = heal::clean(input.get("spots"))?;
     if !spots.is_empty() {
         out.insert("spots".into(), Value::Array(spots));
+    }
+    if let Some(double) = double::clean(input.get("double"))? {
+        out.insert("double".into(), double);
     }
     let masks = masks::clean(input.get("masks"))?;
     if !masks.is_empty() {
@@ -349,7 +352,7 @@ impl Rgb {
         let i = (y * self.w + x) * 3;
         [self.px[i], self.px[i + 1], self.px[i + 2]]
     }
-    fn oriented(self, o: u8) -> Self {
+    pub(crate) fn oriented(self, o: u8) -> Self {
         let (w, h) = (self.w, self.h);
         let (nw, nh) = if o >= 5 { (h, w) } else { (w, h) };
         match o {
@@ -518,14 +521,16 @@ pub fn selection(jpeg: &[u8], what: &str) -> Result<segment::Map> {
 }
 /// Revela el JPEG de la cámara con un retoque, reducido a `max_side` de lado largo.
 pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
-    develop_with(jpeg, edit, max_side, masks::Maps::new())
+    develop_with(jpeg, edit, max_side, masks::Maps::new(), None)
 }
-/// Como `develop`, con lo que ya se haya buscado en la foto. Lo que falte se busca ahora.
+/// Como `develop`, con lo que ya se haya buscado en la foto y el JPEG de la segunda si lleva doble exposición.
+/// Lo que falte en `maps` se busca ahora.
 pub fn develop_with(
     jpeg: &[u8],
     edit: Option<&Edit>,
     max_side: usize,
     mut maps: masks::Maps,
+    second: Option<&[u8]>,
 ) -> Result<Rgb> {
     let img = decode(jpeg)?;
     let (w, h) = (img.w, img.h);
@@ -545,6 +550,10 @@ pub fn develop_with(
     // Reducir antes de girar: menos píxeles que mover.
     let mut img = img.resized(fit(w), fit(h))?.oriented(o);
     heal::apply(&mut img, e);
+    if let (Some(d), Some(second)) = (e.get("double"), second) {
+        let over = decode(second)?.oriented(exif::orientation(second));
+        double::apply(&mut img, over, d)?;
+    }
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
     let (bend, flip) = (
         bend(e, base.0.max(base.1) as f64),

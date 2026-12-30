@@ -1,0 +1,17 @@
+{
+"place": [
+{"sizes":[1500,1000,600,400],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":0,"y":0,"size":1},"at":[0,0,1500,1000]},
+{"sizes":[1500,1000,400,600],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":0,"y":0,"size":1},"at":[0,-625,1500,2250]},
+{"sizes":[1500,1000,600,400],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":0,"y":0,"size":1,"turns":1},"at":[0,-625,1500,2250]},
+{"sizes":[2400,1600,6240,4160],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":0.123,"y":-0.31,"size":0.437},"at":[971,-46,1049,700]},
+{"sizes":[1000,1500,6240,4160],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":-1,"y":1,"size":5,"turns":3},"at":[-3000,-1500,5000,7500]},
+{"sizes":[333,501,97,211],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":0.0171,"y":0.5,"size":0.2,"turns":2},"at":[139,429,66,144]},
+{"sizes":[480,320,3,2],"edit":{"photo":"ab12","mode":"additive","amount":70,"x":0.5,"y":0.5,"size":0.21},"at":[430,286,100,68]}
+],
+"clean": [
+[{"photo":"ab12","mode":"additive","amount":70,"x":0,"y":0,"size":1},{"photo":"ab12","mode":"additive","amount":70,"x":0,"y":0,"size":1}],
+[{"photo":"ab12","mode":"additive","amount":140,"x":-3,"y":0.123456789,"size":99,"turns":-1,"flip":true},{"photo":"ab12","mode":"additive","amount":100,"x":-1,"y":0.12346,"size":5,"turns":3,"flip":true}],
+[{"photo":"ab12","mode":"dark","amount":0,"x":0,"y":0,"size":0,"turns":4,"flip":false,"other":1},{"photo":"ab12","mode":"dark","amount":0,"x":0,"y":0,"size":0.2}]
+],
+"bad": [{},{"photo":"../x","mode":"additive","amount":70,"x":0,"y":0,"size":1},{"photo":"","mode":"additive","amount":70,"x":0,"y":0,"size":1},{"photo":"ab12","mode":"burn","amount":70,"x":0,"y":0,"size":1},{"photo":"ab12","mode":"additive","amount":70,"x":"1","y":0,"size":1},{"photo":"ab12","mode":"additive","amount":70,"x":0,"y":0,"size":null},3]
+}

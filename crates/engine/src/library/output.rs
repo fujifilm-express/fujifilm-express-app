@@ -146,7 +146,18 @@ impl Library {
                 maps.insert(what.to_owned(), self.found_in(id, jpeg, what)?);
             }
         }
-        develop::develop_with(jpeg, edit, max, maps)
+        let second = edit.map(|e| self.overlay(e)).transpose()?.flatten();
+        develop::develop_with(jpeg, edit, max, maps, second.as_deref())
+    }
+    /// El JPEG de la segunda foto de una doble exposición. Va como salió de la cámara, sin su retoque.
+    fn overlay(&self, edit: &Edit) -> Result<Option<Vec<u8>>> {
+        let Some(id) = edit.get("double").and_then(|d| d["photo"].as_str()) else {
+            return Ok(None);
+        };
+        self.picture(id)
+            .and_then(|(file, _)| exif::read_jpeg(&file))
+            .map(Some)
+            .map_err(|_| Error::new("Falta la segunda foto de la doble exposición"))
     }
 
     fn edit_of(&self, id: &str) -> Result<Option<String>> {
@@ -272,7 +283,10 @@ impl Library {
         let base = self
             .preview(id, "base")?
             .ok_or_else(|| Error::status(404, "No existe"))?;
-        develop::develop_with(&base, Some(&edit), 320, maps)?.jpeg(80, false, None)
+        // Si falta, se ve sin ella: aquí solo se compara el color.
+        let second = self.overlay(&edit).ok().flatten();
+        develop::develop_with(&base, Some(&edit), 320, maps, second.as_deref())?
+            .jpeg(80, false, None)
     }
     /// Guarda un retoque con nombre. Solo cambia uno que ya exista si `replaces` lo señala.
     pub fn save_look(&self, b: &Value) -> Result<Value> {
@@ -472,9 +486,13 @@ impl Library {
         // Entera ocupa mucho para guardarla en la caché. Sin retoque es el JPEG de la cámara tal cual.
         if kind == "full" {
             let jpeg = exif::read_jpeg(&file)?;
-            let Some(edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok()) else {
+            let Some(mut edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok())
+            else {
                 return Ok(Some(jpeg));
             };
+            if self.overlay(&edit).is_err() {
+                edit.remove("double");
+            }
             let full = self.develop(id, &jpeg, Some(&edit), max)?;
             return full.jpeg(92, false, None).map(Some);
         }
@@ -495,11 +513,19 @@ impl Library {
             if let Ok(d) = fs::read(&out) {
                 return Ok(d);
             }
-            let edit: Option<Edit> = settings.and_then(|s| serde_json::from_str(&s).ok());
+            let mut edit: Option<Edit> = settings.and_then(|s| serde_json::from_str(&s).ok());
+            // Sin la segunda foto de una doble exposición se enseña la primera, sin guardarla: puede volver.
+            // Al exportar sí es un error.
+            let alone = edit.as_ref().is_some_and(|e| self.overlay(e).is_err());
+            if let Some(e) = edit.as_mut().filter(|_| alone) {
+                e.remove("double");
+            }
             let data = self
                 .develop(id, &exif::read_jpeg(&file)?, edit.as_ref(), max)?
                 .jpeg(if kind == "base" { 92 } else { 82 }, false, None)?;
-            write_atomic(&out, &data)?;
+            if !alone {
+                write_atomic(&out, &data)?;
+            }
             Ok(data)
         })();
         lock(&self.rendering).remove(&out);

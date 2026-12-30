@@ -2,6 +2,7 @@ import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { needs, placing, readMap, warp } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
+import { setupDouble } from './double-view.js';
 import { setupHeal } from './heal-view.js';
 import { drawStrip } from './film-strip.js';
 import { drawHistogram } from './histogram.js';
@@ -23,6 +24,9 @@ let docked = false;
 let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
+const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
+/** La copia `n` de la foto con lo que va antes de la luz: manchas tapadas y doble exposición. */
+const ground = (n) => second.photo(spots.photo(copies, n), n, groundKey(n)), groundKey = (n) => JSON.stringify([turn, n, edit.spots, second.key()]);
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 /** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
@@ -59,8 +63,8 @@ const MORE = {
     type: 'button', id: 'r-auto', title: tr('Ajusta la luz a esta foto'),
     onclick: (e) => {
       e.preventDefault();
-      const c = copies.at(-1);
-      if (!c) return;
+      if (!copies.length) return;
+      const c = ground(copies.length - 1);
       for (const s of SLIDERS) if (s.group === 'Luz') delete edit[s.key];
       Object.assign(edit, autoLight(c.getContext('2d').getImageData(0, 0, c.width, c.height).data));
       sync(); settle();
@@ -97,7 +101,7 @@ addEventListener('pointerdown', (e) => {
 const OPEN = 'retoque-secciones', kept = JSON.parse(localStorage.getItem(OPEN) ?? '{}');
 const SECTIONS = [...document.querySelectorAll('#r-adjust details')].map((box) => {
   const summary = box.querySelector('summary'), name = box.dataset.name;
-  const keys = { 'Por color': ['mix'], Curva: ['curve'] }[name] ?? SLIDERS.filter((s) => s.group === name).map((s) => s.key);
+  const keys = { 'Por color': ['mix'], Curva: ['curve'], 'Dos fotos': ['double'] }[name] ?? SLIDERS.filter((s) => s.group === name).map((s) => s.key);
   const button = iconButton('undo', tr`Restablecer ${summary.textContent}`, (e) => { e.preventDefault(); for (const k of keys) delete own()[k]; sync(); settle(); });
   const extra = Object.assign(el('span', 'extra')), more = MORE[name]?.();
   extra.append(button, ...(more ? [more] : []));
@@ -114,6 +118,8 @@ function sync() {
   mix.sync();
   bend.sync();
   spots.sync();
+  second.sync();
+  $('r-second-box').hidden = !!masks.current();
   for (const id of ['r-auto', 'r-pick']) $(id).hidden = !!masks.current();
   for (const id of ['r-vignette', 'r-grain']) $(id).parentElement.hidden = !!masks.current();
   if (masks.current()) picking(false);
@@ -155,6 +161,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
+  if (e.key === 'Escape' && !dropping && second.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (!ctrl || !/^[zy]$/i.test(e.key)) return;
@@ -179,8 +186,8 @@ function draw(full) {
   const drop = full === true ? 0 : live ? +moved : pace.drop(moved);
   shape = now;
   const { n, win: crop, scale: z } = zoom.place(copies.map((c) => cut(c)[1]), whole, drop);
-  const photo = hid ? copies[n] : spots.photo(copies, n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
-  const at = list.indexOf(masks.current()), healed = JSON.stringify([turn, n, !hid && edit.spots]), tint = hid ? null : masks.tinted(), next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
+  const photo = hid ? copies[n] : ground(n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
+  const at = list.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, n]) : groundKey(n), tint = hid ? null : masks.tinted(), next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
   const key = JSON.stringify([healed, degrees, own, crop]);
   // Los tiradores y el recuadro no esperan a la foto, salvo que cambie el encuadre: entonces van juntos.
   const place = () => {
@@ -301,7 +308,7 @@ $('r-next').onclick = () => go(1);
 const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); spots.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); spots.clear(); second.clear(); turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
@@ -320,14 +327,17 @@ export function useLooks(looks) {
   });
 }
 
+/** De dónde sale la segunda foto de una doble exposición. */
+export const useLibrary = (library) => second.use(library);
+
 /** `step`: es un paso de la app, bajo su cabecera, y no una pantalla de la que volver. */
-export async function openRetouch({ name, url, current, save, find: ask, go: around, step: inside = false }) {
+export async function openRetouch({ id, name, url, current, save, find: ask, go: around, step: inside = false }) {
   const mine = ++turn;
   onSave = save; onFind = ask; onGo = around; maps = {};
   saved = current ?? {};
   edit = structuredClone(saved);
   settled = JSON.stringify(edit); past = []; next = [];
-  view = null;
+  view = null; second.begin(id);
   base = shape = null; copies = []; clearTimeout(idle);
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;

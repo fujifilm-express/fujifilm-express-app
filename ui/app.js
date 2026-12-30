@@ -8,7 +8,7 @@ import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, 
 import { setupPhone } from './phone-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf, outLabel } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
-import { leaveDocked, openRetouch, useLooks } from './retouch-view.js';
+import { leaveDocked, openRetouch, useLibrary, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
 import { setupLooks } from './looks-view.js';
 import { nearby } from './film-strip.js';
@@ -510,7 +510,7 @@ const inGallery = { list: () => state.shown, moved: (p) => { state.current = sta
 /** `list`: entre qué fotos se pasa con las flechas. `moved`, al pasar a otra; `kept`, tras guardar. */
 const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
   step,
-  name: p.name, url: src(p, 'base'), current: p.edit,
+  id: p.id, name: p.name, url: src(p, 'base'), current: p.edit,
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); await kept?.(); },
   find: async (what) => {
     const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);
@@ -561,6 +561,7 @@ $('l-trash').onclick = trashThis;
 $('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
+useLibrary({ find: (id) => state.photos.find((p) => p.id === id), search: (text) => sortByDate(state.photos.filter((p) => matches(p, { text }, context()))), url: (p) => src(p, 'base'), thumb: (p) => src(p, 'thumb') });
 $('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = tr('Copiado. Selecciona fotos en la galería y elige «Retoque…».'); });
 $('sel-look').onchange = guard(async () => {
   const pick = $('sel-look').value, edit = pick === 'copied' ? state.tone : looks.byId(pick)?.edit;
