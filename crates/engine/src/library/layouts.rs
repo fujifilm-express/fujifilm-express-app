@@ -71,7 +71,8 @@ impl Library {
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy();
-            let v = json!({ "id": id, "name": name, "version": version(size, mtime, jpg_at, edit.as_deref()), "missing": missing });
+            let v = json!({ "id": id, "name": name, "version": version(size, mtime, jpg_at, edit.as_deref()), "missing": missing,
+                "edit": edit.and_then(|e| serde_json::from_str::<Value>(&e).ok()) });
             photos.insert(id, v);
         }
         let mut templates = Vec::new();

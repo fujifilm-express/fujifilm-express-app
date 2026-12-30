@@ -16,12 +16,13 @@ const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y
 const FORMAT = 'JPG'; // en un layout van las fotos acabadas; las que solo tienen RAF se piden aparte
 const TRAY = 150; // miniaturas de cada tanda; las siguientes llegan al acercarse al final
 
-export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped, templates, reread }) {
+export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped, templates, reread, retouch, looks }) {
   let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {}, fit = false;
   let last, undo, redo; // copias del layout, como texto
   let timer, dirty = false, saving = Promise.resolve(true);
   const finger = matchMedia('(pointer:coarse)').matches;
   const say = (t) => { $('y-status').textContent = t; };
+  const safely = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
   const item = () => doc.items[sel];
   const image = (n) => $('y-paper').children[n]?.querySelector('img');
 
@@ -148,6 +149,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       $('y-inside').setAttribute('aria-pressed', inside);
       $('y-front').disabled = sel === doc.items.length - 1; $('y-back-one').disabled = sel === 0;
     }
+    drawStyle(has);
     type.draw(doc);
     $('y-hint').textContent = i && isText(i) ? (finger ? tr('Pellizca para cambiar el tamaño.') : '') : finger
       ? inside ? tr('Arrastra y pellizca la foto.')
@@ -157,6 +159,38 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
         : i ? tr('Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.')
           : doc.items.length ? '' : tr('Elige una plantilla o arrastra una foto.');
     markUsed();
+  }
+  // Retoque de las fotos sin salir del layout; solo en el ordenador. Cambia la foto, no el layout: Ctrl Z no lo toca.
+  let styled = null; // cómo estaba cada foto antes del último estilo
+  function drawStyle(has) {
+    if (!retouch) return;
+    $('y-retouch').hidden = !has;
+    $('y-style').hidden = !looks.any || !used().length;
+    $('y-look').replaceChildren(new Option(tr('Para todas las fotos…'), ''), ...looks.options());
+    $('y-look-undo').disabled = !styled?.length;
+  }
+  /** Las fotos del layout, sin repetir y en el orden en que se ven. */
+  const used = () => [...new Set(doc.items.filter((i) => i.photo).sort((a, b) => pageOf(doc, a) - pageOf(doc, b) || a.y - b.y || a.x - b.x).map((i) => i.photo))].map(photo).filter((p) => p && !p.missing);
+  /** Tras cambiar una foto llega con otra versión: se vuelve a leer y a pintar. */
+  const renew = async () => { await flush(); await reread(); if (doc && !$('y-editor').hidden) draw(); };
+  function edit() {
+    const p = sel !== null && !isText(item()) && photo(item().photo);
+    if (p) retouch(p, used, async () => { styled = null; await renew(); });
+  }
+  if (retouch) {
+    $('y-retouch').onclick = edit;
+    $('y-look').onchange = safely(async () => {
+      const look = looks.byId($('y-look').value), photos = used();
+      if (!look) return;
+      const { changed, before } = await api('/api/edit/paste', { photos: photos.map((p) => p.id), edit: look.edit });
+      styled = before;
+      await renew();
+      say(tr`«${look.name}» en ${changed} ${changed === 1 ? tr('foto') : tr('fotos')}, también en la Biblioteca`);
+    });
+    $('y-look-undo').onclick = safely(async () => {
+      try { while (styled.length) { await api('/api/edit', styled.at(-1)); styled.pop(); } } finally { await renew(); }
+      say(tr('Retoque deshecho'));
+    });
   }
   function markUsed() {
     const used = new Set(doc.items.map((x) => x.photo));
@@ -200,7 +234,6 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const s = $('y-stage'), left = item().x * scale, right = left + item().w * scale;
     if (left < s.scrollLeft || right > s.scrollLeft + s.clientWidth - 48) s.scrollTo({ left: left - 24, behavior: 'smooth' });
   }
-  const safely = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
   // Qué fotos enseña la bandeja. El día se elige en el calendario, que solo tiene las que cumplen lo demás.
   let day = null, found = [], loaded = 0;
   function sought(withDay = true, format = $('y-format').value) {
@@ -409,6 +442,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     else if (sel === null) return;
     else if (ctrl && key === 'd') duplicate();
     else if (ctrl) return;
+    else if (retouch && key === 'r') edit();
     else if (e.key === 'Delete' || e.key === 'Backspace') remove();
     else if (e.key.startsWith('Arrow') && e.target.type !== 'range') {
       const d = e.shiftKey ? 10 : 1, [x, y] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key];
