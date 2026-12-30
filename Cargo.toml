@@ -6,7 +6,7 @@ default-members = ["crates/engine"]
 
 [workspace.package]
 # Único sitio donde vive la versión: la usan el ejecutable, el instalador y la release.
-version = "0.31.1"
+version = "0.32.0"
 edition = "2024"
 rust-version = "1.90"
 publish = false
@@ -25,6 +25,7 @@ jpeg-encoder = { version = "0.7", features = ["simd"] }
 minisign-verify = "0.2"
 rayon = "1"
 regex = "1"
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 rfd = { version = "0.15", default-features = false }
 rustybuzz = "0.20"
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }

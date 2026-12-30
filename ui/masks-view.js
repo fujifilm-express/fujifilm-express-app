@@ -2,12 +2,12 @@
 import { MAX_MASKS } from './masks.js';
 
 const $ = (id) => document.getElementById(id);
-const NAMES = { linear: 'Degradado', radial: 'Radial', brush: 'Pincel' };
+const NAMES = { linear: 'Degradado', radial: 'Radial', brush: 'Pincel', sky: 'Cielo', subject: 'Sujeto' };
 const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); n.setAttribute('class', cls); for (const k in at) n.setAttribute(k, at[k]); return n; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/** `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
-export function setupMasks({ edit, view, base, refresh, sync, settle }) {
+/** `find` busca el cielo o el sujeto. `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
+export function setupMasks({ edit, view, base, refresh, sync, settle, find }) {
   let sel = null, fresh = false, erase = false, pointer = null, drawing = false;
   const list = () => edit()?.masks ?? [], current = () => (sel === null ? null : list()[sel] ?? null);
   const long = () => Math.max(base().width, base().height);
@@ -20,17 +20,31 @@ export function setupMasks({ edit, view, base, refresh, sync, settle }) {
     sel = n; fresh = false; erase = false; pointer = null;
     $('r-show').setAttribute('aria-pressed', false);
   }
+  const paints = (m) => m?.type === 'brush' || m?.type === 'auto';
   const make = {
     linear: () => { const [x0, y0] = toPhoto(0.5, 0.15), [x1, y1] = toPhoto(0.5, 0.55); return { x0, y0, x1, y1 }; },
     radial: () => { const [x, y] = toPhoto(0.5, 0.5), r = Math.min(view().w, view().h) * 0.3 / long(); return { x, y, rx: r, ry: r, angle: 0, feather: 0.5 }; },
     brush: () => ({ strokes: [] }),
+    auto: () => ({ strokes: [] }),
   };
-  for (const b of document.querySelectorAll('[data-mask]')) b.onclick = () => {
+  for (const b of document.querySelectorAll('[data-mask]')) b.onclick = async () => {
     if (!view() || !base()) return;
     if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} máscaras por foto.`; return; }
     if ($('r-crop-toggle').getAttribute('aria-pressed') === 'true') $('r-crop-toggle').click();
+    const auto = b.dataset.mask === 'auto', photo = base();
+    $('r-status').textContent = '';
+    if (auto) {
+      b.disabled = true;
+      $('r-status').textContent = `Buscando ${b.dataset.what === 'sky' ? 'el cielo' : 'el sujeto'}…`;
+      let failed = '';
+      try { await find(b.dataset.what); } catch (e) { failed = e.message; }
+      b.disabled = false;
+      if (base() !== photo) return; // ya es otra foto
+      $('r-status').textContent = failed;
+      if (failed) return;
+    }
     const e = edit();
-    (e.masks ??= []).push({ type: b.dataset.mask, ...make[b.dataset.mask](), tone: {} });
+    (e.masks ??= []).push({ type: b.dataset.mask, ...(auto && { what: b.dataset.what }), ...make[b.dataset.mask](), tone: {} });
     select(e.masks.length - 1);
     fresh = true;
     sync(); settle();
@@ -38,13 +52,12 @@ export function setupMasks({ edit, view, base, refresh, sync, settle }) {
 
   function panel() {
     const m = current(), names = {};
-    $('r-masks').hidden = !list().length;
+    $('r-which').hidden = !list().length;
     const chip = (text, n) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: () => { select(n); sync(); } }); b.setAttribute('aria-pressed', n === sel); return b; };
-    $('r-masks').replaceChildren(chip('Toda la foto', null), ...list().map((x, n) => { names[x.type] = (names[x.type] ?? 0) + 1; return chip(`${NAMES[x.type]} ${names[x.type]}`, n); }));
+    $('r-masks').replaceChildren(chip('Toda la foto', null), ...list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1; return chip(x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`, n); }));
     $('r-mask').hidden = !m;
     if (!m) return;
-    const brush = m.type === 'brush';
-    $('r-size-row').hidden = $('r-erase').hidden = !brush;
+    $('r-size-row').hidden = $('r-erase').hidden = !paints(m);
     $('r-feather-row').hidden = m.type === 'linear';
     if (m.type === 'radial') $('r-feather').value = Math.round(m.feather * 100);
     $('r-range').value = m.range ?? '';
@@ -128,7 +141,7 @@ export function setupMasks({ edit, view, base, refresh, sync, settle }) {
     const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); drawing = false; refresh(); settle(); };
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   };
-  box.addEventListener('pointermove', (e) => { if (current()?.type !== 'brush' || drawing) return; pointer = at(e); draw(true); });
+  box.addEventListener('pointermove', (e) => { if (!paints(current()) || drawing) return; pointer = at(e); draw(true); });
   box.addEventListener('pointerleave', () => { if (!drawing && pointer) { pointer = null; draw(true); } });
 
   return {

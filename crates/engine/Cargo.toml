@@ -21,6 +21,7 @@ jpeg-encoder.workspace = true
 minisign-verify.workspace = true
 rayon.workspace = true
 regex.workspace = true
+rten.workspace = true
 rusqlite.workspace = true
 rustybuzz.workspace = true
 serde_json.workspace = true
