@@ -5,12 +5,21 @@ import { iconButton } from './icons.js';
 
 const MOST = 6; // ampliadas, cada una son unos 13 MP en memoria
 
-/** Columnas con las que fotos de estas proporciones ocupan más, en total, en un hueco de `w` × `h`. */
+/**
+ * Lado largo de cada foto en una celda de `w` × `h`. Ninguna pasa del que tiene la mayoría:
+ * así una vertical en una columna alta no parece ampliada junto a las horizontales.
+ */
+export function longSides(ratios, w, h) {
+  const fit = ratios.map((r) => Math.min(w, h * r) * Math.max(1, 1 / r)), most = [...fit].sort((a, b) => a - b)[(fit.length - 1) >> 1];
+  return fit.map((v) => Math.min(v, most));
+}
+
+/** Columnas con las que fotos de estas proporciones ocupan más, en total, en un hueco de `w` × `h`; cuenta también que salgan a la misma escala. */
 export function columns(ratios, w, h) {
   let best = 1, most = 0;
   for (let c = 1; c <= ratios.length; c++) {
-    const cw = w / c, ch = h / Math.ceil(ratios.length / c);
-    const area = ratios.reduce((sum, r) => { const width = Math.min(cw, ch * r); return sum + (width * width) / r; }, 0);
+    const long = longSides(ratios, w / c, h / Math.ceil(ratios.length / c));
+    const area = long.reduce((sum, v, i) => sum + v * v * Math.min(ratios[i], 1 / ratios[i]), 0) * (Math.min(...long) / Math.max(...long));
     if (area > most * 1.001) { best = c; most = area; }
   }
   return best;
@@ -35,7 +44,7 @@ export function setupCompare({ src, stars, rate, keep, undo, closed }) {
     foot.append(name, mark, best, iconButton('close', tr('Descartar (X)'), () => reject(p)));
     stage.append(img); root.append(stage, foot);
     root.onpointerdown = () => choose(p);
-    const me = { root, mark, ratio: 1.5 };
+    const me = { root, stage, mark, ratio: 1.5 };
     me.zoom = setupZoom(stage, img, {
       toggled(on, at) { view = { on, at }; for (const c of others(me)) c.zoom.follow(on, at); },
       moved(by, alone) { if (!alone) for (const c of others(me)) c.zoom.nudge(by); view.at = me.zoom.at; },
@@ -45,7 +54,16 @@ export function setupCompare({ src, stars, rate, keep, undo, closed }) {
     if (view.on) me.zoom.follow(true, view.at);
     return me;
   }
-  const arrange = () => { grid.style.setProperty('--columns', columns([...cells.values()].map((c) => c.ratio), grid.clientWidth, grid.clientHeight)); };
+  function arrange() {
+    const all = [...cells.values()], ratios = all.map((c) => c.ratio);
+    if (!all.length) return;
+    grid.style.setProperty('--columns', columns(ratios, grid.clientWidth, grid.clientHeight));
+    const long = longSides(ratios, all[0].stage.clientWidth, Math.min(...all.map((c) => c.stage.clientHeight)));
+    all.forEach((c, i) => {
+      c.root.style.setProperty('--w', `${long[i] * Math.min(1, c.ratio)}px`);
+      c.root.style.setProperty('--h', `${long[i] * Math.min(1, 1 / c.ratio)}px`);
+    });
+  }
   function choose(p) {
     active = p;
     for (const [q, c] of cells) c.root.classList.toggle('active', q === p);
