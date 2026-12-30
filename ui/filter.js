@@ -2,6 +2,7 @@ import { sameRecipe } from './recipe-groups.js';
 
 // Filtros y agrupación de la galería, sin interfaz. Los álbumes automáticos guardan estos mismos criterios.
 export const dayOf = (p) => p.taken?.match(/^(\d{4}):(\d\d):(\d\d)/)?.slice(1).join('-') ?? null;
+export const shortDay = (d) => new Date(`${d}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
 export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
 export const dayLabel = (d) => new Date(`${d}T12:00`).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -31,6 +32,7 @@ export function matches(p, c, ctx) {
   if (c.iso) { const [a, b] = c.iso.split('-').map(Number); if (!(p.iso >= a && p.iso <= b)) return false; }
   if (c.rating && !(c.rating === 'none' ? p.rating === 0 : c.rating === 'reject' ? p.rating === -1 : p.rating >= Number(c.rating))) return false;
   if (c.edited && !!p.edited !== (c.edited === 'yes')) return false;
+  if (c.format && !p.formats.includes(c.format)) return false;
   if (c.warn && !p.warnings.length) return false;
   if (c.from || c.to) { const d = dayOf(p); if (!d || (c.from && d < c.from) || (c.to && d > c.to)) return false; }
   return !c.text || plain(c.text).split(/\s+/).every((w) => {

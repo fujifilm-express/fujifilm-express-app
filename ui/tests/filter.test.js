@@ -48,3 +48,8 @@ test('series: seguidas, de la misma cámara y objetivo, en los dos sentidos', ()
   assert.equal(coverOf([at('a', '1', { rating: -1 }), at('b', '1'), at('c', '1')]).id, 'b');
   assert.equal(coverOf([at('a', '1'), at('b', '1', { rating: 3 }), at('c', '1', { rating: 3 })]).id, 'b');
 });
+test('formato: una pareja RAF + JPEG cuenta en los dos', () => {
+  const both = photo({ formats: ['RAF', 'JPG'] }), raw = photo({ formats: ['RAF'] });
+  assert.deepEqual([both, raw].map((p) => [matches(p, { format: 'RAF' }, ctx), matches(p, { format: 'JPG' }, ctx)]), [[true, true], [true, false]]);
+  assert.ok(matches(raw, { format: '' }, ctx));
+});

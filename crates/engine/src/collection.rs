@@ -27,7 +27,8 @@ fn text(v: &Value, what: &str) -> Result<String> {
 }
 fn clean_rule(rule: &Value) -> Result<Value> {
     let texts = [
-        "recipe", "version", "tag", "sim", "lens", "iso", "rating", "edited", "from", "to", "text",
+        "recipe", "version", "tag", "sim", "lens", "iso", "rating", "edited", "format", "from",
+        "to", "text",
     ];
     let out: Map<String, Value> = rule
         .as_object()

@@ -1,6 +1,7 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
 import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
-import { matches, sortByDate } from './filter.js';
+import { dayOf, matches, shortDay, sortByDate, timeOf } from './filter.js';
+import { openCalendar } from './collection-view.js';
 import { paint } from './layouts-view.js';
 import { loadFonts, newText, setupText } from './layout-text.js';
 import { setupPreview } from './layout-preview.js';
@@ -9,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y abajo de una historia
-const TRAY = 300; // más miniaturas que estas harían lenta la bandeja
+const TRAY = 150; // miniaturas de cada tanda; las siguientes llegan al acercarse al final
 
 export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped, templates, reread }) {
   let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {}, fit = false;
@@ -150,6 +151,9 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       : inside ? 'Arrastra la foto; la rueda la acerca. Esc para terminar.'
         : i ? 'Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.'
           : doc.items.length ? '' : 'Elige una plantilla o arrastra una foto.';
+    markUsed();
+  }
+  function markUsed() {
     const used = new Set(doc.items.map((x) => x.photo));
     for (const b of $('y-photos').children) b.classList.toggle('used', used.has(b.dataset.id));
   }
@@ -192,24 +196,52 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     if (left < s.scrollLeft || right > s.scrollLeft + s.clientWidth - 48) s.scrollTo({ left: left - 24, behavior: 'smooth' });
   }
   const safely = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
+  // Qué fotos enseña la bandeja. El día se elige en el calendario, que solo tiene las que cumplen lo demás.
+  let day = null, found = [], loaded = 0;
+  function sought(withDay = true) {
+    const album = $('y-album').value, format = $('y-format').value, only = withDay ? day : null;
+    const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : { format }) };
+    const ctx = context();
+    return sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, ctx)), false);
+  }
+  const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
+  function thumb(p) {
+    const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
+    b.title = [p.name, p.formats.join(' + '), p.edited && 'editada', timeOf(p)].filter(Boolean).join(' · '); b.dataset.id = p.id;
+    b.append(img);
+    // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
+    // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.
+    let mouse = false;
+    b.onpointerdown = (e) => { mouse = e.pointerType === 'mouse'; if (mouse && e.button === 0) drag(e, b, p); };
+    b.onclick = (e) => { if (!mouse || e.detail === 0) safely(pick)(p); };
+    return b;
+  }
+  function more() {
+    ahead.disconnect();
+    rest.remove();
+    const cells = [];
+    for (const end = Math.min(found.length, loaded + TRAY); loaded < end; loaded++) {
+      const p = found[loaded], d = dayOf(p);
+      if (!loaded || dayOf(found[loaded - 1]) !== d) cells.push(el('span', 'when', d ? shortDay(d) : 'Sin fecha'));
+      cells.push(thumb(p));
+    }
+    $('y-photos').append(...cells);
+    if (loaded < found.length) { $('y-photos').append(rest); ahead.observe(rest); }
+    markUsed();
+  }
   function drawTray() {
-    const albums = $('y-album').value, c = { text: $('y-text').value.trim(), album: albums ? Number(albums) : null, warn: false };
-    const all = sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, context())), false);
-    $('y-photos').replaceChildren(...all.slice(0, TRAY).map((p) => {
-      const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
-      b.title = p.name; b.dataset.id = p.id;
-      b.append(img);
-      // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
-      // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.
-      let mouse = false;
-      b.onpointerdown = (e) => { mouse = e.pointerType === 'mouse'; if (mouse && e.button === 0) drag(e, b, p); };
-      b.onclick = (e) => { if (!mouse || e.detail === 0) safely(pick)(p); };
-      return b;
-    }));
-    if (!all.length) $('y-photos').append(el('p', 'dim', state.photos.length ? 'Ninguna foto coincide.' : 'Abre antes una carpeta en Fotos.'));
-    else if (all.length > TRAY) $('y-photos').append(el('p', 'dim', `Se ven ${TRAY} de ${all.length}. Busca para encontrar el resto.`));
+    found = sought(); loaded = 0;
+    $('y-photos').replaceChildren();
+    more();
+    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? 'Ninguna foto coincide.' : 'Abre antes una carpeta en la Biblioteca.'));
+    $('y-day').textContent = day ? shortDay(day) : 'Día';
+    $('y-day').setAttribute('aria-pressed', !!day);
+    $('y-count').textContent = `${found.length.toLocaleString('es')} ${found.length === 1 ? 'foto' : 'fotos'}`;
+    $('y-clear').hidden = !day && !['y-text', 'y-format', 'y-rating', 'y-album'].some((k) => $(k).value.trim());
     drawPanel();
   }
+  /** Otro filtro: se empieza por el principio. */
+  function seek() { drawTray(); $('y-photos').scrollTo(0, 0); }
   function drag(e, b, p) {
     let ghost = null, over = null;
     b.setPointerCapture(e.pointerId);
@@ -359,7 +391,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       wheel = setTimeout(commit, 300);
     } else if (!e.shiftKey && e.deltaY) { e.preventDefault(); $('y-stage').scrollLeft += e.deltaY; }
   }, { passive: false });
-  $('y-photos').addEventListener('wheel', (e) => { if (e.deltaY && !e.shiftKey) { e.preventDefault(); $('y-photos').scrollLeft += e.deltaY; } }, { passive: false });
+  $('y-photos').addEventListener('wheel', (e) => { if (e.deltaY && !e.shiftKey && !$('y-tray').classList.contains('big')) { e.preventDefault(); $('y-photos').scrollLeft += e.deltaY; } }, { passive: false });
   document.addEventListener('keydown', (e) => {
     if ($('layouts')?.hidden || $('y-editor').hidden || document.querySelector('dialog[open]')) return;
     const typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]),select,textarea');
@@ -528,13 +560,23 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-play').onclick = () => preview(doc, page);
   $('y-out').onclick = async () => { if (await flush()) exportPages({ id, name, doc }); };
   let writing;
-  $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(drawTray, 200); };
-  $('y-album').onchange = drawTray;
+  $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(seek, 200); };
+  for (const k of ['y-format', 'y-rating', 'y-album']) $(k).onchange = seek;
+  $('y-day').onclick = () => openCalendar(sought(false), src, (d) => { day = d; seek(); });
+  $('y-clear').onclick = () => { day = null; for (const k of ['y-text', 'y-format', 'y-rating', 'y-album']) $(k).value = ''; seek(); };
+  if ($('y-big')) {
+    const set = (on) => {
+      $('y-tray').classList.toggle('big', on); $('y-big').setAttribute('aria-pressed', on);
+      $('y-big').title = on ? 'Volver a la tira' : 'Ampliar las fotos'; $('y-big').setAttribute('aria-label', $('y-big').title);
+    };
+    set(localStorage.getItem('tray') === 'big');
+    $('y-big').onclick = () => { const on = !$('y-tray').classList.contains('big'); set(on); localStorage.setItem('tray', on ? 'big' : ''); };
+  }
   new ResizeObserver(() => { if (doc && !$('y-editor').hidden && $('y-stage').clientHeight) draw(); }).observe($('y-stage'));
 
   function refresh() {
     const keep = $('y-album').value;
-    $('y-album').replaceChildren(new Option('Todas las fotos', ''), ...state.albums.map((a) => new Option(a.name, a.id)));
+    $('y-album').replaceChildren(new Option('Álbum', ''), ...state.albums.map((a) => new Option(a.name, a.id)));
     $('y-album').value = keep;
     if ($('y-album').selectedIndex < 0) $('y-album').value = '';
     draw();
