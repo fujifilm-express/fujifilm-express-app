@@ -25,7 +25,7 @@ Your library (stars, albums, tags, recipes and edits) lives in `%LOCALAPPDATA%\F
 - **Library:** albums, tags, calendar, search, ratings from the keyboard, bursts grouped together and compared side by side at 100%.
 - **Recipes:** groups photos by their in-camera settings. Create recipes by hand or paste them from a website; versions of the same recipe stay together.
 - **Editing:** light, color, curve, crop, perspective, healing, saved styles, and layers with brush, gradients, and automatic subject and sky selection. It works on the JPEG inside the RAF and always exports a separate copy.
-- **Camera:** imports by cable or from a card, verifying every copy; plans C1–C7 and reads or writes them over USB; and develops a RAF in the camera itself with another film simulation. Writing C1–C7 is only enabled for the X-T4 with firmware 2.12.
+- **Camera:** imports by cable or from a card, verifying every copy; plans C1–C7 and reads or writes them over USB; and develops a RAF in the camera itself with another film simulation, recipe, exposure, white balance or tone. Writing C1–C7 is only enabled for the X-T4 with firmware 2.12.
 - **Layouts:** carousels and stories of up to 20 pages, with templates, collages across pages and text.
 - **Phone:** browse, rate and make posts from your phone's browser on your own Wi-Fi. It's off by default and each phone is paired with a code. The connection is not encrypted: trusted networks only.
 

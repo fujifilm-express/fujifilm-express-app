@@ -34,6 +34,8 @@ const PROFILE: u16 = 0xD185;
 
 /// Posición de cada ajuste en el perfil. Los que no están aquí no se cambian nunca.
 const CONDITION: usize = 1;
+const QUALITY: usize = 4;
+const EXPOSURE: usize = 5;
 const RANGE: usize = 6;
 const FILM: usize = 8;
 const GRAIN: usize = 9;
@@ -60,6 +62,23 @@ const FIELDS: [(u16, usize); 16] = [
     (presets::NOISE, 20),
     (presets::CHROME_BLUE, 25),
     (presets::CLARITY, 27),
+];
+/// Los códigos que corresponden a cada ajuste de una receta.
+const KEYS: [(&str, &[u16]); 14] = [
+    ("simulation", &[presets::FILM]),
+    ("grain", &[presets::GRAIN]),
+    ("colorChrome", &[presets::CHROME]),
+    ("colorChromeBlue", &[presets::CHROME_BLUE]),
+    ("whiteBalance", &[presets::WB, presets::KELVIN]),
+    ("wbRed", &[presets::WB_RED]),
+    ("wbBlue", &[presets::WB_BLUE]),
+    ("dynamicRange", &[presets::RANGE, presets::PRIORITY]),
+    ("highlight", &[presets::HIGHLIGHT]),
+    ("shadow", &[presets::SHADOW]),
+    ("color", &[presets::COLOR]),
+    ("sharpness", &[presets::SHARPNESS]),
+    ("noiseReduction", &[presets::NOISE]),
+    ("clarity", &[presets::CLARITY]),
 ];
 /// Los que pueden ser negativos.
 const SIGNED: [u16; 7] = [
@@ -128,8 +147,17 @@ impl Profile {
                 (-40..=40).contains(&v) && v % 5 == 0
             })
     }
-    fn with(&self, changes: &[(u16, u16)]) -> Self {
+    /// Los proyectos de referencia no coinciden en dónde va la exposición. Solo se usa si no cabe duda: aquí hay una
+    /// exposición, en tercios de paso, y en la posición de al lado una calidad de imagen.
+    fn exposes(&self) -> bool {
+        let ev = self.get(EXPOSURE);
+        (1..=5).contains(&self.get(QUALITY)) && (-9..=9).any(|n| thirds(n) == ev)
+    }
+    fn with(&self, changes: &[(u16, u16)], exposure: Option<i32>) -> Self {
         let mut p = self.clone();
+        if let Some(n) = exposure {
+            p.set(EXPOSURE, thirds(n));
+        }
         for (code, v) in changes {
             if let Some((_, i)) = FIELDS.iter().find(|f| f.0 == *code) {
                 let signed = SIGNED.contains(code);
@@ -157,18 +185,49 @@ impl Profile {
     }
 }
 
+/// Tercios de paso en milésimas, como los escribe la cámara: 333, 667, 1000…
+fn thirds(n: i32) -> i32 {
+    (f64::from(n) * 1000. / 3.).round() as i32
+}
+/// La exposición que se pide, en tercios. Los límites son los del menú de la cámara.
+fn exposure(b: &Value) -> Result<Option<i32>> {
+    match &b["exposure"] {
+        Value::Null => Ok(None),
+        v => v
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|n| (-3..=9).contains(n))
+            .map(Some)
+            .ok_or_else(|| Error::new("Exposición no válida")),
+    }
+}
 /// Rango dinámico de una receta, si es un número.
 fn stops(r: &Recipe) -> Option<u32> {
     text(r, "dynamicRange").strip_prefix("DR")?.parse().ok()
 }
 /// Simulación, lo que hay que cambiar en el perfil y avisos de lo que no se puede pasar tal cual.
 type Plan = (String, Vec<(u16, u16)>, Vec<String>);
+/// `settings` es una receta entera y `adjust`, solo lo que cambia respecto a la toma: lo demás no se toca.
 fn changes(b: &Value, shot: &Recipe) -> Result<Plan> {
-    if let Some(sim) = b["simulation"].as_str() {
-        let film = presets::film_code(sim).ok_or_else(|| Error::new("Simulación no válida"))?;
-        return Ok((sim.to_owned(), vec![(presets::FILM, film)], Vec::new()));
-    }
-    let mut r = recipe::build(&b["settings"])?;
+    let adjust = b["adjust"].as_object();
+    let mut r = match adjust {
+        None => recipe::build(&b["settings"])?,
+        Some(own) => {
+            let mut full = json!({
+                "simulation": text(shot, "simulation"), "monoWarmCool": 0, "monoMagentaGreen": 0, "grain": "Off",
+                "colorChrome": "Off", "colorChromeBlue": "Off", "whiteBalance": "Auto", "wbRed": shot.get("wbRed"),
+                "wbBlue": shot.get("wbBlue"), "dynamicRange": "DR100", "highlight": 0, "shadow": 0, "color": 0,
+                "sharpness": 0, "noiseReduction": 0, "clarity": 0
+            });
+            for (k, v) in own {
+                if !KEYS.iter().any(|x| x.0 == k) {
+                    return err("Ajuste no válido");
+                }
+                full[k] = v.clone();
+            }
+            recipe::build(&full)?
+        }
+    };
     let mut notes = Vec::new();
     // El sensor ya captó lo que captó: no se puede revelar con más rango del que tenía la toma.
     let had = stops(shot).unwrap_or(100);
@@ -185,7 +244,18 @@ fn changes(b: &Value, shot: &Recipe) -> Result<Plan> {
     }
     notes.dedup();
     let sim = text(&r, "simulation").to_owned();
-    Ok((sim, presets::encode(&r)?, notes))
+    let mut wanted = presets::encode(&r)?;
+    if let Some(own) = adjust {
+        // Con otro balance de blancos hay que repetir el desplazamiento: el perfil puede no llevar el de la toma.
+        let whites = own.contains_key("whiteBalance");
+        wanted.retain(|(code, _)| {
+            KEYS.iter().any(|(k, codes)| {
+                codes.contains(code)
+                    && (own.contains_key(*k) || whites && ["wbRed", "wbBlue"].contains(k))
+            })
+        });
+    }
+    Ok((sim, wanted, notes))
 }
 
 /// Sesión con un RAF ya cargado: se puede revelar tantas veces como haga falta sin volver a enviarlo.
@@ -252,7 +322,7 @@ impl Darkroom {
         if let Some(l) = open.as_mut().filter(|l| l.id == id)
             && self.ready(&mut *l.link).is_ok()
         {
-            return Ok(json!({ "settings": l.shot }));
+            return Ok(json!({ "settings": l.shot, "exposure": l.profile.exposes() }));
         }
         *open = None;
         *lock(&self.shown) = Arc::default();
@@ -299,7 +369,7 @@ impl Darkroom {
         let profile = Profile::read(bytes, &shot).ok_or_else(|| {
             Error::new("Tu cámara describe el revelado de una forma que la app aún no conoce. No he cambiado nada")
         })?;
-        let out = json!({ "settings": shot });
+        let out = json!({ "settings": shot, "exposure": profile.exposes() });
         *open = Some(Loaded {
             link,
             id: id.to_owned(),
@@ -323,7 +393,11 @@ impl Darkroom {
             return err("La foto ya no está en la cámara. Vuelve a enviarla");
         };
         let (sim, wanted, mut notes) = changes(b, &l.shot)?;
-        let patched = l.profile.with(&wanted);
+        let exposure = exposure(b)?;
+        if exposure.is_some() && !l.profile.exposes() {
+            return err("No sé cambiar la exposición con esta cámara");
+        }
+        let patched = l.profile.with(&wanted, exposure);
         let mut kept = None;
         let done = self.convert(&mut *l.link, &patched, full, |jpeg| {
             // La propia foto dice con qué se ha revelado.

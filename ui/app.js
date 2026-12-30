@@ -1,7 +1,7 @@
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { icon, setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
-import { defaults, parseRecipeText } from './options.js';
+import { buildRecipe, defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
 import { openStats } from './stats-view.js';
@@ -443,7 +443,7 @@ const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
-const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: () => { $('l-message').textContent = tr('Revelada y guardada'); } });
+const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: () => { $('l-message').textContent = tr('Revelada y guardada'); }, keep: async (name, settings) => { await api('/api/recipes', { name, settings: buildRecipe(settings) }); await load(); } });
 $('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
