@@ -7,9 +7,17 @@ export const SLIDERS = [
   { key: 'contrast', label: 'Contraste', min: -100, max: 100, step: 1, group: 'Luz' },
   { key: 'highlights', label: 'Altas luces', min: -100, max: 100, step: 1, group: 'Luz' },
   { key: 'shadows', label: 'Sombras', min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'whites', label: 'Blancos', min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'blacks', label: 'Negros', min: -100, max: 100, step: 1, group: 'Luz' },
   { key: 'temperature', label: 'Temperatura', min: -100, max: 100, step: 1, group: 'Color' },
   { key: 'tint', label: 'Matiz', min: -100, max: 100, step: 1, group: 'Color' },
   { key: 'saturation', label: 'Saturación', min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'vibrance', label: 'Viveza', min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'clarity', label: 'Claridad', min: -100, max: 100, step: 1, group: 'Detalle' },
+  { key: 'sharpen', label: 'Nitidez', min: 0, max: 100, step: 1, group: 'Detalle' },
+  { key: 'denoise', label: 'Reducir ruido', min: 0, max: 100, step: 1, group: 'Detalle' },
+  { key: 'vignette', label: 'Viñeta', min: -100, max: 100, step: 1, group: 'Efectos' },
+  { key: 'grain', label: 'Grano', min: 0, max: 100, step: 1, group: 'Efectos' },
   { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
 ];
 const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix'];
@@ -28,7 +36,7 @@ function sliders(input, list) {
   return out;
 }
 /** Luz y color de una máscara, validados. */
-export const cleanTone = (input) => sliders(input, SLIDERS.filter((s) => s.group !== 'Encuadre'));
+export const cleanTone = (input) => sliders(input, SLIDERS.filter((s) => s.group === 'Luz' || s.group === 'Color'));
 /** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
 export function cleanEdit(input) {
   const out = sliders(input, SLIDERS);
@@ -108,7 +116,9 @@ function curve(v, e) {
   const s = (e.shadows ?? 0) / 100, h = (e.highlights ?? 0) / 100, c = (e.contrast ?? 0) / 100;
   v += s * (s > 0 ? 2.2 : 0.9) * v * (1 - v) ** 3;
   v += h * (h > 0 ? 0.9 : 2.2) * (1 - v) * v ** 3;
-  return v + c * (c > 0 ? 0.9 : 1.2) * v * (1 - v) * (2 * v - 1);
+  v += c * (c > 0 ? 0.9 : 1.2) * v * (1 - v) * (2 * v - 1);
+  const w = (e.whites ?? 0) / 100, b = (e.blacks ?? 0) / 100;
+  return v + w * 0.15 * v ** 4 + b * 0.13 * (1 - v) ** 4;
 }
 
 export function toneTables(edit) {
@@ -119,6 +129,12 @@ export function toneTables(edit) {
   return g.map((k) => Float32Array.from({ length: 256 }, (_, i) => clamp(curve(toGamma(gain(toLinear(i / 255), k)), e), 0, 1) * 255));
 }
 
+/** Viveza: satura más lo apagado y respeta lo que ya tiene color. */
+export function lively(vib, x, y, z) {
+  const mx = x > y ? (x > z ? x : z) : y > z ? y : z, mn = x < y ? (x < z ? x : z) : y < z ? y : z;
+  return mx > 0 ? 1 + vib * (mn / mx) : 1;
+}
+
 /** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. */
 export function applyTone(data, channels, edit) {
   const { mix, ...tone } = toneOnly(edit);
@@ -127,15 +143,15 @@ export function applyTone(data, channels, edit) {
   return data;
 }
 function applyLight(data, channels, edit) {
-  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100, px = bytes(data);
-  if (sat === 1) {
+  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100, vib = (edit.vibrance ?? 0) / 100, px = bytes(data);
+  if (sat === 1 && !vib) {
     const [R, G, B] = [r, g, b].map((t) => Uint8Array.from(t, (v) => v + 0.5));
     for (let i = 0; i < px.length; i += channels) { px[i] = R[px[i]]; px[i + 1] = G[px[i + 1]]; px[i + 2] = B[px[i + 2]]; }
     return data;
   }
   for (let i = 0; i < px.length; i += channels) {
-    const x = r[px[i]], y = g[px[i + 1]], z = b[px[i + 2]], L = (0.2126 * x + 0.7152 * y + 0.0722 * z) * (1 - sat) + 0.5;
-    const R = L + x * sat, G = L + y * sat, B = L + z * sat;
+    const x = r[px[i]], y = g[px[i + 1]], z = b[px[i + 2]], k = vib ? sat * lively(vib, x, y, z) : sat, L = (0.2126 * x + 0.7152 * y + 0.0722 * z) * (1 - k) + 0.5;
+    const R = L + x * k, G = L + y * k, B = L + z * k;
     px[i] = R < 0 ? 0 : R > 255 ? 255 : R | 0; px[i + 1] = G < 0 ? 0 : G > 255 ? 255 : G | 0; px[i + 2] = B < 0 ? 0 : B > 255 ? 255 : B | 0;
   }
   return data;

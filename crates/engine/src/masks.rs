@@ -1,7 +1,7 @@
 //! Máscaras del retoque: misma matemática que `ui/masks.js`, que dibuja la vista previa.
 //! Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
 use crate::{
-    develop::{Edit, Rgb, clean_tone, get, js_round, tables},
+    develop::{Edit, Rgb, clean_tone, get, js_round, lively, tables},
     error::{Error, Result, err},
     recipe::num,
     segment::Map,
@@ -337,6 +337,7 @@ pub(crate) fn apply(
         let none = Edit::new();
         let tone = m["tone"].as_object().unwrap_or(&none);
         let (t, sat) = (tables(tone), 1. + get(tone, "saturation") / 100.);
+        let vib = get(tone, "vibrance") / 100.;
         let w = img.w;
         img.px
             .par_chunks_mut(w * 3)
@@ -355,6 +356,7 @@ pub(crate) fn apply(
                     k *= amount * tone_weight(range, luma(old));
                     let new: [f64; 3] = std::array::from_fn(|c| f64::from(t[c][p[c] as usize]));
                     let l = luma(new);
+                    let sat = sat * lively(vib, new);
                     for c in 0..3 {
                         let v = (l + (new[c] - l) * sat).clamp(0., 255.);
                         p[c] = (old[c] + (v - old[c]) * k + 0.5) as u8;

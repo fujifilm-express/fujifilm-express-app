@@ -2,6 +2,7 @@ pub mod api;
 pub mod camera;
 pub mod canvas;
 pub mod collection;
+mod detail;
 pub mod develop;
 pub mod editors;
 pub mod error;

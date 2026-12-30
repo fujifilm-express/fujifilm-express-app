@@ -76,7 +76,9 @@
 #r-adjust summary{display:flex;align-items:center;gap:7px;padding:7px 0;cursor:pointer;list-style:none;color:var(--text);font-weight:600;font-size:13px}
 #r-adjust summary::before{content:'';width:5px;height:5px;margin:0 2px;border:solid var(--dim);border-width:0 1.5px 1.5px 0;rotate:-45deg;translate:0 -1px;transition:rotate .12s}
 #r-adjust [open]>summary::before{rotate:45deg}
-#r-adjust summary button{margin-left:auto;padding:3px;background:none;border-color:transparent;color:var(--dim)}
+#r-adjust .extra{margin-left:auto;display:flex;align-items:center;gap:2px}#r-stage.pick,#r-stage.pick *{cursor:crosshair!important}#r-adjust summary [aria-pressed=true]{color:var(--accent)!important}
+#r-adjust summary #r-auto{padding:2px 8px;border-color:var(--line);font-size:12px}
+#r-adjust summary button{padding:3px;background:none;border-color:transparent;color:var(--dim)}
 #r-adjust summary button:hover{color:var(--text)}#r-adjust summary .ic{width:15px;height:15px}
 #r-frame .field{display:grid;gap:4px;color:var(--dim);margin-bottom:12px}#r-frame select{color:var(--text)}#r-frame .row button{flex:1}
 #r-end{padding:10px 16px;border-top:1px solid var(--line);flex:none}#r-end button{width:100%;background:none}
