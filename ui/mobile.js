@@ -91,6 +91,11 @@ function choices(id, all, rows) {
 function group() { state.series = $('f-series').checked && !picked ? seriesOf(state.shown) : new Map(); }
 const cellOf = (id) => document.querySelector(`.cell[data-id="${state.series.get(id)?.[0].id ?? id}"]`);
 const FILTERS = ['f-text', 'f-rating', 'f-album', 'f-tag', 'f-recipe'];
+// Con miles de fotos, cada miniatura nace vacía y se rellena al acercarse a la vista.
+const fills = new WeakMap(), near = new IntersectionObserver((list) => {
+  for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); fills.get(e.target)(); }
+}, { rootMargin: '900px' });
+let drawn = null; // con qué se hizo la galería que está a la vista
 function drawGrid() {
   const c = Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()]));
   c.album = Number(c.album) || null;
@@ -101,6 +106,11 @@ function drawGrid() {
   $('open-filters').className = active ? 'on' : '';
   $('count').textContent = state.shown.length === state.photos.length ? plural(state.photos.length, tr('foto'), tr('fotos')) : tr`${state.shown.length} de ${state.photos.length} fotos`;
   group();
+  // Al volver de una foto sin haber cambiado nada, la galería ya está hecha.
+  const now = { photos: state.photos, grouped: state.series.size, list: state.shown.map((p) => p.id + p.rating).join() };
+  if (drawn && Object.keys(now).every((k) => now[k] === drawn[k])) return drawPicked();
+  drawn = now;
+  near.disconnect();
   const cells = [];
   let last;
   state.shown.forEach((p, i) => {
@@ -111,10 +121,13 @@ function drawGrid() {
     if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
     const b = el('button', 'cell' + (p.rating < 0 ? ' rejected' : ''));
     b.dataset.id = pile ? pile[0].id : p.id;
-    b.setAttribute('aria-label', `${pile ? tr`Serie de ${pile.length}, ` : ''}${p.name}${p.rating > 0 ? `, ${plural(p.rating, tr('estrella'), tr('estrellas'))}` : p.rating < 0 ? tr(', descartada') : ''}`);
-    b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
-    if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
-    if (pile) b.append(el('b', '', String(pile.length)));
+    fills.set(b, () => {
+      b.setAttribute('aria-label', `${pile ? tr`Serie de ${pile.length}, ` : ''}${p.name}${p.rating > 0 ? `, ${plural(p.rating, tr('estrella'), tr('estrellas'))}` : p.rating < 0 ? tr(', descartada') : ''}`);
+      b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
+      if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
+      if (pile) b.append(el('b', '', String(pile.length)));
+    });
+    near.observe(b);
     b.onclick = () => (picked ? pick(p.id) : openViewer(i));
     cells.push(b);
   });

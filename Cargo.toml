@@ -6,7 +6,7 @@ default-members = ["crates/engine"]
 
 [workspace.package]
 # Único sitio donde vive la versión: la usan el ejecutable, el instalador y la release.
-version = "0.53.0"
+version = "0.54.0"
 edition = "2024"
 rust-version = "1.90"
 publish = false
