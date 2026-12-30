@@ -1,8 +1,12 @@
 import { placing, readMap } from './masks.js';
+import { drawStrip } from './film-strip.js';
+import { drawHistogram } from './histogram.js';
+import { iconButton } from './icons.js';
 import { setupMix } from './mix-view.js';
 import { setupMasks } from './masks-view.js';
 import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
+import { fill } from './sliders.js';
 import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, geometryOnly, turnCrop } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,15 +14,15 @@ const el = (tag, cls, text) => Object.assign(document.createElement(tag), { clas
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), film = document.createElement('canvas');
 let copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find });
-const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping) setCropping(false); } });
+const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 /** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
   const own = maps, answer = own[what] ? null : await onFind(what);
   if (answer) own[what] = readMap(answer);
   refresh();
 }
-const mix = setupMix({ edit: () => edit, refresh: () => refresh(), settle: () => settle() });
+const mix = setupMix({ edit: () => edit, refresh: () => { changed(); refresh(); }, settle: () => settle() });
 /** Lo que mueven los controles de luz y color: la foto o la máscara elegida. */
 const target = (s) => (s.group === 'Encuadre' ? edit : masks.current()?.tone ?? edit);
 
@@ -31,7 +35,7 @@ for (const group of ['Luz', 'Color', 'Encuadre']) {
   for (const s of SLIDERS.filter((x) => x.group === group)) {
     const label = el('label', 'slider');
     const input = Object.assign(el('input'), { type: 'range', min: s.min, max: s.max, step: s.step, id: `r-${s.key}` });
-    input.oninput = () => { target(s)[s.key] = Number(input.value); masks.touched(); $(`rv-${s.key}`).textContent = show(s); refresh(); };
+    input.oninput = () => { target(s)[s.key] = Number(input.value); masks.touched(); fill(input); $(`rv-${s.key}`).textContent = show(s); changed(); refresh(); };
     input.onchange = () => settle();
     label.ondblclick = () => { target(s)[s.key] = 0; sync(); settle(); };
     label.append(el('span', '', s.label), Object.assign(el('output', '', '0'), { id: `rv-${s.key}` }), input);
@@ -39,11 +43,22 @@ for (const group of ['Luz', 'Color', 'Encuadre']) {
   }
 }
 
+/** Cada sección, lo que mueve y su botón para dejarla como estaba. */
+const SECTIONS = ['Luz', 'Color', 'Por color'].map((name, i) => {
+  const keys = SLIDERS.filter((s) => s.group === name).map((s) => s.key), on = () => (i === 2 ? edit : masks.current()?.tone ?? edit);
+  const button = iconButton('undo', `Restablecer ${name}`, (e) => { e.preventDefault(); for (const k of i === 2 ? ['mix'] : keys) delete on()[k]; sync(); settle(); });
+  document.querySelectorAll('#r-adjust summary')[i].append(button);
+  return () => { button.hidden = !(i === 2 ? on().mix : keys.some((k) => on()[k])); };
+});
+const changed = () => { for (const show of SECTIONS) show(); };
+
 function sync() {
-  for (const s of SLIDERS) { $(`r-${s.key}`).value = target(s)[s.key] ?? 0; $(`rv-${s.key}`).textContent = show(s); }
+  for (const s of SLIDERS) { fill($(`r-${s.key}`), target(s)[s.key] ?? 0); $(`rv-${s.key}`).textContent = show(s); }
   masks.sync();
   mix.sync();
-  $('r-frame').hidden = $('r-by-color').hidden = !!masks.current();
+  $('r-by-color').hidden = !!masks.current();
+  $('r-adjust').hidden = !!cropping; $('r-frame').hidden = !cropping;
+  changed();
   refresh();
 }
 /** Apunta el último cambio para poder deshacerlo. */
@@ -73,6 +88,10 @@ document.addEventListener('keydown', (e) => {
   const ctrl = e.ctrlKey || e.metaKey;
   if (e.key === ' ' && zoom.hold(true)) { e.preventDefault(); return; }
   if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
+  if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
+    if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
+    if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
+  }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (!ctrl || !/^[zy]$/i.test(e.key)) return;
   e.preventDefault(); e.stopPropagation();
@@ -108,6 +127,7 @@ function draw(full) {
   const canvas = $('r-canvas');
   if (canvas.width !== crop.w || canvas.height !== crop.h) { canvas.width = crop.w; canvas.height = crop.h; }
   canvas.getContext('2d').putImageData(new ImageData(data, crop.w, crop.h), 0, 0);
+  if (!before && !masks.tinted()) drawHistogram($('r-histogram'), data);
   // El lienzo se ajusta al hueco sin deformarse; el marco de recorte se coloca encima.
   $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
   masks.draw(!cropping && !before);
@@ -130,9 +150,8 @@ function ratio() {
 function setCropping(on) {
   cropping = on;
   if (on) { masks.select(null); zoom.reset(); }
-  $('r-crop-toggle').setAttribute('aria-pressed', on);
-  $('r-crop-toggle').textContent = on ? 'Terminar recorte' : 'Recortar';
-  refresh();
+  $('r-crop-toggle').setAttribute('aria-pressed', on); $('r-tune').setAttribute('aria-pressed', !on);
+  sync();
 }
 
 $('r-crop').onpointerdown = (down) => {
@@ -158,10 +177,12 @@ $('r-crop').onkeydown = (e) => {
   edit.crop = { ...c, x: Math.min(1 - c.w, Math.max(0, c.x + d[0] / 100)), y: Math.min(1 - c.h, Math.max(0, c.y + d[1] / 100)) };
   refresh(); settle();
 };
-$('r-crop-toggle').onclick = () => setCropping(!cropping);
+$('r-crop-toggle').onclick = () => setCropping(true);
+$('r-tune').onclick = $('r-crop-done').onclick = () => setCropping(false);
+$('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('retouch').classList.toggle('clean')); refresh(); };
 $('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); settle(); };
 $('r-turn').onclick = () => { edit.turns = ((edit.turns ?? 0) + 1) % 4; edit.crop = turnCrop(edit.crop); refresh(); settle(); };
-$('r-reset').onclick = () => { edit = {}; masks.select(null); $('r-ratio').value = ''; setCropping(false); sync(); settle(); };
+$('r-reset').onclick = () => { edit = {}; masks.select(null); $('r-ratio').value = ''; setCropping(false); settle(); };
 const compare = (on) => () => { before = on; refresh(); };
 $('r-before').onpointerdown = compare(true);
 $('r-before').onpointerup = $('r-before').onpointerleave = $('r-before').onblur = compare(false);
@@ -171,10 +192,10 @@ $('r-save').onclick = async () => {
   try { await onSave(cleanEdit(edit)); saved = edit; $('retouch').close(); } catch (e) { $('r-status').textContent = e.message; }
 };
 /** Pasa a la foto anterior o siguiente. Lo que se haya cambiado se guarda antes. */
-async function go(d) {
-  if (busy || !onGo?.can(d)) return;
+async function go(d, id) {
+  if (busy || (d ? !onGo?.can(d) : id === onGo?.id)) return;
   busy = true;
-  try { if (!same(edit, saved)) { await onSave(cleanEdit(edit)); saved = edit; } await onGo.to(d); } catch (e) { $('r-status').textContent = e.message; } finally { busy = false; }
+  try { if (!same(edit, saved)) { await onSave(cleanEdit(edit)); saved = edit; } await onGo.to(d, id); } catch (e) { $('r-status').textContent = e.message; } finally { busy = false; }
 }
 $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
@@ -187,7 +208,7 @@ addEventListener('resize', refresh);
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
 async function findAll() {
   const photo = copies[0], wanted = [...new Set((edit.masks ?? []).filter((m) => m.what && !maps[m.what]).map((m) => m.what))];
-  $('r-status').textContent = wanted.length ? 'Cargando las máscaras…' : '';
+  $('r-status').textContent = wanted.length ? 'Cargando las capas…' : '';
   if (!wanted.length) return;
   const answers = await Promise.allSettled(wanted.map(find));
   if (copies[0] === photo) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
@@ -215,7 +236,8 @@ export async function openRetouch({ name, url, current, save, find: ask, go: aro
   if (!$('retouch').open) { zoom.reset(); $('retouch').showModal(); }
   masks.select(null);
   setCropping(false);
-  fillLooks(); history(); sync();
+  fillLooks(); history();
+  drawStrip($('r-strip'), around?.strip() ?? [], around?.id, (id) => go(0, id));
   const img = Object.assign(new Image(), { src: url });
   try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = 'No puedo cargar esta foto.'; return; }
   if (mine !== turn) return; // ya se ha pasado a otra

@@ -9,7 +9,7 @@ export function windowOf(crop, room, scale, at) {
 }
 
 /** `box` es la foto dentro de `stage`; `free` dice si se puede ampliar y `picks`, si un clic en la foto debe hacerlo. */
-export function setupRetouchZoom({ stage, box, button, refresh, free, picks }) {
+export function setupRetouchZoom({ stage, box, button, percent, refresh, free, picks }) {
   let k = 1, at = [0.5, 0.5], last = null, space = false;
   const room = () => { const r = stage.getBoundingClientRect(); return { w: r.width, h: r.height }; };
   const fit = (crop) => { const r = room(); return Math.max(0.01, Math.min((r.w - 40) / crop.w, (r.h - 40) / crop.h)); };
@@ -58,6 +58,7 @@ export function setupRetouchZoom({ stage, box, button, refresh, free, picks }) {
       at = win.at;
       last = { crop: used, win, scale, whole: fit(crops[0]) };
       button.setAttribute('aria-pressed', k > 1);
+      percent.textContent = `${Math.round(100 * k * last.whole * devicePixelRatio)} %`;
       stage.classList.toggle('zoom', k > 1);
       return { n, win, scale };
     },

@@ -8,7 +8,7 @@ export const SLIDERS = [
   { key: 'highlights', label: 'Altas luces', min: -100, max: 100, step: 1, group: 'Luz' },
   { key: 'shadows', label: 'Sombras', min: -100, max: 100, step: 1, group: 'Luz' },
   { key: 'temperature', label: 'Temperatura', min: -100, max: 100, step: 1, group: 'Color' },
-  { key: 'tint', label: 'Matiz (verde / magenta)', min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'tint', label: 'Matiz', min: -100, max: 100, step: 1, group: 'Color' },
   { key: 'saturation', label: 'Saturación', min: -100, max: 100, step: 1, group: 'Color' },
   { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
 ];
@@ -53,7 +53,7 @@ export function cleanEdit(input) {
 export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
 /** Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano. */
 export function portable(edit) {
-  const masks = (edit?.masks ?? []).filter((m) => m.type === 'auto' && Object.values(m.tone ?? {}).some(Boolean)).map((m) => ({ ...m, strokes: [] }));
+  const masks = (edit?.masks ?? []).filter((m) => m.type === 'auto' && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map((m) => ({ ...m, strokes: [] }));
   return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
 }
 /** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */

@@ -42,7 +42,7 @@ pub fn portable(e: Edit) -> Edit {
         if is_tone(&k) {
             out.insert(k, v);
         } else if let (true, Value::Array(mut list)) = (k == "masks", v) {
-            list.retain(|m| m["type"] == "auto");
+            list.retain(|m| m["type"] == "auto" && m["off"] != true);
             for m in &mut list {
                 m["strokes"] = json!([]);
             }

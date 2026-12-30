@@ -18,7 +18,7 @@ pub fn wanted(e: &Edit) -> impl Iterator<Item = &str> {
     let list = e.get("masks").and_then(Value::as_array);
     list.into_iter()
         .flatten()
-        .filter(|m| m["type"] == "auto")
+        .filter(|m| m["type"] == "auto" && m["off"] != true)
         .filter_map(|m| m["what"].as_str())
 }
 
@@ -105,6 +105,15 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
         }
         if m["invert"] == true {
             c.insert("invert".into(), json!(true));
+        }
+        if m["off"] == true {
+            c.insert("off".into(), json!(true));
+        }
+        if let Some(a) = m.get("amount").filter(|a| !a.is_null()) {
+            let a = limited(Some(a), 0., 1.)?;
+            if a < 1. {
+                c.insert("amount".into(), num(a));
+            }
         }
         if let Some(r) = m.get("range").filter(|r| !r.is_null()) {
             if !matches!(r.as_str(), Some("lights" | "mids" | "darks")) {
@@ -316,6 +325,10 @@ pub(crate) fn apply(
         .into_iter()
         .flatten()
     {
+        if m["off"] == true {
+            continue;
+        }
+        let amount = m["amount"].as_f64().unwrap_or(1.);
         // Sin cielo o sujeto en la foto no hay nada que ajustar: invertida, la máscara la cubriría entera.
         if m["what"].as_str().is_some_and(|k| !maps.contains_key(k)) {
             continue;
@@ -339,7 +352,7 @@ pub(crate) fn apply(
                     }
                     let luma = |v: [f64; 3]| 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
                     let old = p.map(f64::from);
-                    k *= tone_weight(range, luma(old));
+                    k *= amount * tone_weight(range, luma(old));
                     let new: [f64; 3] = std::array::from_fn(|c| f64::from(t[c][p[c] as usize]));
                     let l = luma(new);
                     for c in 0..3 {
@@ -388,5 +401,34 @@ mod tests {
             let got = tone_weight(t[0].as_str(), t[1].as_f64().unwrap());
             assert!((got - t[2].as_f64().unwrap()).abs() < 0.002, "{t}: {got}");
         }
+    }
+    #[test]
+    fn hidden_and_faint_layers() {
+        let run = |extra: Value| {
+            let mut m = json!({ "type": "linear", "x0": 0.5, "y0": 0.2, "x1": 0.5, "y1": 0.8, "tone": { "exposure": 1 } });
+            for (k, v) in extra.as_object().unwrap() {
+                m[k] = v.clone();
+            }
+            let e: Edit = json!({ "masks": clean(Some(&json!([m]))).unwrap() })
+                .as_object()
+                .unwrap()
+                .clone();
+            let mut img = Rgb {
+                w: 4,
+                h: 20,
+                px: vec![100; 4 * 20 * 3],
+            };
+            let crop = (0, 0, 4, 20);
+            apply(&mut img, &e, &Maps::new(), (4, 20), 0., (4, 20), crop);
+            i32::from(img.px[0])
+        };
+        let full = run(json!({}));
+        assert!(full > 110);
+        assert_eq!(run(json!({ "off": true })), 100);
+        assert_eq!(run(json!({ "amount": 0 })), 100);
+        let half = run(json!({ "amount": 0.5 }));
+        assert!((half - 100 - (full - 100) / 2).abs() <= 1, "{half} {full}");
+        let sky = json!({ "masks": [{ "type": "auto", "what": "sky", "off": true }] });
+        assert_eq!(wanted(sky.as_object().unwrap()).count(), 0);
     }
 }

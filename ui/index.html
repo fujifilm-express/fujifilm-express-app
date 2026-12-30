@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fujifilm Express</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='50' fill='%23111'/%3E%3Cg stroke='%23111' stroke-width='18' stroke-linejoin='round'%3E%3Cpath fill='%23fff' d='M180.0 128.0L53.8 200.9A104 104 0 0 0 228.2 155.8Z'/%3E%3Cpath fill='%23fff' d='M102.0 173.0L102.0 27.3A104 104 0 0 0 53.8 200.9Z'/%3E%3Cpath fill='%23e0182d' d='M102.0 83.0L228.2 155.8A104 104 0 0 0 102.0 27.3Z'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css">
+<title>Fujifilm Express</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='50' fill='%23111'/%3E%3Cg stroke='%23111' stroke-width='18' stroke-linejoin='round'%3E%3Cpath fill='%23fff' d='M180.0 128.0L53.8 200.9A104 104 0 0 0 228.2 155.8Z'/%3E%3Cpath fill='%23fff' d='M102.0 173.0L102.0 27.3A104 104 0 0 0 53.8 200.9Z'/%3E%3Cpath fill='%23e0182d' d='M102.0 83.0L228.2 155.8A104 104 0 0 0 102.0 27.3Z'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css"><link rel="stylesheet" href="/retouch.css">
 </head>
 <body data-tab="photos">
 <header>
@@ -202,32 +202,47 @@
   <div id="vs-grid" tabindex="-1" autofocus></div>
 </dialog>
 <dialog id="retouch">
-  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" hidden></svg>
-    <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div></div>
-  <div class="panel">
-    <button id="r-close" aria-label="Cerrar">✕</button>
-    <div class="row" id="r-photo"><button id="r-prev" data-icon="left" aria-label="Foto anterior" title="Guardar y anterior (Ctrl ←)"></button><h2 id="r-title"></h2><button id="r-next" data-icon="right" aria-label="Foto siguiente" title="Guardar y siguiente (Ctrl →)"></button></div><p id="r-status" role="status"></p>
-    <div class="row"><button id="r-undo" data-icon="undo" aria-label="Deshacer"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer"></button><button id="r-before">Ver antes</button><button id="r-zoom" title="Clic en la foto o Z. La rueda acerca; con espacio se mueve">Ampliar</button></div>
-    <div class="row"><select id="r-look" aria-label="Aplicar un estilo"></select><button id="r-look-save" data-icon="keep" aria-label="Guardar como estilo" title="Guardar como estilo"></button><button id="r-look-drop" data-icon="trash" aria-label="Borrar el estilo" title="Borrar el estilo" hidden></button></div>
-    <h3>Añadir máscara</h3>
-    <div class="row"><button data-mask="auto" data-what="subject">Sujeto</button><button data-mask="auto" data-what="sky">Cielo</button><button data-mask="linear">Degradado</button><button data-mask="radial">Radial</button><button data-mask="brush">Pincel</button></div>
-    <div id="r-which" hidden><h3>Qué se ajusta</h3><div id="r-masks" class="row" role="group" aria-label="Qué se ajusta"></div></div>
-    <div id="r-mask" hidden>
-      <label class="slider" id="r-size-row"><span>Tamaño</span><output id="rv-size"></output><input id="r-size" type="range" min="0.5" max="30" step="0.5" value="8"></label>
-      <label class="slider" id="r-feather-row"><span>Suavidad</span><output id="rv-feather"></output><input id="r-feather" type="range" min="0" max="100" step="1" value="60"></label>
-      <div class="row"><button id="r-erase" aria-pressed="false">Borrador</button>
-        <select id="r-range" aria-label="A qué tonos afecta"><option value="">Todos los tonos</option><option value="lights">Solo luces</option><option value="mids">Solo medios</option><option value="darks">Solo sombras</option></select>
-        <button id="r-invert" aria-pressed="false">Invertir</button><button id="r-show" aria-pressed="false">Ver máscara</button><button id="r-drop" data-icon="trash" aria-label="Borrar la máscara"></button></div>
-    </div>
-    <h3>Luz</h3><div id="r-luz"></div>
-    <h3>Color</h3><div id="r-color"></div>
-    <div id="r-by-color"><h3>Por color</h3><div id="r-dots" role="group" aria-label="Color que se ajusta"></div><div id="r-mix" hidden></div></div>
-    <div id="r-frame"><h3>Encuadre</h3><div id="r-encuadre"></div>
-    <div class="row"><button id="r-crop-toggle">Recortar</button>
-      <select id="r-ratio" aria-label="Proporción"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select>
-      <button id="r-turn">Girar 90°</button></div></div>
-    <div class="row" id="r-end"><button id="r-save">Guardar</button><button id="r-reset">Restablecer</button></div>
+  <div id="r-top">
+    <div><button id="r-close" data-icon="close" aria-label="Cerrar"></button><button id="r-undo" data-icon="undo" aria-label="Deshacer" title="Deshacer (Ctrl Z)"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer" title="Rehacer (Ctrl Mayús Z)"></button></div>
+    <div id="r-photo"><button id="r-prev" data-icon="left" aria-label="Foto anterior" title="Guardar y anterior (Ctrl ←)"></button><h2 id="r-title"></h2><button id="r-next" data-icon="right" aria-label="Foto siguiente" title="Guardar y siguiente (Ctrl →)"></button></div>
+    <div><button id="r-before" data-icon="split" title="Mantén pulsado para ver la foto sin retocar">Antes</button><button id="r-zoom" data-icon="zoom" title="Clic en la foto o Z. La rueda acerca; con espacio se mueve"><span id="r-percent">100 %</span></button><button id="r-clean" data-icon="fill" aria-pressed="false" aria-label="Solo la foto" title="Solo la foto (F)"></button><button id="r-save">Guardar</button></div>
   </div>
+  <div id="r-left">
+    <h3>Capas</h3>
+    <div id="r-add" role="group" aria-label="Añadir una capa"><button data-mask="auto" data-what="subject" data-icon="subject" title="Selecciona el sujeto">Sujeto</button><button data-mask="auto" data-what="sky" data-icon="sky" title="Selecciona el cielo">Cielo</button><button data-mask="linear" data-icon="linear" title="Degradado lineal">Lineal</button><button data-mask="radial" data-icon="radial" title="Degradado radial">Radial</button><button data-mask="brush" data-icon="brush" title="Pinta la zona a mano">Pincel</button></div>
+    <div id="r-masks" role="group" aria-label="Capas"></div>
+    <div class="head"><h3>Estilos</h3><button id="r-look-save" data-icon="plus" aria-label="Guardar como estilo"></button></div>
+    <div id="r-looks" role="group" aria-label="Estilos"></div>
+  </div>
+  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" hidden></svg>
+    <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div>
+    <p id="r-status" role="status"></p></div>
+  <div id="r-right">
+    <canvas id="r-histogram" width="264" height="72" role="img" aria-label="Histograma de lo que se ve"></canvas>
+    <div class="switch" role="group" aria-label="Herramienta"><button id="r-tune" data-icon="sliders" aria-pressed="true">Ajustes</button><button id="r-crop-toggle" data-icon="crop" aria-pressed="false">Recorte</button></div>
+    <div id="r-scroll">
+      <div id="r-adjust">
+        <h3 id="r-layer"></h3>
+        <div id="r-mask" hidden>
+          <div class="switch" id="r-strokes" role="group" aria-label="Pincel"><button id="r-draw">Pintar</button><button id="r-erase" title="También con Alt">Borrar</button></div>
+          <label class="slider" id="r-size-row"><span>Tamaño</span><output id="rv-size"></output><input id="r-size" type="range" min="0.5" max="30" step="0.5" value="8"></label>
+          <label class="slider" id="r-feather-row"><span>Suavidad</span><output id="rv-feather"></output><input id="r-feather" type="range" min="0" max="100" step="1" value="60"></label>
+          <label class="slider" id="r-amount-row"><span>Intensidad</span><output id="rv-amount"></output><input id="r-amount" type="range" min="0" max="100" step="1" value="100"></label>
+          <div class="row"><select id="r-range" aria-label="A qué tonos afecta"><option value="">Todos los tonos</option><option value="lights">Solo luces</option><option value="mids">Solo medios</option><option value="darks">Solo sombras</option></select>
+            <button id="r-invert" data-icon="invert" aria-pressed="false" aria-label="Invertir la zona"></button><button id="r-show" data-icon="mark" aria-pressed="false" aria-label="Ver la zona en rojo"></button></div>
+        </div>
+        <details open><summary>Luz</summary><div id="r-luz"></div></details>
+        <details open><summary>Color</summary><div id="r-color"></div></details>
+        <details open id="r-by-color"><summary>Por color</summary><div id="r-dots" role="group" aria-label="Color que se ajusta"></div><div id="r-mix" hidden></div></details>
+      </div>
+      <div id="r-frame" hidden><h3>Recorte</h3>
+        <label class="field">Proporción<select id="r-ratio"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select></label>
+        <div id="r-encuadre"></div>
+        <div class="row"><button id="r-turn" data-icon="turn">Girar 90°</button><button id="r-crop-done">Listo</button></div></div>
+    </div>
+    <div id="r-end"><button id="r-reset">Restablecer todo</button></div>
+  </div>
+  <div id="r-strip" role="group" aria-label="Fotos"></div>
 </dialog>
 <dialog id="canvas">
   <div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>

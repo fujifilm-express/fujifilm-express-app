@@ -1,13 +1,15 @@
 // Máscaras en la pantalla de retoque: elegirlas, moverlas sobre la foto y pintar.
+import { icon, iconButton } from './icons.js';
 import { MAX_MASKS } from './masks.js';
+import { fill } from './sliders.js';
 
 const $ = (id) => document.getElementById(id);
-const NAMES = { linear: 'Degradado', radial: 'Radial', brush: 'Pincel', sky: 'Cielo', subject: 'Sujeto' };
+const NAMES = { linear: 'Lineal', radial: 'Radial', brush: 'Pincel', sky: 'Cielo', subject: 'Sujeto' };
 const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); n.setAttribute('class', cls); for (const k in at) n.setAttribute(k, at[k]); return n; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** `find` busca el cielo o el sujeto. `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
-export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, find }) {
+export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, find, leaveCrop }) {
   let sel = null, fresh = false, erase = false, pointer = null, drawing = false;
   const list = () => edit()?.masks ?? [], current = () => (sel === null ? null : list()[sel] ?? null);
   const long = () => Math.max(base().width, base().height);
@@ -29,8 +31,8 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   };
   for (const b of document.querySelectorAll('[data-mask]')) b.onclick = async () => {
     if (!view() || !base()) return;
-    if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} máscaras por foto.`; return; }
-    if ($('r-crop-toggle').getAttribute('aria-pressed') === 'true') $('r-crop-toggle').click();
+    if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} capas por foto.`; return; }
+    leaveCrop();
     const auto = b.dataset.mask === 'auto', photo = photoNow();
     $('r-status').textContent = '';
     if (auto) {
@@ -52,28 +54,58 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
 
   function panel() {
     const m = current(), names = {};
-    $('r-which').hidden = !list().length;
-    const chip = (text, n) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: () => { select(n); sync(); } }); b.setAttribute('aria-pressed', n === sel); return b; };
-    $('r-masks').replaceChildren(chip('Toda la foto', null), ...list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1; return chip(x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`, n); }));
+    const row = (kind, text, n, layer) => {
+      const box = Object.assign(document.createElement('div'), { className: `layer${n === sel ? ' on' : ''}${layer?.off ? ' off' : ''}` });
+      const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: () => { leaveCrop(); select(n); sync(); } });
+      pick.setAttribute('aria-pressed', n === sel);
+      pick.append(icon(kind), Object.assign(document.createElement('span'), { textContent: text }));
+      box.append(pick);
+      if (!layer) return box;
+      const tool = (name, label, fn) => { const b = iconButton(name, label, fn); b.classList.add('tool'); return b; };
+      const eye = iconButton(layer.off ? 'eye-off' : 'eye', `${layer.off ? 'Mostrar' : 'Ocultar'} ${text}`, () => { if (layer.off) delete layer.off; else layer.off = true; sync(); settle(); });
+      eye.classList.add('eye');
+      box.append(tool('copy', `Duplicar ${text}`, () => copy(n)), tool('trash', `Borrar ${text}`, () => drop(n)), eye);
+      return box;
+    };
+    // La última capa se aplica encima de las demás: va arriba, y la foto, abajo del todo.
+    const rows = list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1, text = x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`; if (n === sel) names.on = text; return row(k, text, n, x); });
+    const kept = $('r-masks').contains(document.activeElement) && document.activeElement.className.includes('eye') ? [...$('r-masks').querySelectorAll('.eye')].indexOf(document.activeElement) : -1;
+    $('r-masks').replaceChildren(...rows.reverse(), row('photo', 'Toda la foto', null));
+    $('r-masks').querySelectorAll('.eye')[kept]?.focus();
+    $('r-layer').textContent = names.on ?? 'Toda la foto';
     $('r-mask').hidden = !m;
     if (!m) return;
-    $('r-size-row').hidden = $('r-erase').hidden = !paints(m);
+    $('r-size-row').hidden = $('r-strokes').hidden = !paints(m);
     $('r-feather-row').hidden = m.type === 'linear';
     if (m.type === 'radial') $('r-feather').value = Math.round(m.feather * 100);
     $('r-range').value = m.range ?? '';
     $('r-invert').setAttribute('aria-pressed', !!m.invert);
-    $('r-erase').setAttribute('aria-pressed', erase);
+    $('r-erase').setAttribute('aria-pressed', erase); $('r-draw').setAttribute('aria-pressed', !erase);
+    $('r-amount').value = Math.round((m.amount ?? 1) * 100);
     numbers();
   }
-  function numbers() { $('rv-size').textContent = `${Number($('r-size').value).toLocaleString('es')} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
+  function numbers() { for (const k of ['size', 'feather', 'amount']) fill($(`r-${k}`)); $('rv-amount').textContent = `${$('r-amount').value} %`; $('rv-size').textContent = `${Number($('r-size').value).toLocaleString('es')} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
   $('r-size').oninput = () => { numbers(); draw(true); };
   $('r-feather').oninput = () => { numbers(); const m = current(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
   $('r-feather').onchange = settle;
   $('r-range').onchange = () => { const m = current(); if ($('r-range').value) m.range = $('r-range').value; else delete m.range; refresh(); settle(); };
   $('r-invert').onclick = () => { const m = current(); if (m.invert) delete m.invert; else m.invert = true; sync(); settle(); };
-  $('r-erase').onclick = () => { erase = !erase; panel(); draw(true); };
+  $('r-draw').onclick = () => { erase = false; panel(); draw(true); };
+  $('r-erase').onclick = () => { erase = true; panel(); draw(true); };
+  $('r-amount').oninput = () => { const m = current(), v = $('r-amount').value / 100; if (v < 1) m.amount = v; else delete m.amount; fresh = false; numbers(); refresh(); };
+  $('r-amount').onchange = settle;
   $('r-show').onclick = () => { fresh = false; $('r-show').setAttribute('aria-pressed', $('r-show').getAttribute('aria-pressed') !== 'true'); refresh(); };
-  $('r-drop').onclick = () => { edit().masks.splice(sel, 1); if (!list().length) delete edit().masks; select(null); sync(); settle(); };
+  function drop(n) {
+    edit().masks.splice(n, 1);
+    if (!list().length) delete edit().masks;
+    if (sel === n) select(null); else if (sel > n) sel--;
+    sync(); settle();
+  }
+  function copy(n) {
+    if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} capas por foto.`; return; }
+    list().splice(n + 1, 0, structuredClone(list()[n]));
+    select(n + 1); sync(); settle();
+  }
 
   /** Coloca los tiradores sobre la foto. */
   function draw(on) {
@@ -147,6 +179,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   return {
     current, select, draw, sync: panel,
     /** Tras deshacer, la máscara elegida puede ya no estar. */
+    drop: () => { if (sel !== null) drop(sel); },
     keep: () => { if (sel !== null && !list()[sel]) select(null); fresh = false; },
     /** Al mover un control se deja de enseñar en rojo, para ver el efecto. */
     touched: () => { fresh = false; },
