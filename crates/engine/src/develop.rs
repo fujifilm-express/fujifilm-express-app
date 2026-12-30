@@ -2,7 +2,7 @@
 use crate::{
     detail,
     error::{Error, Result, err},
-    exif, masks, mix, segment,
+    exif, heal, masks, mix, segment,
 };
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -142,6 +142,10 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
     }
     if let Some(mix) = mix::clean(input.get("mix"))? {
         out.insert("mix".into(), mix);
+    }
+    let spots = heal::clean(input.get("spots"))?;
+    if !spots.is_empty() {
+        out.insert("spots".into(), Value::Array(spots));
     }
     let masks = masks::clean(input.get("masks"))?;
     if !masks.is_empty() {
@@ -463,6 +467,7 @@ pub fn develop_with(
     let fit = |n: usize| (js_round(n as f64 * scale) as usize).max(1);
     // Reducir antes de girar: menos píxeles que mover.
     let mut img = img.resized(fit(w), fit(h))?.oriented(o);
+    heal::apply(&mut img, e);
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
     img = img.oriented([1, 6, 3, 8][get(e, "turns") as usize & 3]);
     let crop = crop_pixels(frame, e);

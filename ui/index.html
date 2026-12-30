@@ -214,12 +214,12 @@
     <div class="head"><h3>Estilos</h3><button id="r-look-save" data-icon="plus" aria-label="Guardar como estilo"></button></div>
     <div id="r-looks" role="group" aria-label="Estilos"></div>
   </div>
-  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" hidden></svg>
+  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" class="marks" hidden></svg><svg id="r-dabs" class="marks" hidden></svg>
     <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div>
     <p id="r-status" role="status"></p></div>
   <div id="r-right">
     <canvas id="r-histogram" width="264" height="72" role="img" aria-label="Histograma de lo que se ve"></canvas>
-    <div class="switch" role="group" aria-label="Herramienta"><button id="r-tune" data-icon="sliders" aria-pressed="true">Ajustes</button><button id="r-crop-toggle" data-icon="crop" aria-pressed="false">Recorte</button></div>
+    <div class="switch" role="group" aria-label="Herramienta"><button id="r-tune" data-icon="sliders" aria-pressed="true">Ajustes</button><button id="r-crop-toggle" data-icon="crop" aria-pressed="false">Recorte</button><button id="r-heal" data-icon="heal" aria-pressed="false" title="Quita manchas y cosas pequeñas">Corrector</button></div>
     <div id="r-scroll">
       <div id="r-adjust">
         <h3 id="r-layer"></h3>
@@ -237,6 +237,10 @@
         <details id="r-detail"><summary>Detalle</summary><div id="r-detalle"></div></details>
         <details id="r-effects"><summary>Efectos</summary><div id="r-efectos"></div></details>
       </div>
+      <div id="r-spots" hidden><h3>Corrector</h3>
+        <label class="slider"><span>Tamaño</span><output id="rv-spot"></output><input id="r-spot" type="range" min="0.2" step="0.1" value="1.2"></label>
+        <p id="r-spot-count" class="none"></p>
+        <div class="row"><button id="r-spot-drop" data-icon="trash" title="Quitar esta corrección (Supr)">Quitar</button><button id="r-spot-clear">Quitar todas</button></div></div>
       <div id="r-frame" hidden><h3>Recorte</h3>
         <label class="field">Proporción<select id="r-ratio"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select></label>
         <div id="r-encuadre"></div>

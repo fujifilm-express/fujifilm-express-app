@@ -1,5 +1,6 @@
 import { placing, readMap } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
+import { setupHeal } from './heal-view.js';
 import { drawStrip } from './film-strip.js';
 import { drawHistogram } from './histogram.js';
 import { iconButton } from './icons.js';
@@ -15,7 +16,8 @@ const el = (tag, cls, text) => Object.assign(document.createElement(tag), { clas
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), film = document.createElement('canvas');
 let copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping) setCropping(false); } });
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping || spots.active()) setCropping(false); } });
+const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 /** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
@@ -103,9 +105,11 @@ function sync() {
   for (const s of SLIDERS) { fill($(`r-${s.key}`), target(s)[s.key] ?? 0); $(`rv-${s.key}`).textContent = show(s); }
   masks.sync();
   mix.sync();
+  spots.sync();
   for (const id of ['r-by-color', 'r-detail', 'r-effects', 'r-auto', 'r-pick']) $(id).hidden = !!masks.current();
   if (masks.current()) picking(false);
-  $('r-adjust').hidden = !!cropping; $('r-frame').hidden = !cropping;
+  $('r-adjust').hidden = !!cropping || spots.active(); $('r-frame').hidden = !cropping;
+  $('r-tune').setAttribute('aria-pressed', !cropping && !spots.active()); $('r-crop-toggle').setAttribute('aria-pressed', !!cropping);
   changed();
   refresh();
 }
@@ -124,7 +128,7 @@ function step(from, to) {
   to.push(settled);
   settled = from.pop();
   edit = JSON.parse(settled);
-  masks.keep();
+  masks.keep(); spots.keep();
   history(); sync();
 }
 $('r-undo').onclick = () => step(past, next);
@@ -138,6 +142,7 @@ document.addEventListener('keydown', (e) => {
   if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
   if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
+    if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
   if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
@@ -153,16 +158,16 @@ function draw(full) {
   const started = performance.now(), e = before ? geometryOnly(edit) : edit, list = e.masks ?? [];
   const cut = (photo) => { const f = frameSize(photo.width, photo.height, e); return [f, cropPixels(f, cropping ? null : e.crop)]; };
   // Si cambia el encuadre hay que situar de nuevo todas las máscaras.
-  const now = JSON.stringify([turn, geometryOnly(e), cropping]), drop = full === true ? 0 : pace.drop(!!shape && shape !== now && list.length > 0);
+  const now = JSON.stringify([turn, { ...geometryOnly(e), spots: null }, cropping]), drop = full === true ? 0 : pace.drop(!!shape && shape !== now && list.length > 0);
   shape = now;
   const { n, win: crop, scale: z } = zoom.place(copies.map((c) => cut(c)[1]), whole, drop);
-  base = copies[n];
+  base = before ? copies[n] : spots.photo(copies, n);
   [frame] = cut(base);
   const degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: base.width, h: base.height };
   view = { ...placing(size, degrees, frame, crop), w: crop.w, h: crop.h };
   const at = list.indexOf(masks.current());
   const data = paint.draw({
-    key: JSON.stringify([turn, n, degrees, crop]), edit: e, area: cut(base)[1], masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
+    key: JSON.stringify([turn, n, degrees, crop, !before && edit.spots]), edit: e, area: cut(base)[1], masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
     pixels() {
       film.width = crop.w; film.height = crop.h;
       const ctx = film.getContext('2d', { willReadFrequently: true });
@@ -179,7 +184,7 @@ function draw(full) {
   if (!before && !masks.tinted()) drawHistogram($('r-histogram'), data);
   // El lienzo se ajusta al hueco sin deformarse; el marco de recorte se coloca encima.
   $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
-  masks.draw(!cropping && !before);
+  masks.draw(!cropping && !before); spots.draw(!before);
   $('r-crop').hidden = !cropping;
   if (cropping) {
     const c = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
@@ -198,8 +203,8 @@ function ratio() {
 }
 function setCropping(on) {
   cropping = on;
+  spots.open(false);
   if (on) { masks.select(null); zoom.reset(); picking(false); }
-  $('r-crop-toggle').setAttribute('aria-pressed', on); $('r-tune').setAttribute('aria-pressed', !on);
   sync();
 }
 
@@ -227,6 +232,7 @@ $('r-crop').onkeydown = (e) => {
   refresh(); settle();
 };
 $('r-crop-toggle').onclick = () => setCropping(true);
+$('r-heal').onclick = () => { masks.select(null); picking(false); setCropping(false); spots.open(true); sync(); };
 $('r-tune').onclick = $('r-crop-done').onclick = () => setCropping(false);
 $('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('retouch').classList.toggle('clean')); refresh(); };
 $('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); settle(); };
@@ -251,7 +257,7 @@ $('r-next').onclick = () => go(1);
 const leave = () => { if (same(edit, saved) || confirm('¿Salir sin guardar el retoque?')) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; paint.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; paint.clear(); spots.clear(); turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
