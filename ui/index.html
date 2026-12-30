@@ -164,7 +164,9 @@
     <label>Formato de cada página<select id="n-format"></select></label>
     <div id="n-own" class="two" hidden><label>Ancho<input id="n-w" type="number" min="320" max="4096" value="1080"></label><label>Alto<input id="n-h" type="number" min="320" max="4096" value="1350"></label></div>
     <label>Páginas<input id="n-pages" type="number" min="1" max="20" required></label>
-    <p id="n-photos" class="dim"></p><p id="n-status" class="warn" role="alert"></p>
+    <label hidden>Montaje<select id="n-mode"><option value="auto">Automático</option><option value="one">Una foto por página</option></select></label>
+  <div id="n-view" class="view" hidden><div class="paper"></div></div>
+  <div class="again"><span id="n-photos" class="dim"></span><button type="button" id="n-again" hidden>Otro reparto</button></div><p id="n-status" class="warn" role="alert"></p>
     <button id="n-save" class="main">Crear</button>
   </form>
 </dialog>
