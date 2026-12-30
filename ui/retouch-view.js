@@ -1,5 +1,5 @@
 import { locale, tr } from './i18n.js';
-import { placing, readMap, warp } from './masks.js';
+import { needs, placing, readMap, warp } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
 import { setupHeal } from './heal-view.js';
 import { drawStrip } from './film-strip.js';
@@ -147,6 +147,7 @@ document.addEventListener('keydown', (e) => {
   if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
   if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
+    if (e.key.toLowerCase() === 'o' && masks.current()) { e.preventDefault(); $('r-show').click(); return; }
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
@@ -291,7 +292,7 @@ addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
 async function findAll() {
-  const photo = copies[0], wanted = [...new Set((edit.masks ?? []).filter((m) => m.what && !maps[m.what]).map((m) => m.what))];
+  const photo = copies[0], wanted = [...new Set((edit.masks ?? []).flatMap(needs).filter((k) => !maps[k]))];
   $('r-status').textContent = wanted.length ? tr('Cargando las capas…') : '';
   if (!wanted.length) return;
   const answers = await Promise.allSettled(wanted.map(find));

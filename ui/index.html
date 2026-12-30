@@ -218,12 +218,15 @@
       <div id="r-adjust">
         <h3 id="r-layer"></h3>
         <div id="r-mask" hidden>
+          <div id="r-zones" role="group" aria-label="Zonas de la capa"></div>
+          <div class="row"><button id="r-more" data-icon="plus" data-menu="menu-more" title="Suma otra zona a esta capa">Sumar</button><button id="r-less" data-icon="minus" data-menu="menu-less" title="Quita una zona de esta capa">Restar</button></div>
+          <div id="menu-more" class="menu" popover></div><div id="menu-less" class="menu" popover></div>
           <div class="switch" id="r-strokes" role="group" aria-label="Pincel"><button id="r-draw">Pincel</button><button id="r-erase" title="También con Alt">Borrador</button></div>
           <label class="slider" id="r-size-row"><span>Tamaño</span><output id="rv-size"></output><input id="r-size" type="range" min="0.5" max="30" step="0.5" value="8"></label>
           <label class="slider" id="r-feather-row"><span>Suavidad</span><output id="rv-feather"></output><input id="r-feather" type="range" min="0" max="100" step="1" value="60"></label>
           <label class="slider" id="r-amount-row"><span>Intensidad</span><output id="rv-amount"></output><input id="r-amount" type="range" min="0" max="100" step="1" value="100"></label>
           <div class="row"><select id="r-range" aria-label="A qué tonos afecta"><option value="">Todos los tonos</option><option value="lights">Solo luces</option><option value="mids">Solo medios</option><option value="darks">Solo sombras</option></select>
-            <button id="r-invert" data-icon="invert" aria-pressed="false" aria-label="Invertir la zona"></button><button id="r-show" data-icon="mark" aria-pressed="false" aria-label="Ver la zona en rojo"></button></div>
+            <button id="r-invert" data-icon="invert" aria-pressed="false" aria-label="Invertir la zona"></button><button id="r-show" data-icon="mark" aria-pressed="false" aria-label="Ver la zona en rojo (O)"></button></div>
         </div>
         <details open data-name="Luz"><summary>Luz</summary><div id="r-luz"></div></details>
         <details id="r-bend" data-name="Curva"><summary>Curva</summary><div id="r-curve"></div><div class="row"><span id="r-curve-presets"></span><output id="r-curve-value"></output></div></details>

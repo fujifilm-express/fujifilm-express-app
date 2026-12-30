@@ -46,7 +46,7 @@ test('los degradados desplegados son los de `weigher`', () => { // con 1 de marg
   }
 });
 test('los pesos de la vista son los de cada punto', () => {
-  const m = start().masks[0], data = Uint8ClampedArray.from({ length: W * H * 4 }, () => 100), all = { x: 0, y: 0, w: W, h: H }, sky = map(), f = weigher(m, W, H, sky);
+  const m = start().masks[0], data = Uint8ClampedArray.from({ length: W * H * 4 }, () => 100), all = { x: 0, y: 0, w: W, h: H }, sky = map(), f = weigher(m, W, H, { sky: sky });
   applyMasks(data, size, 0, size, all, [m], null, { sky });
   const dark = data[4 * (5 * W + 60)];
   for (let y = 0; y < H; y += 7) for (let x = 0; x < W; x += 7) assert.ok(Math.abs(data[4 * (y * W + x)] - (100 + (dark - 100) * f(x + 0.5, y + 0.5) / f(60.5, 5.5))) <= 1.1, `${x},${y}`);

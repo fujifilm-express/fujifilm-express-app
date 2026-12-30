@@ -63,6 +63,8 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   strips.clear(); turn++; maps = { sky: { ...sky(), v: sky().v.reverse() } }; await check('otra foto', 0);
   maps = {}; await check('sin cielo', 0);
   edit.masks.shift(); await check('una menos', 0);
+  edit.masks[0].zones = [{ type: 'brush', less: true, strokes: [{ r: 0.1, soft: 0.5, p: [0.4, 0.4] }] }]; await check('con zonas', 0);
+  edit.masks[0].zones[0].strokes[0].p.push(0.6, 0.6); await check('pintando en una zona', 0);
 });
 test('de un trazo solo viajan los puntos nuevos', () => {
   const pack = packMasks(), keep = keepMasks(), m = start().masks[2];

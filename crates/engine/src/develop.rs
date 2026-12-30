@@ -57,6 +57,13 @@ pub fn portable(e: Edit) -> Edit {
             list.retain(|m| m["type"] == "auto" && m["off"] != true);
             for m in &mut list {
                 m["strokes"] = json!([]);
+                let Some(zones) = m.get_mut("zones").and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                zones.retain(|z| z["type"] == "auto");
+                for z in zones {
+                    z["strokes"] = json!([]);
+                }
             }
             if !list.is_empty() {
                 out.insert(k, Value::Array(list));

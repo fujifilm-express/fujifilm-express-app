@@ -23,7 +23,7 @@ export function setupPaint() {
       if (photo.key !== key) { photo = { key, data: pixels(), kept }; sharp = {}; }
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
       const first = at === null ? 0 : Math.min(at, masks.length), head = masks.slice(0, first);
-      const mark = first && JSON.stringify([key, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps[m.what]), m.tone, m.range, m.amount, m.off])]);
+      const mark = first && JSON.stringify([key, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
       if (first && before.key === mark) work.set(before.data);
       else {
         work.set(detailed(edit, place));

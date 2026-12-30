@@ -27,7 +27,7 @@ export function setupRetouchZoom({ stage, box, button, percent, refresh, free, p
     k = next;
     refresh();
   }
-  const toggle = (e) => set(k > 1 ? 1 : full(), e);
+  const toggle = (e) => { if (last) set(k > 1 ? 1 : full(), e); }; // sin foto cargada no hay nada que ampliar
   button.onclick = () => toggle();
   stage.addEventListener('wheel', (e) => { e.preventDefault(); set(k * Math.exp(-e.deltaY * (e.deltaMode ? 0.06 : 0.0018)), e); }, { passive: false });
   // Antes que las máscaras: con espacio o el botón central se mueve la foto aunque haya un pincel.

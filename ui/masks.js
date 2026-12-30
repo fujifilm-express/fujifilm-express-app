@@ -3,7 +3,7 @@
 import { tr } from './i18n.js';
 import { bytes, cleanTone, lively, toneTables } from './develop.js';
 
-export const MAX_MASKS = 12, MAX_POINTS = 8000;
+export const MAX_MASKS = 12, MAX_ZONES = 8, MAX_POINTS = 8000;
 const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
@@ -19,8 +19,8 @@ export function cleanMasks(list) {
   if (!Array.isArray(list)) throw bad();
   let points = 0;
   const out = [];
-  for (const m of list) {
-    const tone = cleanTone(m?.tone), c = { type: m?.type };
+  const shape = (m) => {
+    const c = { type: m?.type };
     if (m.type === 'linear') for (const k of ['x0', 'y0', 'x1', 'y1']) c[k] = num(m[k], -1, 2);
     else if (m.type === 'radial') {
       for (const k of ['x', 'y']) c[k] = num(m[k], -1, 2);
@@ -35,11 +35,19 @@ export function cleanMasks(list) {
         return { r: num(s.r, 0.003, 0.5), soft: num(s.soft, 0, 1), ...(s.erase ? { erase: true } : {}), p: s.p.map((v) => num(v, -1, 2)) };
       });
     } else throw bad();
+    return c;
+  };
+  for (const m of list) {
+    const tone = cleanTone(m?.tone), c = shape(m);
+    if (m.zones != null && !Array.isArray(m.zones)) throw bad();
+    const zones = (m.zones ?? []).map((z) => ({ ...shape(z), ...(z.less && { less: true }) })).filter((z) => z.type !== 'brush' || z.strokes.length);
+    if (zones.length > MAX_ZONES) throw new Error(tr`Caben ${MAX_ZONES} zonas por capa`);
+    if (zones.length) c.zones = zones;
     if (m.invert) c.invert = true;
     if (m.off) c.off = true;
     if (m.amount != null) { const a = num(m.amount, 0, 1); if (a < 1) c.amount = a; }
     if (m.range != null) { if (!RANGES.includes(m.range)) throw bad(); c.range = m.range; }
-    if (!Object.keys(tone).length || (c.type === 'brush' && !c.strokes.length && !c.invert)) continue;
+    if (!Object.keys(tone).length || (c.type === 'brush' && !c.strokes.length && !c.invert && !c.zones)) continue;
     out.push({ ...c, tone });
   }
   if (out.length > MAX_MASKS) throw new Error(tr`Caben ${MAX_MASKS} máscaras por foto`);
@@ -95,8 +103,13 @@ export function readMap(buffer) {
   const n = new DataView(buffer);
   return { w: n.getUint16(0, true), h: n.getUint16(2, true), v: new Uint8Array(buffer, 4) };
 }
-/** Peso de 0 a 1 de una máscara en un punto de la foto de w × h píxeles, sin contar el tono. `map`, lo encontrado si es automática. */
-export function weigher(m, w, h, map) {
+/** Lo que hay que buscar en la foto para una capa y sus zonas. */
+export const needs = (m) => [m, ...(m.zones ?? [])].flatMap((z) => (z.what ? [z.what] : []));
+/** Las zonas de una capa que cuentan: una automática sin nada encontrado no suma ni resta. */
+const zonesOf = (m, maps) => (m.zones ?? []).filter((z) => !z.what || maps[z.what]);
+/** Peso de 0 a 1 de una máscara en un punto de la foto de w × h píxeles, sin contar el tono. `maps`, lo encontrado para las automáticas. */
+export function weigher(m, w, h, maps = {}) {
+  const own = zonesOf(m, maps).map((z) => [z.less, weigher({ ...z, invert: false }, w, h, maps)]), map = maps[m.what];
   const long = Math.max(w, h), ax = w / long, ay = h / long;
   let f;
   if (m.type === 'linear') {
@@ -112,7 +125,8 @@ export function weigher(m, w, h, map) {
       return (g[j * gw + i] * (1 - a) + g[j * gw + i1] * a) * (1 - b) + (g[j1 * gw + i] * (1 - a) + g[j1 * gw + i1] * a) * b;
     };
   }
-  return m.invert ? (x, y) => 1 - f(x, y) : f;
+  const all = own.length ? (x, y) => own.reduce((v, [less, g]) => (less ? v * (1 - g(x, y)) : Math.max(v, g(x, y))), f(x, y)) : f;
+  return m.invert ? (x, y) => 1 - all(x, y) : all;
 }
 /** Cuánto entra un tono (0–255) en luces, medios o sombras. */
 export function toneWeight(range, l) {
@@ -168,18 +182,41 @@ function sign(s) {
   return [s.r, s.soft, !!s.erase, c.n, c.a, c.b];
 }
 /** Todo lo que decide dónde actúa una máscara en la vista, sin su luz ni su color. */
-export function maskKey({ tone, range, strokes, amount, off, ...area }, base, degrees, frame, crop, map) {
-  return JSON.stringify([area, strokes?.map(sign), base, degrees, frame, crop, idOf(map)]);
+export function maskKey(m, base, degrees, frame, crop, maps) {
+  const area = ({ tone, range, strokes, amount, off, zones, ...own }) => [own, strokes?.map(sign), own.what && idOf(maps[own.what]), zones?.map(area)];
+  return JSON.stringify([area(m), base, degrees, frame, crop]);
 }
 let room = 48e6; // puntos guardados como mucho: unos 190 MB
 /** Reparte ese límite entre los que calculan a la vez. */
 export const shareRoom = (n) => { room = 48e6 / n; };
 const weights = new Map(); // clave → pesos en la vista, de lo más antiguo a lo más reciente
 let held = 0;
-function weigh(m, base, degrees, frame, crop, map) {
-  const key = maskKey(m, base, degrees, frame, crop, map), old = weights.get(key);
+function weigh(m, base, degrees, frame, crop, maps) {
+  const key = maskKey(m, base, degrees, frame, crop, maps), old = weights.get(key);
   if (old) { weights.delete(key); weights.set(key, old); return old; }
-  const v = new Float32Array(crop.w * crop.h), grid = m.strokes && gridOf(m, base.w, base.h, map), inv = !!m.invert;
+  const v = new Float32Array(crop.w * crop.h);
+  if (m.zones?.length) mix(v, m, [base, degrees, frame, crop, maps]); else place(v, m, base, degrees, frame, crop, maps[m.what]);
+  weights.set(key, v); held += v.length;
+  for (const [old, w] of weights) { if (held <= room || old === key) break; weights.delete(old); held -= w.length; }
+  return v;
+}
+const plain = new WeakMap(); // capa con zonas → su primera zona sola, con los mismos trazos para no rehacer su rejilla
+/** Junta las zonas de una capa. Cada una se guarda por su lado: al mover una, las demás ya están hechas. */
+function mix(v, m, at) {
+  const { zones, invert, tone, range, amount, off, ...rest } = m, first = plain.get(m) ?? {};
+  for (const k in first) delete first[k];
+  plain.set(m, Object.assign(first, rest));
+  v.set(weigh(first, ...at));
+  for (const z of zonesOf(m, at[4])) {
+    const { less, ...own } = z, w = weigh(z.strokes ? z : own, ...at);
+    if (less) for (let i = 0; i < v.length; i++) v[i] *= 1 - w[i];
+    else for (let i = 0; i < v.length; i++) if (w[i] > v[i]) v[i] = w[i];
+  }
+  if (invert) for (let i = 0; i < v.length; i++) v[i] = 1 - v[i];
+}
+/** Los pesos de una sola zona. */
+function place(v, m, base, degrees, frame, crop, map) {
+  const grid = m.strokes && gridOf(m, base.w, base.h, map), inv = !!m.invert;
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
   // Lineal: posición a lo largo del degradado. Radial: ejes de la elipse. Las dos salen de A a F.
   const round = m.type === 'radial', soft = round ? Math.max(m.feather, 0.001) : 1;
@@ -215,9 +252,6 @@ function weigh(m, base, degrees, frame, crop, map) {
       v[i] = inv ? 1 - w : w;
     }
   }
-  weights.set(key, v); held += v.length;
-  for (const [old, w] of weights) { if (held <= room || old === key) break; weights.delete(old); held -= w.length; }
-  return v;
 }
 /** Aplica las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
 export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}) {
@@ -226,7 +260,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
     const tone = m.tone ?? {}, shown = m === tint;
     if (m.off || (!Object.keys(tone).length && !shown)) continue;
     if (m.what && !maps[m.what]) continue; // no hay cielo o sujeto: invertida cubriría toda la foto
-    const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1;
+    const v = weigh(m, base, degrees, frame, crop, maps), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1;
     const range = m.range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(m.range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
     if (sat === 1 && !vib && !shown) {
       // Lo que suma cada tono con la máscara entera: así solo queda multiplicar por el peso.

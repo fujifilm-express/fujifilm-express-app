@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanEdit, geometryOnly, portable, restyle, toneOnly } from '../develop.js';
-import { MAX_MASKS, applyMasks, placing, readMap, toneWeight, weigher } from '../masks.js';
+import { MAX_MASKS, MAX_ZONES, applyMasks, needs, placing, readMap, toneWeight, weigher } from '../masks.js';
 
 const linear = { type: 'linear', x0: 0.5, y0: 0.2, x1: 0.5, y1: 0.8, tone: { exposure: 1 } };
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ${b}`);
@@ -10,7 +10,7 @@ const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ${b}`
 // El motor en Rust comprueba estos mismos valores: la vista previa y el JPEG exportado deben coincidir.
 test('los pesos son los que usa la exportación', () => {
   const { areas, tones } = JSON.parse(readFileSync(new URL('fixtures/masks.json', import.meta.url)));
-  for (const { w, h, mask, map, points } of areas) { const f = weigher(mask, w, h, map); for (const [x, y, v] of points) near(f(x, y), v, 0.001); }
+  for (const { w, h, mask, map, points } of areas) { const f = weigher(mask, w, h, { [mask.what]: map }); for (const [x, y, v] of points) near(f(x, y), v, 0.001); }
   for (const [range, l, v] of tones) near(toneWeight(range, l), v, 0.001);
 });
 test('cada máscara actúa donde debe y la inversa es lo contrario', () => {
@@ -66,9 +66,9 @@ test('se validan y se guardan solo las que cambian algo', () => {
 test('una máscara automática cubre lo que encontró el motor, y el borrador la corrige', () => {
   const map = readMap(Uint8Array.from([2, 0, 1, 0, 255, 0]).buffer), sky = { type: 'auto', what: 'sky', strokes: [], tone: { exposure: 1 } };
   assert.deepEqual([map.w, map.h, [...map.v]], [2, 1, [255, 0]]);
-  const f = weigher(sky, 200, 100, map);
+  const f = weigher(sky, 200, 100, { sky: map });
   assert.deepEqual([f(10, 50), f(100, 50), f(190, 50)], [1, 0.5, 0]);
-  assert.equal(weigher({ ...sky, strokes: [{ r: 0.5, soft: 0, erase: true, p: [0.2, 0.5] }] }, 200, 100, map)(10, 50), 0);
+  assert.equal(weigher({ ...sky, strokes: [{ r: 0.5, soft: 0, erase: true, p: [0.2, 0.5] }] }, 200, 100, { sky: map })(10, 50), 0);
   assert.deepEqual(cleanEdit({ masks: [sky] }).masks, [sky]);
   assert.throws(() => cleanEdit({ masks: [{ ...sky, what: 'otra' }] }));
 });
@@ -79,4 +79,30 @@ test('un estilo cambia la luz, el color y lo automático, y respeta lo propio de
 test('si en la foto no hay cielo, su máscara no hace nada, ni invertida', () => {
   const data = Uint8ClampedArray.from([100, 100, 100, 255]), m = { type: 'auto', what: 'sky', strokes: [], invert: true, tone: { exposure: 1 } }, one = { w: 1, h: 1 }, crop = { x: 0, y: 0, w: 1, h: 1 };
   assert.deepEqual([...applyMasks(data, one, 0, one, crop, [m])], [100, 100, 100, 255]);
+});
+test('las zonas de una capa suman y restan, en orden, y la inversa vale para el conjunto', () => {
+  const dab = (x, more) => ({ type: 'brush', strokes: [{ r: 0.08, soft: 0, p: [x, 0.5] }], ...more });
+  const m = { ...dab(0.2), zones: [dab(0.6), dab(0.2, { less: true })] }, f = weigher(m, 300, 200), g = weigher({ ...m, invert: true }, 300, 200);
+  assert.deepEqual([f(60, 100), f(180, 100), f(280, 100)], [0, 1, 0]);
+  assert.deepEqual([g(60, 100), g(180, 100), g(280, 100)], [1, 0, 1]);
+  assert.equal(weigher({ ...dab(0.2), zones: [dab(0.2, { less: true }), dab(0.2)] }, 300, 200)(60, 100), 1, 'cuenta el orden');
+  assert.equal(weigher({ ...dab(0.2), zones: [{ type: 'auto', what: 'sky', strokes: [], less: true }] }, 300, 200)(60, 100), 1, 'sin cielo no resta');
+  assert.deepEqual(needs({ ...dab(0.2), zones: [{ type: 'auto', what: 'sky' }] }), ['sky']);
+});
+test('lo dibujado con zonas es lo que dan los pesos', () => {
+  const size = { w: 60, h: 40 }, all = { x: 0, y: 0, ...size }, m = { ...linear, zones: [{ type: 'radial', x: 0.5, y: 0.5, rx: 0.2, ry: 0.3, angle: 20, feather: 0.5, less: true }, { type: 'brush', strokes: [{ r: 0.1, soft: 0.5, p: [0.8, 0.8] }] }], invert: true };
+  const paint = (own) => applyMasks(new Uint8ClampedArray(4 * 60 * 40).fill(100), size, 0, size, all, [own]), top = paint({ ...m, type: 'brush', strokes: [], zones: undefined })[0];
+  const check = () => { const got = paint(m), f = weigher(m, 60, 40); for (let y = 0; y < 40; y += 3) for (let x = 0; x < 60; x += 3) near(got[4 * (y * 60 + x)], 100 + (top - 100) * f(x + 0.5, y + 0.5), 1); };
+  check();
+  m.zones[1].strokes[0].p.push(0.3, 0.9); check(); // el trazo sigue creciendo
+  m.zones[0].x = 0.3; check();
+  m.zones.pop(); check();
+});
+test('las zonas se validan, y un estilo solo lleva las automáticas', () => {
+  const sky = { type: 'auto', what: 'sky', strokes: [], tone: { exposure: 1 } }, hand = { type: 'linear', x0: 0, y0: 0, x1: 1, y1: 1, less: true }, found = { type: 'auto', what: 'subject', strokes: [], less: true };
+  const m = { ...sky, zones: [hand, found, { type: 'brush', strokes: [] }] };
+  assert.deepEqual(cleanEdit({ masks: [m] }).masks, [{ ...sky, zones: [hand, found] }]);
+  assert.deepEqual(portable({ masks: [m] }).masks, [{ ...sky, zones: [found] }]);
+  assert.throws(() => cleanEdit({ masks: [{ ...sky, zones: [{ type: 'otra' }] }] }), /Máscara/);
+  assert.throws(() => cleanEdit({ masks: [{ ...sky, zones: Array(MAX_ZONES + 1).fill(hand) }] }), /zonas/);
 });
