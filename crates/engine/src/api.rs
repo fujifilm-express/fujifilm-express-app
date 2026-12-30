@@ -303,6 +303,16 @@ impl App {
                 Err(e) => Response::error(e.status, &e.message),
             };
         }
+        if r.method == "GET" && r.path == "/look" {
+            let look = query(&r.query, "look").parse().unwrap_or(0);
+            return match self.lib.look_preview(&query(&r.query, "photo"), look) {
+                Ok(body) => Response {
+                    cache: "private, max-age=31536000, immutable",
+                    ..jpeg_for_phone(body)
+                },
+                Err(e) => Response::error(e.status, &e.message),
+            };
+        }
         if r.method == "GET" && r.path == "/export" {
             let small = !query(&r.query, "small").is_empty();
             return match self.lib.exported(&query(&r.query, "id"), small) {
@@ -388,6 +398,10 @@ impl App {
             ("POST", "/api/albums/photos") => collection::set_album(&mut lib.db(), b)?,
             ("POST", "/api/tags") => collection::set_tag(&mut lib.db(), b)?,
             ("POST", "/api/recipes") => lib.save_recipe(&b["name"], &b["settings"], None)?,
+            ("GET", "/api/looks") => lib.looks()?,
+            ("GET", "/api/look") => lib.look_of(&query(&r.query, "photo"))?,
+            ("POST", "/api/edit") => lib.save_edit(b["id"].as_str().unwrap_or(""), &b["edit"])?,
+            ("POST", "/api/edit/paste") => lib.paste_look(b)?,
             ("GET", "/api/exports") => lib.exports()?,
             ("GET", "/api/layouts") => lib.layouts()?,
             ("POST", "/api/layouts") => lib.save_layout(b)?,

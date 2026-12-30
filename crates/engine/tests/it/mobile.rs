@@ -169,3 +169,66 @@ fn phone_needs_pairing_and_has_few_routes() {
     );
     app.mobile.power(&app, false).unwrap();
 }
+
+#[test]
+fn the_phone_tries_a_look_applies_it_and_goes_back() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    photo(&root.join("a.jpg"), 1);
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let own = json!({ "exposure": 1, "turns": 1 });
+    call(&app, "POST", "/api/edit", json!({ "id": id, "edit": own }));
+    let look = json!({ "name": "Oscuro", "edit": { "exposure": -2 } });
+    let look = call(&app, "POST", "/api/looks", look).1["id"].clone();
+    let code = app.mobile.power(&app, true).unwrap()["code"]["value"].clone();
+    let ask = |method: &str, path: &str, query: &str, body: Value, cookie: &str| {
+        app.mobile_request(&Request {
+            method: method.into(),
+            path: path.into(),
+            query: query.into(),
+            body: body.to_string().into_bytes(),
+            content_type: "application/json".into(),
+            cookie: cookie.into(),
+            host: "192.168.1.5:4171".into(),
+            ..Default::default()
+        })
+    };
+    let pair = ask("POST", "/api/pair", "", json!({ "code": code }), "");
+    let cookie = pair.cookie.unwrap();
+    let cookie = cookie.split(';').next().unwrap();
+    let read = |r: Response| -> Value { serde_json::from_slice(&r.body).unwrap() };
+    let photo = format!("photo={}", id.as_str().unwrap());
+    let worn = || read(ask("GET", "/api/look", &photo, json!(null), cookie))["look"].clone();
+    let view = |n: &Value| {
+        ask(
+            "GET",
+            "/look",
+            &format!("{photo}&look={n}"),
+            json!(null),
+            cookie,
+        )
+    };
+    // El retoque hecho a mano no es ningún estilo, y probar no cambia nada.
+    assert_eq!(worn(), json!(null));
+    let light = |r: Response| {
+        assert_eq!((r.status, r.kind), (200, "image/jpeg"));
+        let img = fuji_engine::develop::develop(&r.body, None, 400).unwrap();
+        img.px.iter().map(|&x| x as u64).sum::<u64>() / img.px.len() as u64
+    };
+    assert!(light(view(&look)) + 10 < light(view(&json!(0))));
+    assert_eq!(worn(), json!(null));
+    assert_eq!(view(&json!(99)).status, 404);
+    assert_eq!(ask("GET", "/look", &photo, json!(null), "").status, 401);
+    // Aplicarlo respeta el giro, y deshacer devuelve lo que había.
+    let looks = read(ask("GET", "/api/looks", "", json!(null), cookie));
+    let paste = json!({ "photos": [id], "edit": looks["looks"][0]["edit"] });
+    let done = read(ask("POST", "/api/edit/paste", "", paste, cookie));
+    assert_eq!(worn(), look);
+    assert_eq!(done["before"][0]["edit"], own);
+    let none = json!({ "photos": [id], "edit": {} });
+    ask("POST", "/api/edit/paste", "", none, cookie);
+    assert_eq!(worn(), json!(0));
+    ask("POST", "/api/edit", "", done["before"][0].clone(), cookie);
+    let list = read(ask("GET", "/api/photos", "", json!(null), cookie));
+    assert_eq!(list["photos"][0]["edit"], own);
+}

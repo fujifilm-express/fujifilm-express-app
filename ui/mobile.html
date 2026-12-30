@@ -38,6 +38,7 @@
         <div data-part="page"><h2 id="y-page-title"></h2><div id="y-templates"></div><div id="y-own"></div><button id="y-keep">Guardar plantilla</button><div class="keys"><button id="y-before">← Mover</button><button id="y-after">Mover →</button><button id="y-page-copy">Duplicar</button><button id="y-page-delete">Borrar página</button><button id="y-hole">+ Marco</button><button id="y-write">+ Texto</button></div>
           <label class="slider">Margen en todas las páginas <output id="y-margin-value"></output><input id="y-margin" type="range" min="0" max="20" step="0.5" value="5"></label>
           <label class="slider">Separación <output id="y-gap-value"></output><input id="y-gap" type="range" min="0" max="10" step="0.5" value="2"></label>
+          <section id="y-style" hidden><h3>Estilo</h3><div class="with"><select id="y-look" aria-label="Estilo para todas las fotos"></select><button id="y-look-undo" data-icon="undo" aria-label="Deshacer el retoque"></button></div></section>
           <h3>Fondo</h3><div class="keys"><button id="y-white">Blanco</button><button id="y-black">Negro</button><input id="y-color" type="color" aria-label="Otro color de fondo"></div>
           <label class="check"><input type="checkbox" id="y-safe" checked> Zonas que tapa Instagram</label></div>
       </div>
@@ -53,7 +54,7 @@
   <button data-tab="photos">Fotos</button><button data-tab="layouts">Layouts</button><button data-tab="exports">Exportadas</button><button data-tab="recipes">Recetas</button><button data-tab="slots">C1–C7</button>
 </nav>
 <div id="viewer" hidden>
-  <div id="v-top"><button id="v-close" class="leave" aria-label="Volver a la galería" data-icon="left"></button><span id="v-name"></span><button id="v-info">Info</button></div>
+  <div id="v-top"><button id="v-close" class="leave" aria-label="Volver a la galería" data-icon="left"></button><span id="v-name"></span><button id="v-style" aria-label="Estilos" aria-expanded="false" data-icon="sliders"></button><button id="v-info">Info</button></div>
   <div id="v-stage"><img id="v-img" alt=""></div>
   <div id="v-details" hidden>
     <button id="v-canvas" class="main">Lienzo</button>
@@ -64,6 +65,7 @@
     <h3 id="v-recipe"></h3><dl id="v-settings"></dl>
     <label class="check"><input type="checkbox" id="v-advance"> Pasar sola al puntuar</label>
   </div>
+  <div id="v-looks" hidden></div>
   <div id="v-note"><p id="v-message" role="status"></p><button id="v-undo" hidden>Deshacer</button></div>
   <div id="v-series" hidden><div id="v-strip"></div><button id="v-keep">Quedarme con esta</button></div>
   <div id="v-stars"></div>

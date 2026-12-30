@@ -278,7 +278,7 @@ fn styles_are_saved_applied_to_many_photos_and_undone() {
     let kept = json!({ "exposure": 0.5, "masks": [sky] });
     assert_eq!(
         all(),
-        json!([{ "id": id, "name": "Playa suave", "edit": kept }])
+        json!([{ "id": id, "name": "Playa suave", "edit": kept, "mark": "-e3222e76cb9" }])
     );
 
     post(
@@ -317,7 +317,7 @@ fn styles_are_saved_applied_to_many_photos_and_undone() {
     assert_eq!(post("/api/looks", other.clone()).0, 200);
     assert_eq!(
         all(),
-        json!([{ "id": id, "name": "Playa", "edit": { "tint": 5 } }])
+        json!([{ "id": id, "name": "Playa", "edit": { "tint": 5 }, "mark": "-ef8f22fef86" }])
     );
     assert_eq!(post("/api/looks/delete", json!({ "id": id })).0, 200);
     assert_eq!(post("/api/looks/delete", json!({ "id": id })).0, 400);
