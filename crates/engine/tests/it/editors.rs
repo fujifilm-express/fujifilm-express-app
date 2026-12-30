@@ -336,3 +336,44 @@ fn developed_photos_stay_beside_their_original() {
     let v = scan(&app, &root);
     assert_eq!(find(&v, "DSCF1_Velvia").unwrap()["of"], json!(null));
 }
+
+/// Al revelar un RAF en el menú de la cámara, el JPEG sale con el número siguiente y la hora del original.
+#[test]
+fn a_jpeg_developed_in_the_camera_menu_joins_its_raf() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    let shot = |s: u32, recipe: bool| {
+        let data = if recipe { classic_chrome() } else { vec![] };
+        quadrants(Some(&exif(
+            &format!("2026:12:17 21:33:0{s}"),
+            640,
+            1,
+            &data,
+        )))
+    };
+    put(&root.join("DSCF1.RAF"), &raf(&shot(1, true)));
+    put(&root.join("DSCF2.JPG"), &shot(1, true)); // el revelado
+    put(&root.join("DSCF3.RAF"), &raf(&shot(2, true)));
+    put(&root.join("DSCF3.JPG"), &shot(2, true)); // una pareja
+    put(&root.join("DSCF4.JPG"), &shot(2, true)); // sin RAF suelto a esa hora
+    put(&root.join("DSCF5.RAF"), &raf(&shot(3, true)));
+    put(&root.join("DSCF6.RAF"), &raf(&shot(3, true)));
+    put(&root.join("DSCF7.JPG"), &shot(3, true)); // de dos RAF posibles
+    put(&root.join("DSCF8.RAF"), &raf(&shot(4, true)));
+    put(&root.join("DSCF9.JPG"), &shot(4, false)); // no lo hizo la cámara
+    let v = scan(&app, &root);
+    let (raw, jpg) = (find(&v, "DSCF1").unwrap(), find(&v, "DSCF2").unwrap());
+    assert_eq!(
+        (&jpg["kind"], &jpg["of"], &jpg["edited"]),
+        (&json!("developed"), &raw["id"], &json!(true))
+    );
+    assert!(jpg["recipe"].is_string());
+    for n in [1, 3, 4, 5, 6, 7, 8, 9] {
+        let p = find(&v, &format!("DSCF{n}")).unwrap();
+        assert_eq!(
+            (&p["kind"], &p["of"]),
+            (&json!(null), &json!(null)),
+            "DSCF{n}"
+        );
+    }
+}

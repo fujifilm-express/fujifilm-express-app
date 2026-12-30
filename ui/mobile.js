@@ -2,7 +2,7 @@ import { askText } from './ask.js';
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { setupIcons } from './icons.js';
 import { defaults, parseRecipeText } from './options.js';
-import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf, outLabel } from './filter.js';
+import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf, outLabel, formatsOf } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
@@ -225,7 +225,7 @@ function drawViewer() {
   $('v-name').textContent = tr`${p.name} · ${state.current + 1} de ${state.shown.length}`;
   $('v-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : tr('Sin fecha');
   $('v-out').textContent = outLabel(p);
-  $('v-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
+  $('v-exif').textContent = [formatsOf(p), p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('v-warn').textContent = p.warnings.join(' · ');
   $('v-recipe').textContent = r?.name ?? tr('Sin datos de receta');
   drawSettings($('v-settings'), r?.settings);

@@ -41,6 +41,27 @@ struct Row {
     /// Es la versión de otra: `developed` si la reveló la cámara y `edited` si la dejó un editor en su carpeta.
     kind: Option<&'static str>,
 }
+/// Los JPEG que la cámara reveló de un RAF ya hecho, con el id de su RAF. Llevan otro número, pero la fecha de la toma
+/// es la del original y conservan los datos de Fuji. Si hay dos RAF del mismo segundo, no se puede saber de cuál es.
+fn in_camera(rows: &[Row]) -> Vec<(String, String)> {
+    let place = |p: &Row| {
+        let folder = Path::new(&p.stem).parent()?.to_owned();
+        Some((folder, p.camera.clone()?, p.taken.clone()?))
+    };
+    let mut raws: HashMap<_, Vec<&str>> = HashMap::new();
+    for p in rows.iter().filter(|p| p.kind.is_none() && p.raf && !p.jpg) {
+        if let Some(at) = place(p) {
+            raws.entry(at).or_default().push(&p.id);
+        }
+    }
+    rows.iter()
+        .filter(|p| p.kind.is_none() && p.jpg && !p.raf && p.recipe.is_some())
+        .filter_map(|p| match raws.get(&place(p)?)?.as_slice() {
+            [one] => Some((p.id.clone(), (*one).to_owned())),
+            _ => None,
+        })
+        .collect()
+}
 const COLUMNS: &str = "id, stem, raf IS NOT NULL, jpg IS NOT NULL, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, rating, exported, jpg_at";
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -222,6 +243,12 @@ impl Library {
         let mut photos = Vec::with_capacity(rows.len());
         // Los editores quitan los datos de Fuji: una editada toma la receta de su original.
         let mut originals = versions::Originals::default();
+        for (jpg, raf) in in_camera(&rows) {
+            if let Some(p) = rows.iter_mut().find(|p| p.id == jpg) {
+                p.kind = Some("developed");
+                developed.insert(jpg, Some(raf));
+            }
+        }
         rows.sort_by_key(|p| p.kind.is_some());
         for p in rows {
             let own: Option<Recipe> = p

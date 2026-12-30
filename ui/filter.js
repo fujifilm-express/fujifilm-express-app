@@ -38,7 +38,7 @@ export function matches(p, c, ctx) {
   if (c.rating && !(c.rating === 'none' ? p.rating === 0 : c.rating === 'reject' ? p.rating === -1 : p.rating >= Number(c.rating))) return false;
   if (c.edited && !!p.edited !== (c.edited === 'yes')) return false;
   if (c.out && !!p.out !== (c.out === 'yes')) return false;
-  if (c.format && !p.formats.includes(c.format)) return false;
+  if (c.format && !hasFormat(p.formats, c.format)) return false;
   if (c.warn && !p.warnings.length) return false;
   if (c.from || c.to) { const d = dayOf(p); if (!d || (c.from && d < c.from) || (c.to && d > c.to)) return false; }
   return !c.text || plain(c.text).split(/\s+/).every((w) => {
@@ -47,6 +47,14 @@ export function matches(p, c, ctx) {
     return /^\d{1,2}$/.test(w) ? new RegExp(`(?<!\\d)${w}(?!\\d)`).test(t) : t.includes(w);
   });
 }
+
+/** `both`, la pareja; `raw` y `jpg`, sin la otra mitad; `RAF` y `JPG`, que lo tenga. */
+function hasFormat(has, want) {
+  const raf = has.includes('RAF'), jpg = has.includes('JPG');
+  return { both: raf && jpg, raw: raf && !jpg, jpg: jpg && !raf, RAF: raf, JPG: jpg }[want] ?? false;
+}
+/** Lo que hay de una foto, como se escribe en pantalla. */
+export const formatsOf = (p) => p.formats.join('+');
 
 export const isActive = (c) => Object.values(c).some(Boolean);
 
