@@ -18,11 +18,18 @@ pub fn wanted(e: &Edit) -> impl Iterator<Item = &str> {
     let list = e.get("masks").and_then(Value::as_array);
     list.into_iter()
         .flatten()
-        .filter(|m| m["type"] == "auto" && m["off"] != true)
+        .filter(|m| m["off"] != true)
+        .flat_map(|m| std::iter::once(m).chain(zones(m)))
         .filter_map(|m| m["what"].as_str())
 }
 
+/// Lo que se suma o se resta a la primera zona de una capa.
+fn zones(m: &Value) -> impl Iterator<Item = &Value> {
+    m["zones"].as_array().into_iter().flatten()
+}
+
 const MAX_MASKS: usize = 12;
+const MAX_ZONES: usize = 8;
 const MAX_POINTS: usize = 8000;
 /// Lado largo de la rejilla en la que se pinta el pincel.
 const GRID: f64 = 640.;
@@ -42,6 +49,65 @@ fn limited(v: Option<&Value>, min: f64, max: f64) -> Result<f64> {
     Ok((n.clamp(min, max) * 1e4).round() / 1e4)
 }
 
+/// La forma de una zona, sin su ajuste.
+fn shape(m: &Value, points: &mut usize) -> Result<Edit> {
+    let mut c = Edit::new();
+    c.insert("type".into(), m["type"].clone());
+    let mut put = |k: &str, min, max| -> Result<()> {
+        c.insert(k.into(), num(limited(m.get(k), min, max)?));
+        Ok(())
+    };
+    match m["type"].as_str() {
+        Some("linear") => {
+            for k in ["x0", "y0", "x1", "y1"] {
+                put(k, -1., 2.)?;
+            }
+        }
+        Some("radial") => {
+            for k in ["x", "y"] {
+                put(k, -1., 2.)?;
+            }
+            for k in ["rx", "ry"] {
+                put(k, 0.01, 2.)?;
+            }
+            put("angle", -360., 360.)?;
+            put("feather", 0., 1.)?;
+        }
+        Some(kind @ ("brush" | "auto")) => {
+            if kind == "auto" {
+                if !matches!(m["what"].as_str(), Some("sky" | "subject")) {
+                    return Err(bad());
+                }
+                c.insert("what".into(), m["what"].clone());
+            }
+            let mut strokes = Vec::new();
+            for s in m["strokes"].as_array().ok_or_else(bad)? {
+                let p = s["p"].as_array().ok_or_else(bad)?;
+                if p.is_empty() || p.len() % 2 == 1 {
+                    return Err(bad());
+                }
+                *points += p.len() / 2;
+                let p = p
+                    .iter()
+                    .map(|v| Ok(num(limited(Some(v), -1., 2.)?)))
+                    .collect::<Result<Vec<_>>>()?;
+                let mut one = json!({ "r": num(limited(s.get("r"), 0.003, 0.5)?), "soft": num(limited(s.get("soft"), 0., 1.)?), "p": p });
+                if s["erase"] == true {
+                    one["erase"] = json!(true);
+                }
+                strokes.push(one);
+            }
+            c.insert("strokes".into(), json!(strokes));
+        }
+        _ => return Err(bad()),
+    }
+    Ok(c)
+}
+/// Un pincel sin trazos no cubre nada.
+fn blank(c: &Edit) -> bool {
+    c["type"] == "brush" && c["strokes"].as_array().is_some_and(Vec::is_empty)
+}
+
 /// Valida las máscaras. Las que no cambian nada se quitan.
 pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
     let list = match input {
@@ -51,57 +117,26 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
     let (mut out, mut points) = (Vec::new(), 0);
     for m in list {
         let tone = clean_tone(&m["tone"])?;
-        let mut c = Edit::new();
-        c.insert("type".into(), m["type"].clone());
-        let mut put = |k: &str, min, max| -> Result<()> {
-            c.insert(k.into(), num(limited(m.get(k), min, max)?));
-            Ok(())
-        };
-        let mut empty = false;
-        match m["type"].as_str() {
-            Some("linear") => {
-                for k in ["x0", "y0", "x1", "y1"] {
-                    put(k, -1., 2.)?;
+        let mut c = shape(m, &mut points)?;
+        let mut zones = Vec::new();
+        if let Some(list) = m.get("zones").filter(|z| !z.is_null()) {
+            for z in list.as_array().ok_or_else(bad)? {
+                let mut own = shape(z, &mut points)?;
+                if blank(&own) {
+                    continue;
                 }
+                if z["less"] == true {
+                    own.insert("less".into(), json!(true));
+                }
+                zones.push(Value::Object(own));
             }
-            Some("radial") => {
-                for k in ["x", "y"] {
-                    put(k, -1., 2.)?;
-                }
-                for k in ["rx", "ry"] {
-                    put(k, 0.01, 2.)?;
-                }
-                put("angle", -360., 360.)?;
-                put("feather", 0., 1.)?;
-            }
-            Some(kind @ ("brush" | "auto")) => {
-                if kind == "auto" {
-                    if !matches!(m["what"].as_str(), Some("sky" | "subject")) {
-                        return Err(bad());
-                    }
-                    c.insert("what".into(), m["what"].clone());
-                }
-                let mut strokes = Vec::new();
-                for s in m["strokes"].as_array().ok_or_else(bad)? {
-                    let p = s["p"].as_array().ok_or_else(bad)?;
-                    if p.is_empty() || p.len() % 2 == 1 {
-                        return Err(bad());
-                    }
-                    points += p.len() / 2;
-                    let p = p
-                        .iter()
-                        .map(|v| Ok(num(limited(Some(v), -1., 2.)?)))
-                        .collect::<Result<Vec<_>>>()?;
-                    let mut one = json!({ "r": num(limited(s.get("r"), 0.003, 0.5)?), "soft": num(limited(s.get("soft"), 0., 1.)?), "p": p });
-                    if s["erase"] == true {
-                        one["erase"] = json!(true);
-                    }
-                    strokes.push(one);
-                }
-                empty = kind == "brush" && strokes.is_empty() && m["invert"] != true;
-                c.insert("strokes".into(), json!(strokes));
-            }
-            _ => return Err(bad()),
+        }
+        if zones.len() > MAX_ZONES {
+            return err(format!("Caben {MAX_ZONES} zonas por capa"));
+        }
+        let empty = blank(&c) && m["invert"] != true && zones.is_empty();
+        if !zones.is_empty() {
+            c.insert("zones".into(), Value::Array(zones));
         }
         if m["invert"] == true {
             c.insert("invert".into(), json!(true));
@@ -158,13 +193,38 @@ enum Area {
 }
 struct Mask {
     area: Area,
+    /// Las demás zonas, en orden, y si restan.
+    zones: Vec<(Area, bool)>,
     invert: bool,
 }
 impl Mask {
     fn new(m: &Value, w: f64, h: f64, maps: &Maps) -> Self {
+        // Una zona automática sin nada encontrado no suma ni resta.
+        let known = |z: &&Value| z["what"].as_str().is_none_or(|k| maps.contains_key(k));
+        Self {
+            area: Area::new(m, w, h, maps),
+            zones: zones(m)
+                .filter(known)
+                .map(|z| (Area::new(z, w, h, maps), z["less"] == true))
+                .collect(),
+            invert: m["invert"] == true,
+        }
+    }
+    /// Peso de 0 a 1 en un punto de la foto, sin contar el tono.
+    fn weight(&self, x: f64, y: f64) -> f64 {
+        let first = self.area.weight(x, y);
+        let v = self.zones.iter().fold(first, |v, (area, less)| {
+            let w = area.weight(x, y);
+            if *less { v * (1. - w) } else { v.max(w) }
+        });
+        if self.invert { 1. - v } else { v }
+    }
+}
+impl Area {
+    fn new(m: &Value, w: f64, h: f64, maps: &Maps) -> Self {
         let n = |k: &str| m[k].as_f64().unwrap_or(0.);
         let long = w.max(h);
-        let area = match m["type"].as_str() {
+        match m["type"].as_str() {
             Some("linear") => {
                 let from = [n("x0") * w, n("y0") * h];
                 let by = [n("x1") * w - from[0], n("y1") * h - from[1]];
@@ -191,15 +251,10 @@ impl Mask {
                 long,
                 m["what"].as_str().and_then(|k| maps.get(k)),
             ),
-        };
-        Self {
-            area,
-            invert: m["invert"] == true,
         }
     }
-    /// Peso de 0 a 1 en un punto de la foto, sin contar el tono.
     fn weight(&self, x: f64, y: f64) -> f64 {
-        let v = match &self.area {
+        match self {
             Area::Linear { from, by, len } => {
                 1. - smooth(((x - from[0]) * by[0] + (y - from[1]) * by[1]) / len)
             }
@@ -226,8 +281,7 @@ impl Mask {
                 (g(i, j) * (1. - a) + g(i1, j) * a) * (1. - b)
                     + (g(i, j1) * (1. - a) + g(i1, j1) * a) * b
             }
-        };
-        if self.invert { 1. - v } else { v }
+        }
     }
 }
 

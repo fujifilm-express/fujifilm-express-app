@@ -14,15 +14,16 @@ export function packMasks() {
   const idOf = (o) => { if (!ids.has(o)) ids.set(o, ++count); return ids.get(o); };
   return (list) => {
     const now = new Map();
-    const out = list.map((m) => {
-      const { strokes, ...rest } = m;
-      return { id: idOf(m), rest, strokes: strokes?.map((s) => {
+    const one = (m) => {
+      const { strokes, zones, ...rest } = m;
+      return { id: idOf(m), rest, zones: zones?.map(one), strokes: strokes?.map((s) => {
         if (s.p.length < (sent.get(idOf(s)) ?? 0)) ids.delete(s); // un trazo solo crece; si no, es otro
         const id = idOf(s), from = sent.get(id) ?? 0, { p, ...own } = s;
         now.set(id, p.length);
         return { id, own, from, p: p.slice(from) };
       }) };
-    });
+    };
+    const out = list.map(one);
     sent = now;
     return out;
   };
@@ -33,10 +34,11 @@ export function keepMasks() {
   return {
     read(list) {
       const m2 = new Map(), s2 = new Map();
-      const out = list.map(({ id, rest, strokes: own }) => {
+      const one = ({ id, rest, zones, strokes: own }) => {
         const m = masks.get(id) ?? {};
         for (const k in m) delete m[k];
         Object.assign(m, rest);
+        if (zones) m.zones = zones.map(one);
         if (own) m.strokes = own.map((s) => {
           const kept = strokes.get(s.id) ?? { p: [] };
           Object.assign(kept, s.own);
@@ -46,7 +48,8 @@ export function keepMasks() {
         });
         m2.set(id, m);
         return m;
-      });
+      };
+      const out = list.map(one);
       masks = m2; strokes = s2;
       return out;
     },

@@ -1,7 +1,7 @@
 // Máscaras en la pantalla de retoque: elegirlas, moverlas sobre la foto y pintar.
 import { locale, tr } from './i18n.js';
 import { icon, iconButton } from './icons.js';
-import { MAX_MASKS } from './masks.js';
+import { MAX_MASKS, MAX_ZONES } from './masks.js';
 import { fill } from './sliders.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,16 +11,18 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** `find` busca el cielo o el sujeto. `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
 export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, find, leaveCrop }) {
-  let sel = null, fresh = false, erase = false, pointer = null, drawing = false;
+  let sel = null, zone = null, fresh = false, erase = false, pointer = null, drawing = false;
   const list = () => edit()?.masks ?? [], current = () => (sel === null ? null : list()[sel] ?? null);
+  /** La zona que se está moviendo o pintando: la primera de la capa, que es la capa misma, u otra de las suyas. */
+  const part = () => { const m = current(); return zone === null ? m : m?.zones?.[zone] ?? null; };
   const long = () => Math.max(base().width, base().height);
   /** Punto de la foto (0–1) desde uno de la vista (0–1). */
   const toPhoto = (x, y) => { const v = view(), [bx, by] = v.toBase(x * v.w, y * v.h); return [bx / base().width, by / base().height]; };
   const toView = (x, y) => view().toView(x * base().width, y * base().height);
   const at = (e) => { const b = $('r-fit').getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
 
-  function select(n) {
-    sel = n; fresh = false; erase = false; pointer = null;
+  function select(n, z = null) {
+    sel = n; zone = z; fresh = false; erase = false; pointer = null;
     $('r-show').setAttribute('aria-pressed', false);
   }
   const paints = (m) => m?.type === 'brush' || m?.type === 'auto';
@@ -30,9 +32,13 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     brush: () => ({ strokes: [] }),
     auto: () => ({ strokes: [] }),
   };
-  for (const b of document.querySelectorAll('[data-mask]')) b.onclick = async () => {
+  /** Pone una capa nueva o, con `how`, suma (`more`) o resta (`less`) una zona a la elegida. */
+  async function add(b, how) {
     if (!view() || !base()) return;
-    if (list().length >= MAX_MASKS) { $('r-status').textContent = tr`Caben ${MAX_MASKS} capas por foto.`; return; }
+    const layer = how && current();
+    if (how && !layer) return;
+    if (how && (layer.zones?.length ?? 0) >= MAX_ZONES) { $('r-status').textContent = tr`Caben ${MAX_ZONES} zonas por capa`; return; }
+    if (!how && list().length >= MAX_MASKS) { $('r-status').textContent = tr`Caben ${MAX_MASKS} capas por foto.`; return; }
     leaveCrop();
     const auto = b.dataset.mask === 'auto', photo = photoNow();
     $('r-status').textContent = '';
@@ -46,12 +52,24 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       $('r-status').textContent = failed;
       if (failed) return;
     }
-    const e = edit();
-    (e.masks ??= []).push({ type: b.dataset.mask, ...(auto && { what: b.dataset.what }), ...make[b.dataset.mask](), tone: {} });
-    select(e.masks.length - 1);
+    const e = edit(), own = { type: b.dataset.mask, ...(auto && { what: b.dataset.what }), ...make[b.dataset.mask]() };
+    if (how) {
+      if (!list().includes(layer)) return; // se ha borrado mientras se buscaba
+      (layer.zones ??= []).push({ ...own, ...(how === 'less' && { less: true }) });
+      select(list().indexOf(layer), layer.zones.length - 1);
+    } else { (e.masks ??= []).push({ ...own, tone: {} }); select(e.masks.length - 1); }
     fresh = true;
     sync(); settle();
-  };
+  }
+  for (const b of $('r-add').children) {
+    b.onclick = () => add(b);
+    for (const how of ['more', 'less']) {
+      const c = Object.assign(document.createElement('button'), { type: 'button', textContent: b.textContent, onclick: () => add(c, how) });
+      Object.assign(c.dataset, { mask: b.dataset.mask, ...(b.dataset.what && { what: b.dataset.what }) });
+      c.prepend(icon(b.dataset.what ?? b.dataset.mask));
+      $(`menu-${how}`).append(c);
+    }
+  }
 
   function panel() {
     const m = current(), names = {};
@@ -59,13 +77,18 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       const box = Object.assign(document.createElement('div'), { className: `layer${n === sel ? ' on' : ''}${layer?.off ? ' off' : ''}` });
       const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: () => { leaveCrop(); select(n); sync(); } });
       pick.setAttribute('aria-pressed', n === sel);
+      if (layer) {
+        box.dataset.n = n;
+        pick.title = tr('Arrastra para cambiar el orden');
+        pick.onkeydown = (e) => { if (!e.altKey || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); if (!shift(n, n + (e.key === 'ArrowUp' ? 1 : -1))) return; settle(); $('r-masks').querySelector(`[data-n="${n + (e.key === 'ArrowUp' ? 1 : -1)}"] .pick`)?.focus(); };
+      }
       pick.append(icon(kind), Object.assign(document.createElement('span'), { textContent: text }));
       box.append(pick);
       if (!layer) return box;
       const tool = (name, label, fn) => { const b = iconButton(name, label, fn); b.classList.add('tool'); return b; };
       const eye = iconButton(layer.off ? 'eye-off' : 'eye', `${layer.off ? tr('Mostrar') : tr('Ocultar')} ${text}`, () => { if (layer.off) delete layer.off; else layer.off = true; sync(); settle(); });
       eye.classList.add('eye');
-      box.append(tool('copy', tr`Duplicar ${text}`, () => copy(n)), tool('trash', tr`Borrar ${text}`, () => drop(n)), eye);
+      box.append(tool('copy', tr`Duplicar ${text}`, () => copy(n)), tool('trash', tr`Borrar ${text}`, () => { if (n === sel) zone = null; drop(n); }), eye);
       return box;
     };
     // La última capa se aplica encima de las demás: va arriba, y la foto, abajo del todo.
@@ -76,18 +99,56 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     $('r-layer').textContent = names.on ?? tr('Toda la foto');
     $('r-mask').hidden = !m;
     if (!m) return;
-    $('r-size-row').hidden = $('r-strokes').hidden = !paints(m);
-    $('r-feather-row').hidden = m.type === 'linear';
-    if (m.type === 'radial') $('r-feather').value = Math.round(m.feather * 100);
+    const p = part();
+    zones(m);
+    $('r-size-row').hidden = $('r-strokes').hidden = !paints(p);
+    $('r-feather-row').hidden = p.type === 'linear';
+    if (p.type === 'radial') $('r-feather').value = Math.round(p.feather * 100);
     $('r-range').value = m.range ?? '';
     $('r-invert').setAttribute('aria-pressed', !!m.invert);
     $('r-erase').setAttribute('aria-pressed', erase); $('r-draw').setAttribute('aria-pressed', !erase);
     $('r-amount').value = Math.round((m.amount ?? 1) * 100);
     numbers();
   }
+  /** Las zonas de la capa, si tiene más de una. */
+  function zones(m) {
+    const row = (z, n) => {
+      const text = NAMES[z.what ?? z.type], box = Object.assign(document.createElement('div'), { className: `layer zone${n === zone ? ' on' : ''}` });
+      const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: () => { leaveCrop(); select(sel, n); sync(); } });
+      pick.setAttribute('aria-pressed', n === zone);
+      pick.setAttribute('aria-label', n === null ? text : z.less ? tr`Restar ${text}` : tr`Sumar ${text}`);
+      pick.append(icon(z.less ? 'minus' : 'plus'), icon(z.what ?? z.type), Object.assign(document.createElement('span'), { textContent: text }));
+      box.append(pick);
+      if (n !== null) { const b = iconButton('trash', tr`Borrar ${text}`, () => { select(sel, n); drop(); }); b.classList.add('tool'); box.append(b); }
+      return box;
+    };
+    $('r-zones').replaceChildren(...(m.zones?.length ? [row(m, null), ...m.zones.map(row)] : []));
+  }
+  /** Mueve una capa a otro puesto. Lo que va después se aplica encima. */
+  function shift(n, to) {
+    const all = list(), on = current();
+    if (to < 0 || to >= all.length || n === to) return false;
+    all.splice(to, 0, ...all.splice(n, 1));
+    if (on) sel = all.indexOf(on);
+    sync();
+    return true;
+  }
+  $('r-masks').onpointerdown = (down) => {
+    const from = down.target.closest('.pick')?.closest('[data-n]');
+    if (!from || down.button > 0) return;
+    let n = Number(from.dataset.n), moved = false;
+    const move = (e) => {
+      if (!moved && Math.abs(e.clientY - down.clientY) < 6) return;
+      const over = [...$('r-masks').querySelectorAll('[data-n]')].find((r) => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; });
+      if (over && shift(n, Number(over.dataset.n))) { n = Number(over.dataset.n); moved = true; }
+      if (moved) $('r-masks').querySelector(`[data-n="${n}"]`)?.classList.add('moving');
+    };
+    const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (moved) { sync(); settle(); } };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  };
   function numbers() { for (const k of ['size', 'feather', 'amount']) fill($(`r-${k}`)); $('rv-amount').textContent = `${$('r-amount').value} %`; $('rv-size').textContent = `${Number($('r-size').value).toLocaleString(locale)} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
   $('r-size').oninput = () => { numbers(); draw(true); };
-  $('r-feather').oninput = () => { numbers(); const m = current(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
+  $('r-feather').oninput = () => { numbers(); const m = part(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
   $('r-feather').onchange = settle;
   $('r-range').onchange = () => { const m = current(); if ($('r-range').value) m.range = $('r-range').value; else delete m.range; refresh(); settle(); };
   $('r-invert').onclick = () => { const m = current(); if (m.invert) delete m.invert; else m.invert = true; sync(); settle(); };
@@ -96,7 +157,15 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   $('r-amount').oninput = () => { const m = current(), v = $('r-amount').value / 100; if (v < 1) m.amount = v; else delete m.amount; fresh = false; numbers(); refresh(); };
   $('r-amount').onchange = settle;
   $('r-show').onclick = () => { fresh = false; $('r-show').setAttribute('aria-pressed', $('r-show').getAttribute('aria-pressed') !== 'true'); refresh(); };
-  function drop(n) {
+  /** Sin `n`, borra la zona elegida o, si es la primera, la capa entera. */
+  function drop(n = sel) {
+    const m = current();
+    if (n === sel && zone !== null) {
+      m.zones.splice(zone, 1);
+      if (!m.zones.length) delete m.zones;
+      zone = null; sync(); settle();
+      return;
+    }
     edit().masks.splice(n, 1);
     if (!list().length) delete edit().masks;
     if (sel === n) select(null); else if (sel > n) sel--;
@@ -110,7 +179,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
 
   /** Coloca los tiradores sobre la foto. */
   function draw(on) {
-    const m = current(), box = $('r-marks');
+    const m = part(), box = $('r-marks');
     box.toggleAttribute('hidden', !on || !m || !view());
     if (box.hasAttribute('hidden')) return;
     const v = view(), k = v.w / ($('r-fit').clientWidth || 1), out = [];
@@ -145,7 +214,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   }
   const box = $('r-marks');
   box.onpointerdown = (down) => {
-    const id = down.target.dataset.h, m = current();
+    const id = down.target.dataset.h, m = part();
     if (!id || !m || down.button > 0) return;
     down.preventDefault();
     const start = structuredClone(m), [sx, sy] = at(down), from = toPhoto(sx, sy), W = base().width, H = base().height, l = long();
@@ -155,11 +224,11 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       stroke = { r: $('r-size').value / 100, soft: $('r-feather').value / 100, p: from.map((v) => Number(v.toFixed(4))) };
       if (erase !== down.altKey) stroke.erase = true;
       m.strokes.push(stroke);
-      if (!Object.keys(m.tone).length) fresh = true;
+      if (!Object.keys(current().tone).length) fresh = true;
       refresh();
     }
     const move = (e) => {
-      const [vx, vy] = at(e), [x, y] = toPhoto(vx, vy), dx = x - from[0], dy = y - from[1], now = current();
+      const [vx, vy] = at(e), [x, y] = toPhoto(vx, vy), dx = x - from[0], dy = y - from[1], now = part();
       pointer = [vx, vy];
       if (stroke) {
         const [px, py] = stroke.p.slice(-2);
@@ -177,14 +246,14 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); drawing = false; refresh(); settle(); };
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   };
-  box.addEventListener('pointermove', (e) => { if (!paints(current()) || drawing) return; pointer = at(e); draw(true); });
+  box.addEventListener('pointermove', (e) => { if (!paints(part()) || drawing) return; pointer = at(e); draw(true); });
   box.addEventListener('pointerleave', () => { if (!drawing && pointer) { pointer = null; draw(true); } });
 
   return {
     current, select, draw, sync: panel,
     /** Tras deshacer, la máscara elegida puede ya no estar. */
-    drop: () => { if (sel !== null) drop(sel); },
-    keep: () => { if (sel !== null && !list()[sel]) select(null); fresh = false; },
+    drop: () => { if (sel !== null) drop(); },
+    keep: () => { if (sel !== null && !list()[sel]) select(null); if (!part()) zone = null; fresh = false; },
     /** Al mover un control se deja de enseñar en rojo, para ver el efecto. */
     touched: () => { fresh = false; },
     /** La máscara que hay que enseñar en rojo: recién puesta o si se ha pedido. */

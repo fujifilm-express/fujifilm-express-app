@@ -71,7 +71,7 @@ export function cleanEdit(input) {
 export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
 /** Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano. */
 export function portable(edit) {
-  const masks = (edit?.masks ?? []).filter((m) => m.type === 'auto' && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map((m) => ({ ...m, strokes: [] }));
+  const masks = (edit?.masks ?? []).filter((m) => m.type === 'auto' && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map(({ zones, ...m }) => { const found = (zones ?? []).filter((z) => z.type === 'auto').map((z) => ({ ...z, strokes: [] })); return { ...m, strokes: [], ...(found.length && { zones: found }) }; });
   return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
 }
 /** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */

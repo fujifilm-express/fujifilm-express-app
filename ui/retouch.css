@@ -14,13 +14,14 @@
 #r-add button{flex-direction:column;gap:3px;padding:7px 0 5px;font-size:var(--f1);color:var(--dim);background:none;border-color:transparent}
 #r-add button:hover:enabled{background:var(--field);color:var(--text)}#r-add .ic{width:20px;height:20px}
 #r-masks,#r-looks{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
-.layer{display:flex;align-items:center;border:1px solid transparent;border-radius:var(--r2);background:var(--field)}
+.layer{user-select:none;display:flex;align-items:center;border:1px solid transparent;border-radius:var(--r2);background:var(--field)}
 .layer:hover{background:var(--hover)}
 .layer .pick{flex:1;min-width:0;min-height:34px;justify-content:flex-start;gap:9px;padding:0 6px 0 9px;background:none!important;border:0;color:inherit!important;text-align:left}
 .layer .pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .layer .pick .ic{color:var(--dim)}.layer .icon{width:var(--small);min-height:var(--small);background:none}
 .layer.on{background:var(--tint);border-color:var(--accent)}.layer.on .pick .ic{color:var(--accent)}
-.layer.off .pick{opacity:.45}
+.layer.off .pick{opacity:.45}.layer.moving{border-color:var(--ink)}
+#r-zones{display:grid;gap:2px}#r-zones:not(:empty){margin-bottom:var(--s2)}.zone .ic-plus,.zone .ic-minus{width:12px;height:12px}#r-more,#r-less{flex:1}#r-mask>.row{margin-bottom:10px}#r-mask>.row:last-child{margin-bottom:0}
 .layer .tool{display:none}.layer:is(:hover,:focus-within,.on) .tool{display:inline-flex}
 .look.layer:not(:hover,.on){background:none}
 .none{color:var(--dim);font-size:var(--f2);margin:6px 0}
