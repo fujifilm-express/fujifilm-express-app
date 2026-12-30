@@ -6,12 +6,13 @@ body>header{display:flex;align-items:center;gap:var(--s2);height:48px;flex:none;
 #window{position:fixed;inset:0 0 auto auto;height:47px;margin:0;padding:0;border:0;background:none;color:var(--dim)}#window:popover-open{display:flex}.away #window{opacity:.5}
 #window button{width:46px;height:100%;border:0;border-radius:0;background:none;color:inherit}#window button:hover{background:var(--hover);color:var(--text)}#window button:last-child:hover{background:var(--fill);color:var(--text)}
 header h1{margin-right:var(--s3)}header .logo{height:32px;margin-bottom:1px}header .mark path{stroke:var(--panel)}
-#tabs{display:flex;gap:2px}
-body>header>button{flex:none;white-space:nowrap}#tabs button{background:none;border-color:transparent;color:var(--dim)}#tabs button:hover{color:var(--text)}
-#tabs button[aria-current=page]{background:var(--raised);color:var(--text)}
-/* Los pasos van en orden, unidos por una flecha; Cámara queda aparte. */
-#tabs .step+.step{position:relative;margin-left:18px}#tabs .step+.step::before{content:'';position:absolute;left:-14px;width:6px;height:6px;border:solid var(--edge);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
-#tabs button:not(.step){margin-left:var(--s4)}#tabs button:not(.step)::before{content:'';align-self:center;width:1px;height:18px;margin:0 var(--s3) 0 calc(-1*var(--s4) - var(--s2));background:var(--line)}
+#tabs{display:flex;align-self:stretch;gap:2px}
+body>header>button{flex:none;white-space:nowrap}
+/* Cada paso es una pestaña de todo el alto de la cabecera; la del paso en el que estás lleva la raya. */
+#tabs button{position:relative;height:auto;gap:7px;padding:0 var(--s3);background:none;border:0;border-radius:0;color:var(--dim)}#tabs button:hover{background:var(--field);color:var(--text)}
+#tabs button[aria-current=page]{background:var(--field);color:var(--ink)}#tabs button[aria-current=page]::after{content:'';position:absolute;inset:auto 0 0;height:2px;background:var(--accent)}#tabs button[aria-current=page] .ic{color:var(--accent)}
+/* Cámara no es un paso: va aparte. */
+#tabs button:not(.step){margin-left:17px}#tabs button:not(.step)::before{content:'';position:absolute;left:-9px;top:50%;width:1px;height:18px;margin-top:-9px;background:var(--line)}
 #folder{margin-left:var(--s2);max-width:240px;overflow:hidden;white-space:nowrap}
 #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}
 #import-now,#update.new{border-color:var(--accent);color:var(--accent)}
@@ -152,6 +153,8 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
 
 @media(hover:none){.card>input{opacity:.8}.line>.icon,.day-head button{opacity:1}}
 @media(max-width:1080px){#side{width:min(var(--side,216px),40vw)}#sel-tag input{width:90px}#selection select{max-width:130px}#selection>button:not(.icon){padding:0 var(--s2)}.panel{width:min(var(--wide,270px),45vw)}body>header{padding:0 var(--s3)}#tabs button{padding:0 var(--s2)}}
+/* En una ventana estrecha queda el símbolo sin el nombre, y el de la carpeta se corta, para que quepan los pasos. */
+@media(max-width:1200px){header h1{flex:none;width:33px;margin-right:0;overflow:hidden}#tabs{flex:none}#tabs button{gap:var(--s1);padding:0 6px}body>header>#folder{flex:0 1 auto;min-width:36px;justify-content:flex-start;padding:0 var(--s2)}}
 @media(max-width:760px){
   body>header{flex-wrap:wrap;height:auto;padding:var(--s2)}main,#cam,#loupe .work{flex-direction:column}
   .split{display:none}#side{width:auto;max-height:35vh;border-right:0;border-bottom:1px solid var(--line)}.panel{width:auto;max-height:45vh}#big{max-height:55vh}
