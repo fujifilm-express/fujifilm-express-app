@@ -155,12 +155,19 @@ impl Library {
             self.scan_state().total += found.len();
         }
         let changed = AtomicBool::new(false);
-        type Known = (String, i64, f64, Option<String>, Option<String>);
+        type Known = (String, i64, f64, Option<String>, Option<String>, i64);
         let old: HashMap<String, Known> = {
             let db = self.db();
-            let mut q = db.prepare("SELECT stem, size, mtime, file, jpg FROM photos")?;
+            let mut q = db.prepare("SELECT stem, size, mtime, file, jpg, jpg_at FROM photos")?;
             q.query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
             })?
             .map(|r| r.map(|t: Known| (t.0.clone(), t)))
             .collect::<std::result::Result<_, _>>()?
@@ -169,12 +176,19 @@ impl Library {
             let one = || -> Result<()> {
                 let m = fs::metadata(&p.file)?;
                 let (size, time) = (m.len() as i64, mtime_ms(&m));
+                // Un JPEG junto al RAF puede cambiar solo.
+                let beside = match (&p.raf, &p.jpg) {
+                    (Some(_), Some(j)) => Some(fs::metadata(j)?),
+                    _ => None,
+                };
+                let jpg_at = beside.as_ref().map_or(0, |m| mtime_ms(m).round() as i64);
                 // Windows y WSL dan la misma fecha con distinta precisión.
-                let same = old.get(&p.stem).is_some_and(|o| o.1 == size && (o.2 - time).abs() < 2. && o.3.as_deref() == Some(&p.file) && o.4 == p.jpg);
+                let same = old.get(&p.stem).is_some_and(|o| o.1 == size && (o.2 - time).abs() < 2. && o.3.as_deref() == Some(&p.file) && o.4 == p.jpg && (o.5 - jpg_at).abs() < 2);
                 // Un editor puede estar aún escribiéndola: se lee en la próxima vuelta.
-                let fresh = !report && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 2));
+                let recent = |m: &fs::Metadata| m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() < 2));
+                let fresh = !report && (recent(&m) || beside.as_ref().is_some_and(recent));
                 if !same && !fresh {
-                    self.index(p, size, time)?;
+                    self.index(p, size, time, jpg_at)?;
                     changed.store(true, Ordering::Relaxed);
                 }
                 if let Some(r) = p.xmp.as_ref().and_then(|x| xmp::read_rating(x)) {
@@ -211,7 +225,7 @@ impl Library {
         Ok(changed.into_inner())
     }
 
-    fn index(&self, p: &Found, size: i64, mtime: f64) -> Result<()> {
+    fn index(&self, p: &Found, size: i64, mtime: f64, jpg_at: i64) -> Result<()> {
         let t = exif::read_tags(Path::new(&p.file))?;
         let recipe = t.maker.as_ref().and_then(recipe::from_maker);
         let flag = |tag: u16| {
@@ -230,13 +244,13 @@ impl Library {
         .collect();
         let db = self.db();
         relink(&db, &p.stem, size, t.taken.as_deref())?;
-        db.prepare_cached("INSERT INTO photos (id, stem, file, raf, jpg, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        db.prepare_cached("INSERT INTO photos (id, stem, file, raf, jpg, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, jpg_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(stem) DO UPDATE SET file=excluded.file, raf=excluded.raf, jpg=excluded.jpg, size=excluded.size, mtime=excluded.mtime,
             taken=excluded.taken, camera=excluded.camera, lens=excluded.lens, iso=excluded.iso, aperture=excluded.aperture,
-            shutter=excluded.shutter, focal=excluded.focal, warnings=excluded.warnings, recipe=excluded.recipe, signature=excluded.signature")?
+            shutter=excluded.shutter, focal=excluded.focal, warnings=excluded.warnings, recipe=excluded.recipe, signature=excluded.signature, jpg_at=excluded.jpg_at")?
             .execute(params![photo_id(&p.stem), p.stem, p.file, p.raf, p.jpg, size, mtime, t.taken, t.camera, t.lens, t.iso, t.aperture, t.shutter, t.focal,
-                json!(warnings).to_string(), recipe.as_ref().map(|r| Value::Object(r.clone()).to_string()), recipe.as_ref().map(recipe::signature)])?;
+                json!(warnings).to_string(), recipe.as_ref().map(|r| Value::Object(r.clone()).to_string()), recipe.as_ref().map(recipe::signature), jpg_at])?;
         Ok(())
     }
 }

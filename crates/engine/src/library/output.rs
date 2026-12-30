@@ -109,7 +109,7 @@ impl Library {
 
     /// Lo que cubre una selección automática, `sky` o `subject`, para la vista previa del retoque.
     pub fn selection(&self, id: &str, what: &str) -> Result<Vec<u8>> {
-        let map = self.found_in(id, &exif::read_jpeg(&self.file(id)?)?, what)?;
+        let map = self.found_in(id, &exif::read_jpeg(&self.picture(id)?.0)?, what)?;
         if !map.found() {
             return err(match what {
                 "sky" => "No encuentro cielo en esta foto",
@@ -121,15 +121,9 @@ impl Library {
 
     /// Lo que la app encuentra en una foto. No depende del retoque, así que se guarda con las vistas previas.
     fn found_in(&self, id: &str, jpeg: &[u8], what: &str) -> Result<Map> {
-        let (size, mtime): (i64, f64) =
-            self.db()
-                .query_row("SELECT size, mtime FROM photos WHERE id = ?", [id], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })?;
+        let (_, stamp) = self.picture(id)?;
         // El número cambia con los modelos.
-        let out = self
-            .cache
-            .join(format!("{id}-{size}-{}-{what}1.map", mtime.round() as i64));
+        let out = self.cache.join(format!("{id}-{stamp}-{what}1.map"));
         if let Some(map) = fs::read(&out).ok().and_then(|d| Map::unpack(&d)) {
             return Ok(map);
         }
@@ -274,7 +268,7 @@ impl Library {
     /// Exporta un JPEG con el retoque aplicado y los datos de la toma. Si el nombre existe, añade _2, _3…
     pub fn export_photo(&self, b: &Value) -> Result<Value> {
         let id = b["id"].as_str().unwrap_or("");
-        let file = self.file(id)?;
+        let (file, _) = self.picture(id)?;
         let quality = b
             .get("quality")
             .map_or(Some(92), Value::as_i64)
@@ -329,7 +323,7 @@ impl Library {
             .iter()
             .map(|p| {
                 let id = p["id"].as_str().unwrap_or("");
-                Ok((id, self.file(id)?, Canvas::spot(p)?))
+                Ok((id, self.picture(id)?.0, Canvas::spot(p)?))
             })
             .collect::<Result<Vec<_>>>()?;
         let (mut out, mut exif) = (None, None);
@@ -368,15 +362,18 @@ impl Library {
             "full" => usize::MAX, // para ampliar
             _ => return Ok(None),
         };
-        let row = self.db().query_row("SELECT p.file, p.size, p.mtime, e.settings FROM photos p LEFT JOIN edits e ON e.photo = p.id WHERE p.id = ?", [id],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, Option<String>>(3)?))).optional()?;
-        let Some((file, size, mtime, settings)) = row else {
+        let known = self
+            .db()
+            .prepare_cached("SELECT 1 FROM photos WHERE id = ?")?
+            .exists([id])?;
+        if !known {
             return Ok(None);
-        };
-        let settings = settings.filter(|_| kind != "base");
+        }
+        let (file, stamp) = self.picture(id)?;
+        let settings = self.edit_of(id)?.filter(|_| kind != "base");
         // Entera ocupa mucho para guardarla en la caché. Sin retoque es el JPEG de la cámara tal cual.
         if kind == "full" {
-            let jpeg = exif::read_jpeg(Path::new(&file))?;
+            let jpeg = exif::read_jpeg(&file)?;
             let Some(edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok()) else {
                 return Ok(Some(jpeg));
             };
@@ -384,8 +381,7 @@ impl Library {
             return full.jpeg(92, false, None).map(Some);
         }
         let out = self.cache.join(format!(
-            "{id}-{size}-{}{}-{kind}.jpg",
-            mtime.round() as i64,
+            "{id}-{stamp}{}-{kind}.jpg",
             edit_tag(settings.as_deref())
         ));
         if let Ok(d) = fs::read(&out) {
@@ -403,7 +399,7 @@ impl Library {
             }
             let edit: Option<Edit> = settings.and_then(|s| serde_json::from_str(&s).ok());
             let data = self
-                .develop(id, &exif::read_jpeg(Path::new(&file))?, edit.as_ref(), max)?
+                .develop(id, &exif::read_jpeg(&file)?, edit.as_ref(), max)?
                 .jpeg(if kind == "base" { 92 } else { 82 }, false, None)?;
             write_atomic(&out, &data)?;
             Ok(data)

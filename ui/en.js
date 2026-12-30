@@ -8,6 +8,7 @@ export const TEXTS = {
   'Todos': 'All',
   'Ninguno todavía.': 'None yet.',
   'Ninguna foto coincide.': 'No photos match.',
+  'Estas fotos solo tienen RAF. Elige «Todas» para usarlas.': 'These photos only have a RAF. Choose “All” to use them.',
   'Aquí no hay RAF ni JPEG.': 'There are no RAF or JPEG files here.',
   'Los originales no se modifican.': 'Your originals are never changed.',
   'Abrir carpeta': 'Open folder',

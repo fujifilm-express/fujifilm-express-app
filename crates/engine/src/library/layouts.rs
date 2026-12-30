@@ -57,7 +57,7 @@ impl Library {
         }
         // Pueden ser de otra carpeta que la abierta, así que sus datos van aparte.
         let mut photos = Map::new();
-        let mut q = db.prepare("SELECT DISTINCT p.id, p.stem, p.size, p.mtime, p.missing, e.settings FROM layout_photos l JOIN photos p ON p.id = l.photo LEFT JOIN edits e ON e.photo = p.id")?;
+        let mut q = db.prepare("SELECT DISTINCT p.id, p.stem, p.size, p.mtime, p.missing, e.settings, p.jpg_at FROM layout_photos l JOIN photos p ON p.id = l.photo LEFT JOIN edits e ON e.photo = p.id")?;
         let rows = q.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -66,15 +66,16 @@ impl Library {
                 r.get::<_, f64>(3)?,
                 r.get::<_, bool>(4)?,
                 r.get::<_, Option<String>>(5)?,
+                r.get::<_, i64>(6)?,
             ))
         })?;
         for row in rows {
-            let (id, stem, size, mtime, missing, edit) = row?;
+            let (id, stem, size, mtime, missing, edit, jpg_at) = row?;
             let name = Path::new(&stem)
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy();
-            let v = json!({ "id": id, "name": name, "version": version(size, mtime, edit.as_deref()), "missing": missing });
+            let v = json!({ "id": id, "name": name, "version": version(size, mtime, jpg_at, edit.as_deref()), "missing": missing });
             photos.insert(id, v);
         }
         let mut templates = Vec::new();
@@ -212,7 +213,9 @@ impl Library {
                     .unwrap_or("una foto")
                     .to_owned()
             };
-            let jpeg = exif::read_jpeg(&self.file(id)?)
+            let jpeg = self
+                .picture(id)
+                .and_then(|(file, _)| exif::read_jpeg(&file))
                 .map_err(|e| Error::new(format!("{}: {e}", name())))?;
             let photo = self
                 .develop(id, &jpeg, self.edit(id)?.as_ref(), usize::MAX)
