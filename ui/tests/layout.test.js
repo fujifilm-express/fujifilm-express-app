@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_PAGES, MAX_PHOTOS, TEMPLATES, applyOwn, applyTemplate, arrange, blank, blocks, cardScale, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
+import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, fitTo, frame, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -160,28 +160,6 @@ test('quitar la única página solo la vacía', () => {
   const d = removePage(doc(1, [frame(0, 0, 100, 100, 'a')]), 0);
   assert.deepEqual([d.pages, d.items], [1, []]);
 });
-const wide = (n) => ({ id: `h${n}`, w: 480, h: 320 }), tall = (n) => ({ id: `v${n}`, w: 320, h: 480 });
-const POST = { w: 1080, h: 1350, margin: 5, gap: 2 };
-test('el montaje automático usa cada foto una vez, en orden y sin salirse', () => {
-  for (const f of [POST, { ...POST, h: 1920 }, { ...POST, h: 1080 }, { ...POST, w: 1350, h: 1080, margin: 20, gap: 10 }])
-    for (const n of [1, 2, 3, 7, 20, 41, MAX_PHOTOS]) for (const variant of [0, 1, 5]) {
-      const photos = Array.from({ length: n }, (_, i) => (i % 3 ? wide(i) : tall(i))), d = arrange(photos, f, variant);
-      assert.deepEqual(d.items.map((i) => i.photo), photos.map((p) => p.id));
-      assert.ok(d.pages <= MAX_PAGES && blocks(d).length <= d.pages);
-      assert.equal(new Set(d.items.map((i) => pageOf(d, i))).size >= d.pages / 2, true);
-      assert.ok(d.items.every((i) => i.x >= 0 && i.y >= 0 && i.x + i.w <= d.pages * d.w && i.y + i.h <= d.h && i.w >= 40 && i.h >= 40));
-    }
-  assert.throws(() => arrange([], POST));
-  assert.throws(() => arrange(Array.from({ length: MAX_PHOTOS + 1 }, (_, i) => wide(i)), POST));
-});
-test('el montaje automático agrupa según la forma y ofrece otros repartos', () => {
-  const two = arrange([wide(1), wide(2)], POST);
-  assert.equal(two.pages, 1);
-  assert.ok(two.items[1].y > two.items[0].y, 'dos horizontales, una encima de otra');
-  const photos = [1, 2, 3, 4, 5, 6].map((n) => (n % 2 ? wide(n) : tall(n)));
-  assert.deepEqual(arrange(photos, POST, 3), arrange(photos, POST, 3));
-  assert.ok(new Set([0, 1, 2, 3, 4, 5].map((v) => JSON.stringify(arrange(photos, POST, v)))).size > 2);
-});
 test('cada collage une sus páginas con alguna foto', () => {
   for (const { id, pages } of TEMPLATES) {
     const { doc: d } = applyTemplate(doc(1), 0, id, 5, 2);
@@ -201,12 +179,6 @@ test('en un collage, un borde compartido mueve a los vecinos de la otra página'
   const d = spaced(applyTemplate(doc(2), 0, 'columns', 5, 2).doc, 5, 2), link = linked(d, 1, 'e');
   assert.deepEqual([link.before, link.after, link.alone], [[1], [2], false]);
 });
-test('el montaje en collage prefiere las fotos entre páginas', () => {
-  const photos = Array.from({ length: 12 }, (_, i) => (i % 3 ? wide(i) : tall(i))), d = arrange(photos, POST, 0, true);
-  assert.ok(blocks(d).filter(([, n]) => n > 1).length >= 2);
-  assert.deepEqual(d.items.map((i) => i.photo), photos.map((p) => p.id));
-});
-
 test('la miniatura enseña el layout entero, salvo que sea muy largo', () => {
   const doc = (pages) => ({ w: 1080, h: 1350, pages });
   assert.equal(cardScale(doc(1), 354), 150 / 1350);

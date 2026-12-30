@@ -22,7 +22,7 @@
 .fonts{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:8px 0 12px}.fonts button{padding:0;height:38px;min-height:0;font-size:var(--f5);line-height:1}
 .layout .open{display:block;width:100%;padding:0;border:0;border-radius:0;background:none!important;text-align:left}.layout strong,.layout .open>span{display:block}.layout .view{display:flex;height:150px;overflow:hidden;margin-bottom:10px;background:var(--bg);border-radius:var(--r1)}.layout .strip{position:relative;flex:none;margin:auto}.layout .strip>i{position:absolute;top:0;bottom:0;border-left:1px dashed var(--dash)}
 #y-photos button{border-radius:0;border:0}#y-photos .used img{opacity:.4}#y-photos .used::after{content:'✓';position:absolute;right:5px;top:2px;color:var(--accent);font-weight:700}
-#n-view{position:relative;width:fit-content;max-width:100%;height:150px;overflow:auto hidden;margin:4px auto 8px}#n-view>i{position:absolute;top:0;height:150px;border-left:1px dashed var(--dash)}.again{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;margin-bottom:10px}
+
 #y-templates>span{flex-basis:100%;margin-top:6px;font-size:var(--f2)}
 /* Lo que tapa Instagram en una historia: un rayado con su etiqueta, para que no parezca parte de la imagen. */
 #c-guides{position:absolute;inset:0;pointer-events:none}
@@ -30,3 +30,6 @@
 .covered i{height:var(--free);display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;border:0 dashed var(--dash);background:repeating-linear-gradient(-45deg,var(--covered) 0 1px,transparent 1px 9px)}
 .covered i:first-child{border-bottom-width:1px}.covered i:last-child{border-top-width:1px}
 .covered span{padding:2px var(--s2);border-radius:var(--r1);background:var(--glass);color:var(--ink);font-size:var(--f1);white-space:nowrap}
+/* Las fotos elegidas para el layout o toda la biblioteca, que es la que lleva filtros. */
+#y-from{display:flex}#y-from button{flex:1;border-radius:0}#y-from button:first-child{border-radius:var(--r1) 0 0 var(--r1)}#y-from button:last-child{margin-left:-1px;border-radius:0 var(--r1) var(--r1) 0}#y-from [aria-pressed=true]{position:relative}
+#y-find.picked>:not(#y-from,#y-count,#y-big){display:none}

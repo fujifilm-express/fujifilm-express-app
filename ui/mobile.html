@@ -30,7 +30,7 @@
       <p id="y-info"><span id="y-hint"></span> <span id="y-status" role="status"></span></p>
       <div id="y-tabs"><button data-part="tray">Fotos</button><button data-part="frame">Marco</button><button data-part="page">Página</button></div>
       <div id="y-parts">
-        <div data-part="tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="JPG">JPEG</option><option value="">Todas</option><option value="RAF">RAF</option><option value="fresh">Sin exportar</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span></div><div id="y-photos"></div></div>
+        <div data-part="tray"><div id="y-find"><div id="y-from" class="segments" role="group" aria-label="Fotos" hidden><button type="button" id="y-picked">Elegidas</button><button type="button" id="y-library">Biblioteca</button></div><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="JPG">JPEG</option><option value="">Todas</option><option value="RAF">RAF</option><option value="fresh">Sin exportar</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span></div><div id="y-photos"></div></div>
         <div data-part="frame"><p id="y-no-frame" class="dim">Toca un marco para cambiarlo.</p>
           <section id="y-frame"><h2 id="y-frame-title"></h2><div id="y-type" hidden></div>
           <label class="slider">Tamaño <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="0.1" max="4" step="0.01"></label>
@@ -111,9 +111,7 @@
   <label>Formato de cada página<select id="n-format"></select></label>
   <div id="n-own" class="two" hidden><label>Ancho<input id="n-w" type="number" inputmode="numeric" min="320" max="4096" value="1080"></label><label>Alto<input id="n-h" type="number" inputmode="numeric" min="320" max="4096" value="1350"></label></div>
   <label>Páginas<input id="n-pages" type="number" inputmode="numeric" min="1" max="20" required></label>
-  <label hidden>Montaje<select id="n-mode"><option value="auto">Automático</option><option value="collage">Collage entre páginas</option><option value="one" id="n-one">Una foto por página</option></select></label>
-  <div id="n-view" class="view" hidden><div class="paper"></div></div>
-  <div class="again"><span id="n-photos" class="dim"></span><button type="button" id="n-again" hidden>Otro reparto</button></div><p id="n-status" class="warn" role="alert"></p>
+  <p id="n-photos" class="dim" hidden></p><p id="n-status" class="warn" role="alert"></p>
   <div class="foot"><button id="n-save" class="main">Crear</button></div>
 </form></dialog>
 <dialog id="ready">

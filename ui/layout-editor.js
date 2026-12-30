@@ -40,7 +40,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
           if (e.status !== 409) throw e;
           // Se ha cambiado o borrado en otro dispositivo: no se pisa, y lo de aquí sigue en una copia.
           const copy = tr`${name.slice(0, 72)} (copia)`;
-          ({ id, rev } = await api('/api/layouts', { name: copy, doc }));
+          ({ id, rev } = await api('/api/layouts', { name: copy, doc, picks }));
           name = $('y-name').value = copy;
           say(tr`Este layout se ha cambiado en otro dispositivo. Lo tuyo está en «${copy}».`);
         }
@@ -236,6 +236,9 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
   // Qué fotos enseña la bandeja. El día se elige en el calendario, que solo tiene las que cumplen lo demás.
   let day = null, found = [], loaded = 0;
+  // Las que se eligieron para este layout y las que se traen marcadas ahora. Mientras se ven, los filtros sobran.
+  let picks = [], brought = [], onlyPicked = false;
+  const picked = () => [...new Set([...picks, ...brought])].map(photo).filter((p) => p && !p.missing);
   function sought(withDay = true, format = $('y-format').value) {
     const album = $('y-album').value, only = withDay ? day : null;
     const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : format === 'fresh' ? { format: 'JPG', out: 'no' } : { format }) };
@@ -247,7 +250,8 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
   function thumb(p) {
     const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
-    b.title = [p.name, p.formats.join(' + '), p.edited && tr('editada'), timeOf(p), outLabel(p)].filter(Boolean).join(' · '); b.dataset.id = p.id;
+    // De una foto de otra carpeta solo se sabe el nombre.
+    b.title = p.formats ? [p.name, p.formats.join(' + '), p.edited && tr('editada'), timeOf(p), outLabel(p)].filter(Boolean).join(' · ') : p.name; b.dataset.id = p.id;
     b.append(img);
     // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
     // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.
@@ -261,8 +265,8 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     rest.remove();
     const cells = [];
     for (const end = Math.min(found.length, loaded + TRAY); loaded < end; loaded++) {
-      const p = found[loaded], d = dayOf(p);
-      if (!loaded || dayOf(found[loaded - 1]) !== d) cells.push(el('span', 'when', d ? shortDay(d) : tr('Sin fecha')));
+      const p = found[loaded], d = onlyPicked ? null : dayOf(p);
+      if (!onlyPicked && (!loaded || dayOf(found[loaded - 1]) !== d)) cells.push(el('span', 'when', d ? shortDay(d) : tr('Sin fecha')));
       cells.push(thumb(p));
     }
     $('y-photos').append(...cells);
@@ -270,7 +274,12 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     markUsed();
   }
   function drawTray() {
-    found = sought(); loaded = 0;
+    const mine = picked();
+    if (!mine.length) onlyPicked = false;
+    $('y-from').hidden = !mine.length;
+    $('y-find').classList.toggle('picked', onlyPicked);
+    $('y-picked').setAttribute('aria-pressed', onlyPicked); $('y-library').setAttribute('aria-pressed', !onlyPicked);
+    found = onlyPicked ? mine : sought(); loaded = 0;
     $('y-photos').replaceChildren();
     more();
     if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? (onlyRaw() ? tr('Estas fotos solo tienen RAF. Elige «Todas» para usarlas.') : tr('Ninguna foto coincide.')) : tr('Abre antes una carpeta en la Biblioteca.')));
@@ -601,6 +610,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const preview = setupPreview({ photo, src, kind, closed: (p) => { if (p === page) return; page = p; sel = null; inside = false; draw(); revealPage(); } });
   $('y-play').onclick = () => preview(doc, page);
   $('y-out').onclick = async () => { if (await flush()) exportPages({ id, name, doc }); };
+  for (const [k, on] of [['y-picked', true], ['y-library', false]]) $(k).onclick = () => { onlyPicked = on; seek(); };
   let writing;
   $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(seek, 200); };
   for (const k of ['y-format', 'y-rating', 'y-album']) $(k).onchange = seek;
@@ -628,8 +638,10 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   return {
     leave, refresh, say,
     current: () => ({ id, rev, idle: !dirty }),
-    open(l) {
+    open(l, now = []) {
+      if (l.id !== id) onlyPicked = true;
       ({ id, name, rev } = l);
+      picks = l.picks ?? []; brought = now.map((p) => p.id);
       doc = structuredClone(l.doc);
       if (doc.margin == null || doc.gap == null) { // guardado por una versión anterior
         const used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
