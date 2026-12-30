@@ -82,6 +82,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "heal.js",
     "heal-view.js",
     "auto-light.js",
+    "base.css",
     "retouch.css",
     "color-mix.js",
     "mix-view.js",
@@ -121,6 +122,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
 const PHONE: &[(&str, &[u8])] = files![
     "mobile.html",
     "mobile.js",
+    "base.css",
     "mobile.css",
     "filter.js",
     "options.js",
