@@ -79,6 +79,7 @@ if (-not $SkipSmoke) {
   if ((Get-ItemProperty $key).DisplayVersion -ne $Version) { throw 'La versión registrada no coincide' }
   $env:FUJI_DATA = Join-Path $tmp 'datos'
   New-Item -ItemType Directory -Path $env:FUJI_DATA | Out-Null
+  Add-Type -Namespace Fuji -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'
   function Wait-Window($Process) {
     $title = ''
     for ($i = 0; $i -lt 60 -and $title -ne "Fujifilm Express $Version"; $i++) {
@@ -88,6 +89,13 @@ if (-not $SkipSmoke) {
       $title = $Process.MainWindowTitle
     }
     if ($title -ne "Fujifilm Express $Version") { throw "La ventana no ha aparecido (título: '$title')" }
+    # WM_GETICON, ICON_BIG: el de la barra de tareas.
+    $icon = [IntPtr]::Zero
+    for ($i = 0; $i -lt 20 -and $icon -eq [IntPtr]::Zero; $i++) {
+      $icon = [Fuji.Win]::SendMessageW($Process.MainWindowHandle, 0x7F, [IntPtr]1, [IntPtr]::Zero)
+      if ($icon -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
+    }
+    if ($icon -eq [IntPtr]::Zero) { throw 'La ventana no tiene icono para la barra de tareas' }
   }
   $exePath = Join-Path $app 'Fujifilm Express.exe'
   $run = Start-Process $exePath -PassThru
