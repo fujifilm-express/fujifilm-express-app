@@ -4,7 +4,18 @@ const el = (tag, cls, text) => Object.assign(document.createElement(tag), { clas
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toLocaleString(locale, { maximumFractionDigits: 1 })} GB` : `${Math.ceil(b / 1e6)} MB`);
 const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 const date = (d) => new Date(`${d}T12:00`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-let api, onDone, polling = false, camera = null; // camera: la elegida, que no tiene ruta que escribir
+let api, onDone, shots = [], warning = '', polling = false, camera = null; // camera: la elegida, que no tiene ruta que escribir
+
+// Ritmo de los últimos segundos: el del principio engaña, y el cable no va siempre igual.
+const SPAN = 20_000;
+let pace = [];
+/** Cuánto queda, o '' si aún no se puede saber. */
+export function remaining(samples, total) {
+  const a = samples[0], b = samples.at(-1);
+  if (!a || b.at - a.at < 3000 || b.bytes <= a.bytes) return '';
+  const s = (total - b.bytes) * (b.at - a.at) / (b.bytes - a.bytes) / 1000;
+  return s < 60 ? tr('Queda menos de un minuto') : tr`Quedan unos ${Math.ceil(s / 60)} min`;
+}
 
 const label = (c) => (c.camera ? tr`${c.name} (por cable)` : c.path);
 /** Lo encontrado vale para el origen y el destino con los que se buscó. */
@@ -68,9 +79,9 @@ function drawDays(s) {
   $('i-more').hidden = !again;
   $('i-more').querySelector('span').textContent = tr`Traer también ${plural(again, tr('foto que ya importaste y falta'), tr('fotos que ya importaste y faltan'))} en este destino (${size(sum('againBytes'))})`;
   const nothing = !rows.length || sum('fresh') ? '' : again ? tr('No hay fotos nuevas: ya importaste todas. Si las quieres también aquí, marca la casilla.') : tr('No hay nada que importar: todas las fotos están ya en el destino.');
-  const left = others ? tr`Ojo: no se copian otros archivos de la tarjeta (${others}). Guárdalos aparte antes de formatearla.` : '';
+  warning = others ? tr`Ojo: no se copian otros archivos de la tarjeta (${others}). Guárdalos aparte antes de formatearla.` : '';
   const found = rows.length ? tr`He encontrado ${s.found.raf.toLocaleString(locale)} RAF y ${s.found.jpg.toLocaleString(locale)} JPG.` : '';
-  message([found, nothing, left].filter(Boolean).join(' '), !!left);
+  message([found, nothing, warning].filter(Boolean).join(' '), !!warning);
   count();
 }
 
@@ -91,14 +102,24 @@ function draw(s) {
   $('i-see').hidden = s.phase !== 'done' || !s.copied;
   $('i-cancel').hidden = $('i-progress').hidden = !busy;
   if (s.phase === 'reading') { $('i-progress').max = s.total || 1; $('i-progress').value = s.done; message(s.total ? tr`Leyendo fechas: ${s.done} de ${s.total}` : tr`Buscando fotos: ${s.done}`); }
-  if (s.phase === 'copying') { $('i-progress').max = s.totalBytes; $('i-progress').value = s.bytes; message(tr`Copiando y verificando: ${s.done} de ${s.total} archivos, ${size(s.bytes)} de ${size(s.totalBytes)}`); }
+  if (s.phase === 'copying') { $('i-progress').max = s.totalBytes; $('i-progress').value = s.bytes; 
+    const at = Date.now();
+    pace = [...pace.filter((x) => at - x.at < SPAN && x.bytes <= s.bytes), { at, bytes: s.bytes }];
+    message([tr`Copiando y verificando: ${s.done} de ${s.total} archivos, ${size(s.bytes)} de ${size(s.totalBytes)}`, remaining(pace, s.totalBytes)].filter(Boolean).join('. '));
+  } else pace = [];
   if (s.phase === 'ready') drawDays(s);
   if (s.phase === 'failed') message(s.error, true);
   if (s.phase === 'done') {
     const lines = [`${plural(s.copied, tr('archivo copiado y verificado'), tr('archivos copiados y verificados'))}.`];
+    if (s.left) lines.push(tr`Quedan ${plural(s.left, tr('foto nueva'), tr('fotos nuevas'))} de otros días sin importar.`);
+    else if (!s.pending) lines.push(tr('No quedan fotos nuevas por importar.'));
     if (s.pending) lines.push(tr`${s.cancelled ? tr('Cancelado. ') : s.aborted ? tr('Detenido por errores seguidos. ') : ''}Quedan ${s.pending} sin copiar: vuelve a buscar fotos para continuar.`);
     if (s.errors.length) lines.push(tr`Errores: ${s.errors.slice(0, 5).join('; ')}`);
-    message(lines.join(' '), s.pending > 0);
+    // Antes de formatear importa tanto como al empezar.
+    if (warning) lines.push(warning);
+    message(lines.join(' '), s.pending > 0 || !!warning);
+    shots = s.shots;
+    $('i-see').textContent = tr`Ver ${plural(shots.length, tr('foto'), tr('fotos'))}`;
   }
 }
 
@@ -119,6 +140,7 @@ async function poll() {
 
 export function setupImport(options) {
   ({ api, onDone } = options);
+  $('i-see').onclick = () => options.onSee(shots);
   const open = action(async () => {
     $('i-dest').value = localStorage.getItem('import-dest') ?? $('path').value;
     $('i-backup').value = localStorage.getItem('import-backup') ?? '';
