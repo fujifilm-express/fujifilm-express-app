@@ -42,7 +42,7 @@ impl Response {
     pub fn error(status: u16, message: &str) -> Self {
         Self::json(status, &json!({ "error": message }))
     }
-    fn json(status: u16, v: &Value) -> Self {
+    pub fn json(status: u16, v: &Value) -> Self {
         Self {
             status,
             kind: "application/json",
@@ -68,6 +68,7 @@ macro_rules! files { ($($name:literal),* $(,)?) => { &[$(($name, include_bytes!(
 const DESKTOP: &[(&str, &[u8])] = files![
     "index.html",
     "app.js",
+    "window-bar.js",
     "i18n.js",
     "en.js",
     "options.js",
