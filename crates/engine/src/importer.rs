@@ -327,6 +327,10 @@ impl Importer {
         let mut photos = photos?;
         let by_cable = matches!(source, Source::Camera(_));
 
+        // Con dos tarjetas en la cámara, así se ve si han aparecido las dos.
+        let files = || photos.iter().flat_map(|p| &p.files);
+        let raf = files().filter(|f| exif::is_raf(Path::new(&f.name))).count();
+        let found = json!({ "raf": raf, "jpg": files().count() - raf });
         let mut taken = HashSet::new(); // para dos fotos distintas con el mismo nombre
         for p in photos.iter_mut() {
             {
@@ -384,7 +388,7 @@ impl Importer {
                 .collect(),
         });
         Ok(Phase::Ready(
-            json!({ "phase": "ready", "days": rows, "others": others }),
+            json!({ "phase": "ready", "days": rows, "found": found, "others": others }),
         ))
     }
 

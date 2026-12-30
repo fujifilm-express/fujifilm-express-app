@@ -68,7 +68,8 @@ function drawDays(s) {
   $('i-more').querySelector('span').textContent = `Traer también ${plural(again, 'foto que ya importaste y falta', 'fotos que ya importaste y faltan')} en este destino (${size(sum('againBytes'))})`;
   const nothing = !rows.length || sum('fresh') ? '' : again ? 'No hay fotos nuevas: ya importaste todas. Si las quieres también aquí, marca la casilla.' : 'No hay nada que importar: todas las fotos están ya en el destino.';
   const left = others ? `Ojo: no se copian otros archivos de la tarjeta (${others}). Guárdalos aparte antes de formatearla.` : '';
-  message([nothing, left].filter(Boolean).join(' '), !!left);
+  const found = rows.length ? `He encontrado ${s.found.raf.toLocaleString('es')} RAF y ${s.found.jpg.toLocaleString('es')} JPG.` : '';
+  message([found, nothing, left].filter(Boolean).join(' '), !!left);
   count();
 }
 

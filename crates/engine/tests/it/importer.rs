@@ -267,12 +267,14 @@ fn photos_come_from_the_camera_with_the_same_guarantees() {
             &s["phase"],
             &s["days"][0]["day"],
             &s["days"][0]["fresh"],
+            &s["found"],
             &s["others"]
         ),
         (
             &json!("ready"),
             &json!("2026-11-02"),
             &json!(2),
+            &json!({ "raf": 1, "jpg": 2 }),
             &json!({ "MOV": 1 })
         ),
         "{s}"
@@ -305,6 +307,11 @@ fn photos_come_from_the_camera_with_the_same_guarantees() {
     assert_eq!(
         (&s["days"][0]["fresh"], &s["days"][0]["known"]),
         (&json!(0), &json!(2))
+    );
+    assert_eq!(
+        s["found"],
+        json!({ "raf": 1, "jpg": 2 }),
+        "también las que ya están"
     );
     put(&card.join("DCIM/100_FUJI/DSCF1.RAF"), &raw);
     let b = json!({ "source": card, "dest": dest });
