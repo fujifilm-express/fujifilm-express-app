@@ -7,15 +7,14 @@
 <body data-tab="photos">
 <header>
   <h1><svg class="logo" viewBox="0 0 1736 256" role="img" aria-label="Fujifilm Express"><g class="mark"><path d="M190.0 128.0L39.5 214.9A124 124 0 0 0 247.5 161.2Z"/><path d="M97.0 181.7L97.0 7.9A124 124 0 0 0 39.5 214.9Z"/><path class="hot" d="M97.0 74.3L247.5 161.2A124 124 0 0 0 97.0 7.9Z"/></g><path class="word" d="M296 56H392.2L392.2 78.3H322.5L322.5 116H382.9L383 138.4H322.6L322.5 192H296.1ZM408.2 170 408 95.2H433.6L433.7 163.6L440.3 170.2H455.4L474.9 150.8L474.8 95.2H500.5L500.4 192H476.7L476.7 175.5L460 192H429.9ZM522.3 75 522.3 62.6 531.2 53.7H544.6L553.5 62.6L553.7 75.4L544.9 84H531.1ZM496 212.6H518.4L525.2 205.8L525.1 95.2H550.7L550.8 215.5L531.9 234.4H496ZM576.1 75 576 62.6 585.1 53.7H598.5L607.3 62.6L607.4 75.4L598.8 84H585ZM579 95.2H604.7L604.6 192H579ZM641.5 116.8H624L624.1 95.2H641.6L641.4 74.5L659.6 56.4H696.9L696.9 77.6H672.3L666.8 83L666.8 95.2H696.9L696.9 116.8H667.1L667.2 192H641.5ZM704.1 75 704 62.6 713.1 53.7H726.5L735.3 62.6L735.4 75.4L726.8 84H713ZM707 95.2H732.7L732.6 192H707ZM760.2 53.3H785.9L785.6 192H760ZM808 95.2H831.7L831.6 111.2L847.5 95.2H871.2L884.4 108.7L897.6 95.2H930.4L952.9 117.8L952.7 192H927.1L927.1 123.8L920.5 117H904.4L894.1 127.3L894.1 192H869.2L869.2 123.4L863 117H852.1L833.6 135.7L833.6 192H808Z"/><path class="word hot" d="M1008 56H1106.1L1106.2 78.3H1034.5L1034.5 112.7H1100.6L1100.6 134.7H1034.5L1034.5 169.7H1106.1L1106.2 192H1008.1ZM1184.5 192 1163.1 162.5 1141.7 192H1112L1148.2 142.8L1113 95.2H1141.2L1161.5 123.6L1182 95.2H1211.7L1176.6 143.2L1212.6 192ZM1224 95.2H1247.7L1247.7 109.4L1261.9 95.2H1297.8L1319.5 117L1319.4 173.7L1301.3 192H1263.6L1249.7 180.3L1249.7 233.2H1224ZM1287 170.2 1293.7 163.4 1293.9 123.8 1287.1 117H1265.1L1249.7 132.7L1249.8 156.4L1265 170.2ZM1344 95.2H1367.7L1367.7 111.4L1383.3 95.2H1410.9L1410.8 117H1389.3L1369.5 137.2L1369.6 192H1344ZM1424.1 170.6 1424 113.9 1442.7 95.2H1497.1L1518.8 117L1518.8 152.2H1449.8L1449.8 164.6L1456 171H1487.5L1493.4 165L1493.3 159.9H1518.6L1518.6 174.5L1501.3 192H1445.3ZM1493.1 134.3 1493.2 123 1486.6 116.2H1456.5L1449.9 123L1449.7 134.3ZM1536.1 171.4 1536 161.1H1561.3L1561.2 166.5L1565.5 171H1597L1601.3 166.5L1601.2 158.2L1596.8 153.5H1556.6L1536.6 133.5L1536.7 112.3L1553.7 95.2H1604.2L1624.6 115.8L1624.5 126.1H1599.2L1599.2 120.7L1594.9 116.2H1566.2L1561.9 120.7L1562.1 128.3L1566.4 132.9H1606.6L1626.7 152.9L1626.6 174.9L1609.6 192H1556.4ZM1640.1 171.4 1640 161.1H1665.3L1665.2 166.5L1669.5 171H1701L1705.3 166.5L1705.2 158.2L1700.8 153.5H1660.6L1640.6 133.5L1640.7 112.3L1657.7 95.2H1708.2L1728.6 115.8L1728.5 126.1H1703.2L1703.2 120.7L1698.9 116.2H1670.2L1665.9 120.7L1666.1 128.3L1670.4 132.9H1710.6L1730.7 152.9L1730.6 174.9L1713.6 192H1660.4Z"/></svg></h1>
-  <nav id="tabs" aria-label="Secciones"><button data-tab="photos" aria-current="page">Biblioteca</button><button data-tab="camera" aria-current="false">Cámara</button><button data-tab="layouts" aria-current="false">Layouts</button></nav>
+  <nav id="tabs" aria-label="Secciones"><button id="import" class="step" data-tab="import" aria-current="false">Importar</button><button class="step" data-tab="photos" aria-current="page">Biblioteca</button><button class="step" data-tab="retouch" aria-current="false">Retocar</button><button class="step" data-tab="layouts" aria-current="false">Montar</button><button class="step" data-tab="export" aria-current="false">Exportar</button><button data-tab="camera" aria-current="false">Cámara</button></nav>
   <button id="folder" data-icon="folder" data-menu="menu-folder">Abrir carpeta</button>
   <span id="status" role="status"></span>
   <button id="import-now" hidden></button>
-  <button id="export" hidden></button>
   <button id="phone" class="quiet" data-icon="phone" aria-label="Usar en el móvil"></button>
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
-<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="safety">Copias de seguridad</button></div>
+<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="export" hidden></button><button type="button" id="safety">Copias de seguridad</button></div>
 <main>
   <aside id="side">
     <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
@@ -52,19 +51,17 @@
       <form id="sel-tag"><input id="sel-tag-name" list="tag-names" maxlength="80" aria-label="Etiqueta" placeholder="Etiqueta"><button data-icon="plus" aria-label="Etiquetar"></button></form>
       <select id="sel-look" aria-label="Aplicar un retoque" hidden></select><button id="sel-undo" data-icon="undo" aria-label="Deshacer el retoque" title="Deshacer el retoque" hidden></button>
       <button id="sel-send" title="Enviar a Lightroom o Capture One">Editor</button>
-      <button id="sel-export">Exportar</button>
-      <button id="sel-canvas">Lienzo</button>
-      <button id="sel-layout">Layout</button>
       <button id="sel-remove" hidden>Quitar del álbum</button>
+      <button id="sel-retouch">Retocar</button>
+      <button id="sel-mount">Montar</button>
+      <button id="sel-export">Exportar</button>
       <button id="sel-clear" aria-label="Cancelar selección" title="Cancelar selección" data-icon="close"></button>
     </div>
     <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
   </div>
 </main>
-<section id="cam" hidden>
-  <nav id="cam-nav" aria-label="Cámara"><button id="import" data-pane="importer">Importar fotos</button><button data-pane="book">Recetas</button><button id="plan" data-pane="planner">C1–C7</button><button id="k-open" data-pane="camera">Recetas por USB</button><button id="w-open" data-pane="xraw">X RAW Studio</button></nav>
-<div id="importer" class="pane page" hidden>
-  <div class="bar"><h2>Importar fotos</h2></div>
+<div id="importer" class="page" hidden>
+  <div class="bar"><h2>Importar</h2></div>
   <div id="i-cards"></div>
   <form id="i-form" class="block">
     <label>Tarjeta o cámara<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
@@ -78,6 +75,29 @@
   <progress id="i-progress" hidden></progress>
   <div class="row"><button id="i-start" class="main" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button> <button id="i-see" class="main" hidden></button></div>
 </div>
+<div id="exporter" class="page" hidden>
+  <div class="bar"><h2>Exportar</h2></div>
+  <div id="x-chosen"></div>
+  <form id="x-form" class="block">
+    <div id="x-kinds" class="choices"><button type="button" class="choice" data-kind="net" data-icon="phone"><strong>Redes</strong><span>A su medida y nítidas</span></button><button type="button" class="choice" data-kind="print" data-icon="print"><strong>Imprimir</strong><span>En papel, a 300 ppp</span></button><button type="button" class="choice" data-kind="full" data-icon="photo"><strong>Original</strong><span>Para archivo o editar</span></button></div>
+    <label data-for="net">Para<select id="x-net"><option value="post">Publicación de Instagram</option><option value="story">Historia o reel</option><option value="web">WhatsApp o web</option></select></label>
+    <div id="x-tall" class="row warn"><span></span><button type="button" id="x-frame">Ponerles marco</button></div>
+    <div class="two" data-for="print"><label>Papel<select id="x-paper"><option value="100x150">10 × 15 cm</option><option value="130x180">13 × 18 cm</option><option value="150x200">15 × 20 cm</option><option value="200x300">20 × 30 cm</option><option value="300x400">30 × 40 cm</option><option value="210x297">A4</option><option value="297x420">A3</option></select></label>
+      <label>Foto<select id="x-fit"><option value="whole">Entera</option><option value="frame">Entera, con marco blanco</option><option value="cover">Llenar el papel (recorta)</option></select></label></div>
+    <div class="two" data-for="full"><label>Tamaño<select id="x-size"><option value="">Completo</option><option value="3000">3000 px de lado largo</option><option value="2048">2048 px de lado largo</option></select></label>
+      <label>Calidad<select id="x-quality"><option value="98">Máxima</option><option value="92" selected>Alta</option><option value="82">Ligera</option></select></label></div>
+    <div class="with"><label>Carpeta<input id="x-dest" spellcheck="false" required></label><button type="button" data-pick="x-dest" hidden>Elegir…</button></div>
+    <p id="x-status" role="status"></p>
+    <div class="foot"><button type="button" id="x-folder" data-open="x-dest" hidden>Abrir carpeta</button><button type="button" id="x-stop" hidden>Detener</button><button id="x-start" class="main">Exportar</button></div>
+  </form>
+  <section id="x-last" hidden><h2>Últimas</h2><div id="x-recent"></div></section>
+</div>
+<div id="no-retouch" class="page" hidden>
+  <div class="bar"><h2>Retocar</h2></div>
+  <div class="carry none"><strong>Ninguna foto elegida</strong><button type="button" id="r-pick-photos">Elegir fotos</button></div>
+</div>
+<section id="cam" hidden>
+  <nav id="cam-nav" aria-label="Cámara"><button data-pane="book">Recetas</button><button id="plan" data-pane="planner">C1–C7</button><button id="k-open" data-pane="camera">Recetas por USB</button><button id="w-open" data-pane="xraw">X RAW Studio</button></nav>
 <div id="book" class="pane page" hidden>
   <div class="bar"><h2>Recetas</h2><button id="from-camera">Traer de la cámara</button><button id="new" class="main" data-icon="plus">Nueva</button></div>
   <div id="cards"></div>
@@ -125,8 +145,11 @@
 </section>
 <section id="layouts" hidden>
   <div id="y-list" class="page">
-    <div class="bar"><h2>Layouts</h2><span id="y-message" role="status"></span><button id="y-new" class="main" data-icon="plus">Nuevo layout</button></div>
-    <p id="y-none" class="how" hidden>Páginas para un carrusel o una historia, con las fotos de tu biblioteca.</p>
+    <div class="bar"><h2>Montar</h2><span id="y-message" role="status"></span></div>
+    <div id="y-chosen"></div>
+    <div class="choices"><button type="button" id="y-framed" class="choice" data-icon="whole"><strong>Foto con marco</strong><span>Una a una, o hasta cuatro juntas</span></button><button type="button" id="y-new" class="choice" data-icon="pages"><strong>Layout</strong><span>Carrusel, historia o collage</span></button></div>
+    <h2>Tus layouts</h2>
+    <p id="y-none" class="how" hidden>Los que crees se guardan aquí.</p>
     <div id="y-grid"></div>
   </div>
   <div id="y-editor" hidden>
@@ -184,8 +207,8 @@
     <div id="l-versions" role="group" aria-label="Versiones" hidden></div>
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
-    <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-export">Exportar</button><button id="l-canvas">Lienzo</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>
-    <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-layout">Nuevo layout</button><button type="button" id="l-dark">Cambiar simulación</button><button type="button" id="l-camera">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button></div>
+    <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-mount">Montar</button><button id="l-export">Exportar</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>
+    <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-canvas">Foto con marco</button><button type="button" id="l-layout">Nuevo layout</button><button type="button" id="l-dark">Cambiar simulación</button><button type="button" id="l-camera">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button></div>
     <p id="l-message" role="status"></p>
     <div id="l-albums" class="chips"></div><div id="l-tags" class="chips"></div>
     <div id="l-add"><select id="l-album" aria-label="Añadir a un álbum"></select><form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Etiqueta…"></form></div>
@@ -297,16 +320,6 @@
     <form id="dk-form"><div class="with"><label>Carpeta<input id="dk-dest" spellcheck="false" required></label><button type="button" data-pick="dk-dest" hidden>Elegir…</button></div>
       <button type="button" id="dk-reset" class="quiet">Volver a la toma</button></form></div>
   <div id="dk-strip" role="group" aria-label="Versiones reveladas" hidden></div>
-</dialog>
-<dialog id="exporter" class="modal">
-  <form id="x-form">
-    <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar" data-icon="close"></button></div>
-    <div class="with"><label>Carpeta<input id="x-dest" spellcheck="false" required></label><button type="button" data-pick="x-dest" hidden>Elegir…</button></div>
-    <label>Tamaño<select id="x-size"><option value="">Completo</option><option value="2048">2048 px de lado largo</option><option value="1350">1350 px de lado largo</option></select></label>
-    <label>Calidad<select id="x-quality"><option value="98">Máxima</option><option value="92" selected>Alta</option><option value="82">Ligera</option></select></label>
-    <p id="x-status" role="status"></p>
-    <div class="foot"><button type="button" id="x-folder" data-open="x-dest" hidden>Abrir carpeta</button><button id="x-start" class="main">Exportar</button></div>
-  </form>
 </dialog>
 <dialog id="sender" class="modal">
   <div class="bar"><h2 id="d-title"></h2><button id="d-close" aria-label="Cerrar" data-icon="close"></button></div>

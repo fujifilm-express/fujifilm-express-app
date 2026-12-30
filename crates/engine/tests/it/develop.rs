@@ -175,6 +175,43 @@ fn an_export_keeps_the_shot_data_and_the_original() {
     assert_eq!(fs::read(root.join("A.RAF")).unwrap(), original);
 }
 #[test]
+fn an_export_fits_the_networks_or_the_paper() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    put(&root.join("A.jpg"), &quadrants(None)); // 300 × 200
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let go = |mut extra: Value| {
+        extra["id"] = id.clone();
+        extra["dest"] = json!(out);
+        extra["root"] = json!(root);
+        call(&app, "POST", "/api/export-jpeg", extra)
+    };
+    let size = |v: &Value| (v["width"].as_u64().unwrap(), v["height"].as_u64().unwrap());
+    let (_, small) = go(json!({ "box": [240, 1000], "crisp": true }));
+    assert_eq!(size(&small), (240, 160));
+    let (_, same) = go(json!({ "box": [1080, 1440] }));
+    assert_eq!(size(&same), (300, 200), "nunca amplía");
+
+    // 10 × 15 a 300 ppp, apaisado como la foto; el mismo papel da igual cómo se escriba.
+    for paper in [json!([100, 150]), json!([150, 100])] {
+        let (_, r) = go(json!({ "paper": paper, "fit": "cover" }));
+        assert_eq!((size(&r), &r["ppi"]), ((1772, 1181), &json!(51)));
+    }
+    let (_, r) = go(json!({ "paper": [150, 150], "fit": "whole" }));
+    let copy = fs::read(out.join(r["name"].as_str().unwrap())).unwrap();
+    assert_eq!(copy[13..18], [1, 1, 44, 1, 44], "300 puntos por pulgada");
+    let img = develop::develop(&copy, None, usize::MAX).unwrap();
+    assert_eq!((img.w, img.h), (1772, 1772));
+    assert!(img.px[..3].iter().all(|v| *v > 250), "lo que sobra, blanco");
+    for bad in [
+        json!({ "paper": [100, 1500], "fit": "cover" }),
+        json!({ "paper": [100, 150] }),
+        json!({ "box": [10, 10] }),
+    ] {
+        assert_eq!(go(bad).0, 400);
+    }
+}
+#[test]
 fn the_full_view_is_the_camera_jpeg_or_its_edit() {
     let d = tempfile::tempdir().unwrap();
     let (root, app) = (

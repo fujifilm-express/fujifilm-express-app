@@ -8,7 +8,7 @@ import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, 
 import { setupPhone } from './phone-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf, outLabel } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
-import { openRetouch, useLooks } from './retouch-view.js';
+import { leaveDocked, openRetouch, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
 import { setupLooks } from './looks-view.js';
 import { nearby } from './film-strip.js';
@@ -26,13 +26,15 @@ import { setupBackup } from './backup-view.js';
 import { setupZoom } from './loupe-zoom.js';
 import { setupCompare } from './compare-view.js';
 import { setupLayoutExport } from './layout-export.js';
+import { setupExport } from './export-view.js';
+import { drawChosen } from './chosen.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupIcons();
 setupMenus();
 setupLanguage($('u-lang'));
-const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1, series: new Map(), unfolded: new Set() };
+const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1, series: new Map(), unfolded: new Set(), work: null, focus: null, follow: false };
 
 async function api(url, body) {
   const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -166,7 +168,11 @@ function render() {
   $('grid').replaceChildren(...cells);
   if (!state.shown.length) {
     const none = el('div', 'empty', state.photos.length ? tr('Ninguna foto coincide.') : state.root ? tr('Aquí no hay RAF ni JPEG.') : tr('Los originales no se modifican.'));
-    if (!state.root) none.prepend(Object.assign(el('button', 'main', tr('Abrir carpeta')), { type: 'button', onclick: () => $('folder').click() }));
+    if (!state.root) {
+      const row = el('div', 'row');
+      row.append(Object.assign(el('button', 'main', tr('Abrir carpeta')), { type: 'button', onclick: () => $('folder').click() }), Object.assign(el('button', '', tr('Importar de la cámara')), { type: 'button', onclick: () => showTab('import') }));
+      none.prepend(row);
+    }
     $('grid').append(none);
   }
   $('grid').scrollTop = scroll;
@@ -478,7 +484,8 @@ const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { awa
 const beside = (list, p, d) => { const i = list.findIndex((x) => x.id === p.id); return i < 0 ? undefined : list[i + d]; };
 const inGallery = { list: () => state.shown, moved: (p) => { state.current = state.shown.indexOf(p); drawLoupe(); } };
 /** `list`: entre qué fotos se pasa con las flechas. `moved`, al pasar a otra; `kept`, tras guardar. */
-const retouch = (p, { list, moved, kept }) => openRetouch({
+const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
+  step,
   name: p.name, url: src(p, 'base'), current: p.edit,
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); await kept?.(); },
   find: async (what) => {
@@ -489,7 +496,7 @@ const retouch = (p, { list, moved, kept }) => openRetouch({
   go: {
     can: (d) => !!beside(list(), p, d),
     strip: () => nearby(list(), list().findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
-    to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); retouch(next, { list, moved, kept }); },
+    to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); return retouch(next, { list, moved, kept, step }); },
   },
 });
 $('l-retouch').onclick = inLoupe((p) => retouch(p, inGallery));
@@ -542,75 +549,76 @@ $('sel-undo').onclick = guard(async () => {
   say(tr('Retoque deshecho'));
 });
 
-let exporting = null; // fotos por exportar mientras el diálogo está abierto
-function openExport(photos) {
-  exporting = photos;
-  $('x-dest').value = exportFolder();
-  $('x-title').textContent = photos.length === 1 ? tr`Exportar ${photos[0].name}` : tr`Exportar ${photos.length} fotos`;
-  $('x-status').textContent = '';
-  $('x-start').disabled = false;
-  $('x-folder').hidden = true;
-  $('exporter').showModal();
-}
-$('l-export').onclick = inLoupe((p) => openExport([p]));
-$('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }).then((r) => { fresh = false; return r; }) });
 let fresh = true; // falso si un lienzo ha exportado fotos y la galería aún no lo sabe
 $('canvas').addEventListener('close', guard(async () => { if (fresh) return; fresh = true; await load(); }));
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
-$('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
-const layouts = setupLayouts({ api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, done: load, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
-const SECTIONS = { photos: document.querySelector('main'), camera: $('cam'), layouts: $('layouts') };
+/** Las fotos que pasan de un paso al siguiente: la que se tenía en grande, las marcadas o la que se estaba retocando. */
+function chosen() {
+  const ids = state.work ?? (state.selected.size ? [...state.selected] : state.follow && state.focus ? [state.focus] : []);
+  if (!ids.length) return [];
+  const wanted = new Set(ids), at = new Map(state.shown.map((p, i) => [p.id, i]));
+  return state.photos.filter((p) => wanted.has(p.id)).sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+}
+const change = () => showTab('photos');
+const layouts = setupLayouts({ chosen, api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, done: load, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
+const exporter = setupExport({ api, state, src, chosen, change, say, frame: (photos) => openLayout(photos), folder: () => exportFolder(), done: () => load() });
+const SECTIONS = { import: $('importer'), photos: document.querySelector('main'), retouch: $('no-retouch'), layouts: $('layouts'), export: $('exporter'), camera: $('cam') };
 const PANES = {
-  importer: () => importing.open(),
   book: () => drawBook(state, { show: showRecipe, src }),
   planner: async () => drawPlanner(await api('/api/slots')),
   camera: () => camera.open(),
   xraw: (photo) => openXraw(photo),
 };
-let pane = 'importer';
+let pane = 'book';
 /** Las recetas salen de la biblioteca: se vuelven a pintar cuando esta cambia. */
 function refresh() { if (document.body.dataset.tab === 'camera' && pane === 'book') PANES.book(); }
-/** Cambia de sección. En Cámara, `part` elige el apartado; si no, sigue en el último. */
+/** Retocar entre las fotos elegidas o, si no hay, entre las que enseña la biblioteca, por donde se iba. */
+function startRetouch() {
+  const some = chosen(), ids = new Set((some.length > 1 || state.work ? some : state.selected.size ? some : state.shown).map((p) => p.id));
+  const order = [...ids], list = () => { const now = new Map(state.photos.filter((p) => ids.has(p.id)).map((p) => [p.id, p])); return order.map((id) => now.get(id)).filter(Boolean); };
+  const all = list(), p = all.find((x) => x.id === state.focus) ?? all[0];
+  if (!p) return;
+  const moved = (x) => { state.focus = x.id; state.follow = true; };
+  moved(p);
+  return retouch(p, { list, moved, step: true });
+}
+function drawMount() { drawChosen($('y-chosen'), chosen(), { src, change }); }
+const STEPS = {
+  import: () => importing.open(),
+  photos: () => { state.work = null; state.follow = false; render(); }, // por si C1–C7 ha cambiado
+  retouch: startRetouch,
+  layouts: async () => { drawMount(); await layouts.sync(); },
+  export: () => exporter.open(),
+  camera: (photo) => guard(PANES[pane])(photo),
+};
+/** Cambia de paso. En Cámara, `part` elige el apartado; si no, sigue en el último. */
 async function showTab(name, part, photo = null) {
   if (name !== 'layouts' && layouts.editing() && !await layouts.leave()) return;
+  if (document.body.dataset.tab === 'retouch' && !await leaveDocked()) return;
   document.body.dataset.tab = name;
   for (const [k, box] of Object.entries(SECTIONS)) box.hidden = k !== name;
   for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === name ? 'page' : 'false');
-  if (name === 'photos') render(); // por si C1–C7 ha cambiado
-  else if (!state.scanning) say('');
-  if (name === 'layouts') await layouts.sync();
-  if (name !== 'camera') return;
-  pane = part ?? pane;
-  for (const b of $('cam-nav').children) { $(b.dataset.pane).hidden = b.dataset.pane !== pane; b.setAttribute('aria-current', b.dataset.pane === pane ? 'page' : 'false'); }
-  await guard(PANES[pane])(photo);
+  if (name !== 'photos' && !state.scanning) say('');
+  if (name === 'camera') {
+    pane = part ?? pane;
+    for (const b of $('cam-nav').children) { $(b.dataset.pane).hidden = b.dataset.pane !== pane; b.setAttribute('aria-current', b.dataset.pane === pane ? 'page' : 'false'); }
+  }
+  await STEPS[name](photo);
 }
+/** Lleva a un paso la foto que está en grande. */
+const send = (name) => inLoupe((p) => { state.work = [p.id]; $('loupe').close(); return showTab(name); });
+$('l-mount').onclick = send('layouts');
+$('l-export').onclick = send('export');
+$('r-pick-photos').onclick = change;
+for (const [id, name] of [['sel-retouch', 'retouch'], ['sel-mount', 'layouts'], ['sel-export', 'export']]) $(id).onclick = () => showTab(name);
+$('y-framed').onclick = () => { const photos = chosen(); if (photos.length) return openLayout(photos); return change().then(() => say(tr('Marca las fotos y pulsa Montar'))); };
 for (const b of $('cam-nav').children) b.onclick = () => showTab('camera', b.dataset.pane);
-$('import-now').onclick = () => showTab('camera', 'importer');
+$('import-now').onclick = () => showTab('import');
 for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
 const startLayout = async (photos) => { await showTab('layouts'); layouts.create(photos); };
-$('sel-layout').onclick = () => startLayout(state.shown.filter((p) => state.selected.has(p.id)));
-$('l-layout').onclick = inLoupe((p) => { $('loupe').close(); return startLayout([p]); });
-$('x-close').onclick = () => $('exporter').close();
-$('exporter').onclose = () => { exporting = null; }; // cerrar detiene la tanda tras la foto en curso
-$('x-form').onsubmit = async (e) => {
-  e.preventDefault();
-  const list = exporting, dest = $('x-dest').value, lot = String(Date.now()), errors = [];
-  localStorage.setItem('export-dest', dest);
-  $('x-start').disabled = true;
-  let done = 0, last;
-  for (const p of list) {
-    if (exporting !== list) return say(tr`Exportación detenida: ${done} de ${list.length}`);
-    $('x-status').textContent = tr`Exportando ${done + errors.length + 1} de ${list.length}…`;
-    try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, quality: Number($('x-quality').value), maxSize: Number($('x-size').value) || null, lot }); done++; }
-    catch (err) { errors.push(`${p.name}: ${err.message}`); if (!done) break; }
-  }
-  $('x-start').disabled = false;
-  $('x-folder').hidden = !done;
-  if (done) load().catch((err) => say(err.message)); // ya constan como exportadas
-  $('x-status').textContent = errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
-};
+$('l-layout').onclick = inLoupe((p) => { state.work = [p.id]; $('loupe').close(); return startLayout([p]); });
 const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }),
   // Lo recién importado, sin nada más que lo tape.
   onSee: (shots) => {
@@ -735,7 +743,7 @@ const step = (n) => { if (state.shown[state.current + n]) { state.current += n; 
 $('l-before').onclick = () => step(-1);
 $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
-  if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
+  if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) step(move);

@@ -6,7 +6,22 @@ export const FORMATS = [
   { id: 'square', label: tr('Cuadrado 1:1'), w: 1080, h: 1080 },
   { id: 'wide', label: tr('Horizontal 5:4'), w: 1350, h: 1080 },
   { id: 'story', label: tr('Historia o reel 9:16'), w: 1080, h: 1920 },
+  // En papel, a 300 puntos por pulgada.
+  { id: 'p10', label: tr('Papel 10 × 15 cm'), w: 1181, h: 1772, print: true },
+  { id: 'p13', label: tr('Papel 13 × 18 cm'), w: 1535, h: 2126, print: true },
+  { id: 'p20', label: tr('Papel 20 × 30 cm'), w: 2362, h: 3543, print: true },
+  { id: 'a4', label: tr('Papel A4'), w: 2480, h: 3508, print: true },
+  { id: 'a4h', label: tr('Papel A4 apaisado'), w: 3508, h: 2480, print: true },
 ];
+/** Las medidas para un desplegable, por destino. */
+export function formatOptions() {
+  const group = (label, print) => {
+    const g = Object.assign(document.createElement('optgroup'), { label });
+    g.append(...FORMATS.filter((f) => !!f.print === print).map((f) => new Option(print ? f.label : `${f.label} (${f.w} × ${f.h})`, f.id)));
+    return g;
+  };
+  return [group(tr('Redes'), false), group(tr('Imprimir'), true), new Option(tr('Otra medida…'), 'own')];
+}
 // Disposiciones: cuadrícula y qué ocupa cada foto en ella (columna, fila, ancho y alto).
 export const LAYOUTS = [
   { id: 'one', label: tr('Una foto'), cols: 1, rows: 1, cells: [[0, 0, 1, 1]] },

@@ -104,8 +104,8 @@ impl Library {
         ))
     }
 
-    /// El JPEG de algo exportado, tal cual o en pequeño.
-    pub fn exported(&self, id: &str, small: bool) -> Result<Vec<u8>> {
+    /// Dónde quedó algo exportado, si sigue ahí.
+    pub fn export_file(&self, id: &str) -> Result<PathBuf> {
         let gone = || Error::status(404, "Ese JPEG ya no está en su carpeta");
         let file: PathBuf = self
             .db()
@@ -115,7 +115,16 @@ impl Library {
             .optional()?
             .ok_or_else(gone)?
             .into();
-        let m = file.metadata().map_err(|_| gone())?;
+        if file.is_file() {
+            Ok(file)
+        } else {
+            Err(gone())
+        }
+    }
+    /// El JPEG de algo exportado, tal cual o en pequeño.
+    pub fn exported(&self, id: &str, small: bool) -> Result<Vec<u8>> {
+        let file = self.export_file(id)?;
+        let m = file.metadata()?;
         if !small {
             return Ok(fs::read(&file)?);
         }

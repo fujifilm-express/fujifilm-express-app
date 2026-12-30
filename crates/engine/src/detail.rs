@@ -128,6 +128,13 @@ pub(crate) fn apply(img: &mut Rgb, e: &Edit, long: usize) {
         });
 }
 
+/// El último toque de nitidez de una foto ya reducida a su tamaño de salida: encogerla la ablanda.
+pub(crate) fn crisp(img: &mut Rgb) {
+    let mut e = Edit::new();
+    e.insert("sharpen".into(), 25.into());
+    apply(img, &e, (0.6 / FINE) as usize); // radio fijo, de poco más de medio píxel
+}
+
 /// Número de −1 a 1 siempre igual para el mismo punto de la rejilla del grano.
 fn speck(x: i32, y: i32) -> f32 {
     let h = x

@@ -1,6 +1,6 @@
 // Ventana de lienzos: de una a cuatro fotos en cada uno, con los mismos ajustes para toda la tanda.
 import { locale, tr } from './i18n.js';
-import { FORMATS, LAYOUTS, cells, cover, drag, place } from './canvas.js';
+import { FORMATS, LAYOUTS, formatOptions, cells, cover, drag, place } from './canvas.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff', layout: 'one', gap: 2 };
@@ -89,7 +89,7 @@ function sync() {
 const change = (o) => { Object.assign(settings, o); say(''); sync(); };
 const go = (n) => { if (current + n >= 0 && current + n < pages()) { current += n; sync(); } };
 
-$('c-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option(tr('Otra medida…'), 'own'));
+$('c-format').append(...formatOptions());
 $('c-format').onchange = () => {
   const f = FORMATS.find((x) => x.id === $('c-format').value);
   if (f) change({ w: f.w, h: f.h });

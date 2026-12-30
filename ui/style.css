@@ -7,12 +7,15 @@ body>header{display:flex;align-items:center;gap:var(--s2);height:48px;flex:none;
 #window button{width:46px;height:100%;border:0;border-radius:0;background:none;color:inherit}#window button:hover{background:var(--hover);color:var(--text)}#window button:last-child:hover{background:var(--fill);color:var(--text)}
 header h1{margin-right:var(--s3)}header .logo{height:32px;margin-bottom:1px}header .mark path{stroke:var(--panel)}
 #tabs{display:flex;gap:2px}
-#tabs button{background:none;border-color:transparent;color:var(--dim)}#tabs button:hover{color:var(--text)}
+body>header>button{flex:none;white-space:nowrap}#tabs button{background:none;border-color:transparent;color:var(--dim)}#tabs button:hover{color:var(--text)}
 #tabs button[aria-current=page]{background:var(--raised);color:var(--text)}
+/* Los pasos van en orden, unidos por una flecha; Cámara queda aparte. */
+#tabs .step+.step{position:relative;margin-left:18px}#tabs .step+.step::before{content:'';position:absolute;left:-14px;width:6px;height:6px;border:solid var(--edge);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#tabs button:not(.step){margin-left:var(--s4)}#tabs button:not(.step)::before{content:'';align-self:center;width:1px;height:18px;margin:0 var(--s3) 0 calc(-1*var(--s4) - var(--s2));background:var(--line)}
 #folder{margin-left:var(--s2);max-width:240px;overflow:hidden;white-space:nowrap}
-#status{flex:1;white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}
+#status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}
 #import-now,#update.new{border-color:var(--accent);color:var(--accent)}
-body:not([data-tab=photos]) :is(#folder,#export),[data-tab=camera] #import-now{display:none!important}[data-tab=layouts] #status{visibility:hidden}
+body:not([data-tab=photos]) #folder,body:is([data-tab=camera],[data-tab=import]) #import-now{display:none!important}body:is([data-tab=layouts],[data-tab=retouch],[data-tab=export]) #status{visibility:hidden}
 #open{display:flex;gap:6px;padding:var(--s1)}#open button{background:var(--raised)}#open input{width:min(420px,70vw)}
 main{flex:1;display:flex;min-height:0}
 
@@ -43,7 +46,7 @@ main{flex:1;display:flex;min-height:0}
 #filters label{margin:0}#filters select{max-width:200px}#filters .check{min-height:var(--control)}
 #active-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:0 var(--s4) var(--s2)}#active-row .chips{margin:0}#active-row .chip{background:var(--tint)}
 #grid{flex:1;overflow:auto;padding:0 var(--s4) var(--s4);display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));grid-auto-rows:max-content;gap:var(--s3);align-content:start}
-.empty{grid-column:1/-1;padding-top:var(--s4);color:var(--dim);max-width:52ch}.empty .main{display:flex;margin-bottom:var(--s3)}
+.empty{grid-column:1/-1;padding-top:var(--s4);color:var(--dim);max-width:52ch}.empty .row{margin-bottom:var(--s3)}
 .day-head{grid-column:1/-1;display:flex;align-items:center;gap:var(--s3);min-height:var(--control);margin-top:var(--s2);scroll-margin-top:0}
 .day-head h2::first-letter{text-transform:uppercase}.day-head span{color:var(--dim)}
 .day-head button{min-height:var(--small);margin-left:auto;font-size:var(--f2);opacity:0}.day-head:hover button,.day-head button:focus-visible{opacity:1}
@@ -62,7 +65,7 @@ main{flex:1;display:flex;min-height:0}
 .card.unfolded{border-top:2px solid var(--accent)}
 .fold{position:absolute;right:var(--s2);top:var(--s2);gap:5px;min-height:var(--small);padding:0 var(--s2);background:var(--glass);border-color:var(--glass-line);color:var(--ink)}.fold:hover:enabled,.fold[aria-expanded=true]{background:var(--glass);border-color:var(--accent);color:var(--accent)}.fold .ic{width:14px;height:14px}
 #selection{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:10px var(--s4);background:var(--panel);border-top:1px solid var(--accent)}
-#sel-count{margin-right:var(--s2)}#sel-tag{display:flex;gap:2px}#sel-tag input{width:130px}#selection select{max-width:170px}#sel-send{margin-left:auto}
+#sel-count{margin-right:var(--s2)}#sel-tag{display:flex;gap:2px}#sel-tag input{width:130px}#selection select{max-width:170px}#sel-retouch{margin-left:auto}
 #calendar{background:var(--bg)}#c-months{flex:1;min-height:0;overflow:auto;padding:var(--s4) var(--s5);align-content:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:26px 30px}
 
 /* Bordes que se arrastran: una franja ancha para acertar y una línea fina que solo se ve al usarla */
@@ -160,3 +163,12 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
   body>header,body>main,#cam-nav,.bar button,.help,#p-status,#p-notes,#p-table thead select{display:none!important}
   body{height:auto}#cam,#planner{display:block;padding:0;overflow:visible}.sheet{overflow:visible}#p-table{min-width:0;font-size:var(--f1)}
 }
+
+/* Montar y exportar: las fotos elegidas y qué hacer con ellas */
+.carry{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s4);padding:var(--s2) var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--r3)}.carry>strong{flex:none}.carry>button{flex:none}
+.carry.none{justify-content:space-between;max-width:760px}.thumbs{display:flex;align-items:center;gap:var(--s1);min-width:0;overflow:auto}.thumbs img{height:56px;flex:none;border-radius:var(--r1)}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--s3);max-width:760px;margin-bottom:var(--s4)}
+.choice{display:grid;grid-template-columns:auto minmax(0,1fr);justify-content:start;justify-items:start;gap:2px var(--s3);padding:var(--s3);border-radius:var(--r2);text-align:left}.choice svg{grid-row:1/3;width:24px;height:24px}.choice span{color:var(--dim);font-size:var(--f2)}
+#y-list>.choices .choice{padding:var(--s4)}#y-list>h2,#x-last>h2{margin:var(--s5) 0 var(--s3)}
+#x-recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s3)}.lot{display:block;padding:var(--s2);text-align:left}.lot img{display:block;width:100%;height:130px;margin-bottom:var(--s2);object-fit:contain}.lot span{display:block;overflow:hidden;font-size:var(--f2);text-overflow:ellipsis;white-space:nowrap}
+#retouch.docked{position:fixed;inset:49px 0 0;width:auto;height:auto}#retouch.docked .leave{display:none}#retouch.docked .topbar{padding-right:var(--s3)}

@@ -7,6 +7,7 @@ use super::{
 use crate::{
     canvas::Canvas,
     darkroom::{self, Darkroom},
+    detail,
     develop::{self, Edit, Rgb},
     editors,
     error::{Error, Result, err},
@@ -309,7 +310,8 @@ impl Library {
         }
         Ok(json!({ "ok": true }))
     }
-    /// Exporta un JPEG con el retoque aplicado y los datos de la toma. Si el nombre existe, añade _2, _3…
+    /// Exporta un JPEG con el retoque aplicado y los datos de la toma. `box` lo encaja en una medida sin recortar,
+    /// `paper` y `fit` lo ponen en una hoja a 300 ppp y `crisp` lo afina al tamaño final. Si el nombre existe, añade _2, _3…
     pub fn export_photo(&self, b: &Value) -> Result<Value> {
         let id = b["id"].as_str().unwrap_or("");
         let (file, _) = self.picture(id)?;
@@ -328,7 +330,35 @@ impl Library {
         let folder = export_folder(b)?;
         let jpeg = exif::read_jpeg(&file)?;
         let edit = self.edit(id)?;
-        let img = self.develop(id, &jpeg, edit.as_ref(), max)?;
+        let mut img = self.develop(id, &jpeg, edit.as_ref(), max)?;
+        let mut out = json!({});
+        if !b["paper"].is_null() {
+            let sheet = Canvas::sheet(b, img.w > img.h)?;
+            let hole = sheet.cells()[0];
+            let (from, to) = sheet.place(img.w, img.h, hole, (0.5, 0.5));
+            // Los píxeles de la foto que de verdad hay en cada pulgada: por debajo de 150 se nota.
+            out["ppi"] =
+                json!((from.2 as f64 / to.2 as f64 * f64::from(develop::DPI)).round() as u32);
+            let mut page = sheet.backdrop(&img)?;
+            sheet.paste(&mut page, &img, hole, (0.5, 0.5))?;
+            img = page;
+        } else if !b["box"].is_null() {
+            let side = |i: usize| {
+                b["box"][i]
+                    .as_u64()
+                    .filter(|n| (200..=20000).contains(n))
+                    .ok_or_else(|| Error::new("Tamaño no válido"))
+            };
+            let s = (side(0)? as f64 / img.w as f64).min(side(1)? as f64 / img.h as f64);
+            if s < 1. {
+                let fit = |n: usize| ((n as f64 * s).round() as usize).max(1);
+                let (w, h) = (fit(img.w), fit(img.h));
+                img = img.resized(w, h)?;
+            }
+        }
+        if b["crisp"] == json!(true) {
+            detail::crisp(&mut img);
+        }
         let data = img.jpeg(
             quality,
             true,
@@ -336,7 +366,14 @@ impl Library {
         )?;
         let name = self.publish(&folder, &stem_of(&file), &data, &b["lot"])?;
         self.mark_out([id])?;
-        Ok(json!({ "name": name, "width": img.w, "height": img.h }))
+        for (k, v) in [
+            ("name", json!(name)),
+            ("width", json!(img.w)),
+            ("height", json!(img.h)),
+        ] {
+            out[k] = v;
+        }
+        Ok(out)
     }
     /// Guarda la foto revelada por la cámara, con la conversión definitiva. No lleva el retoque de la app.
     pub fn save_developed(&self, room: &Darkroom, b: &Value) -> Result<Value> {

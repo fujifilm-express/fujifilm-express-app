@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición a fondo va allí, y aquí se resuelve lo ligero, de la tarjeta al JPEG publicado. Cada paso sale como una versión propia. Los cuatro primeros ya están publicados.
+Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición a fondo va allí, y aquí se resuelve lo ligero, de la tarjeta al JPEG publicado. Cada paso sale como una versión propia.
 
 | | Paso | Qué trae |
 |---|---|---|
@@ -11,5 +11,6 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 5 | **Retocar desde el layout** | Corregir una foto o dar el mismo estilo a todas sin salir del carrusel |
 | 6 | **Estilos en el móvil** | Ver la foto con cada estilo y aplicarlo desde el sofá, también a un layout entero |
 | 7 | **Ya exportadas** | Saber qué fotos han salido y cuáles faltan, para no repetir ni olvidar ninguna |
+| 8 | **Un flujo claro** | De importar a exportar, en orden y con las fotos elegidas a mano; salida a medida para redes y para papel |
 
 Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.

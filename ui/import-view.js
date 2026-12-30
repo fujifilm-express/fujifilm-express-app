@@ -57,8 +57,8 @@ function notice(cards) {
   $('import-now').textContent = cards.length === 1 ? tr`Importar de ${cards[0].camera ? cards[0].name : cards[0].path}` : tr('Importar');
 }
 async function watch() {
-  // En la sección Cámara no se mira: podría estorbar a quien está hablando con ella.
-  if (document.hidden || polling || document.body.dataset.tab === 'camera' || document.querySelector('dialog[open]')) return;
+  // En Cámara ni en Importar se mira: podría estorbar a quien está hablando con ella.
+  if (document.hidden || polling || ['camera', 'import'].includes(document.body.dataset.tab) || document.querySelector('dialog[open]')) return;
   notice(await api('/api/cards').catch(() => []));
 }
 
