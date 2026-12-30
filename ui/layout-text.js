@@ -1,4 +1,5 @@
 // Texto de los layouts: fuentes, medidas y sus controles. crates/engine/src/text.rs lo dibuja igual al exportar.
+import { button, el, make } from './dom.js';
 import { tr } from './i18n.js';
 import { frame } from './layout.js';
 import { iconButton } from './icons.js';
@@ -22,8 +23,8 @@ export const loadFonts = () => (ready ??= Promise.all(FONTS.map(async ([f]) => {
 })).catch((e) => { ready = null; throw e; }));
 
 /** Ajusta la caja a su texto. Crece desde el lado al que está alineado y, con `middle`, también desde el centro en vertical. */
-export function fitText(i, middle = false) {
-  pen ??= document.createElement('canvas').getContext('2d');
+function fitText(i, middle = false) {
+  pen ??= make('canvas').getContext('2d');
   pen.font = `1000px ${family(i.font)}`;
   const lines = i.text.split('\n'), w = Math.max(8, Math.ceil(Math.max(i.size * 0.5, ...lines.map((l) => pen.measureText(l).width * i.size / 1000)))), h = Math.max(8, Math.ceil(lines.length * LINE * i.size));
   const at = { left: 0, center: 0.5, right: 1 }[i.align];
@@ -43,12 +44,11 @@ export function newText(doc, page) {
 
 /** Controles del texto elegido. `edit(fn, done)` cambia el texto y redibuja; con `done`, además se guarda. */
 export function setupText(box, { item, edit, say }) {
-  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
   const words = Object.assign(el('textarea'), { id: 't-words', rows: 3, maxLength: 500, spellcheck: false });
   words.setAttribute('aria-label', tr('Texto'));
   const fonts = el('div', 'fonts');
   for (const [id, name] of FONTS) {
-    const b = Object.assign(el('button', '', 'Aa'), { type: 'button', title: name, onclick: () => edit((i) => fitText(Object.assign(i, { font: id })), true) });
+    const b = button('', 'Aa', () => edit((i) => fitText(Object.assign(i, { font: id })), true), { title: name });
     b.dataset.font = id;
     b.style.fontFamily = family(id);
     b.setAttribute('aria-label', name);
@@ -59,7 +59,7 @@ export function setupText(box, { item, edit, say }) {
   const row = el('div', 'row keys'), color = Object.assign(el('input'), { id: 't-color', type: 'color' });
   color.setAttribute('aria-label', tr('Color del texto'));
   const plain = [['#ffffff', tr('Texto blanco')], ['#000000', tr('Texto negro')]].map(([c, name]) => {
-    const b = Object.assign(el('button', 'swatch'), { type: 'button', title: name, onclick: () => edit((i) => { i.color = c; }, true) });
+    const b = button('swatch', '', () => edit((i) => { i.color = c; }, true), { title: name });
     b.style.background = c;
     b.setAttribute('aria-label', name);
     return b;

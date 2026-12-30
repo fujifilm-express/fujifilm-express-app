@@ -15,6 +15,10 @@ export function tr(text, ...values) {
   return fill(lang === 'es' ? key : TEXTS[key] ?? key, values);
 }
 
+/** «1 foto», «2 fotos»: con el número escrito como en su idioma. */
+export const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
+export const photoCount = (n) => plural(n, tr('foto'), tr('fotos'));
+
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PATTERNS = Object.entries(SERVER).filter(([k]) => k.includes('{0}'))
   .sort(([a], [b]) => b.replace(/\{\d\}/g, '').length - a.replace(/\{\d\}/g, '').length)
@@ -29,7 +33,7 @@ export function english(text) {
   }
   return text.includes(', ') ? text.split(', ').map(english).join(', ') : text;
 }
-export const fromServer = (text) => (lang === 'es' || typeof text !== 'string' ? text : english(text));
+const fromServer = (text) => (lang === 'es' || typeof text !== 'string' ? text : english(text));
 
 const SPOKEN = new Set(['error', 'errors', 'warnings', 'notes', 'problem', 'notice', 'reason', 'refusal', 'similar']);
 /** Traduce los textos para el usuario que lleva una respuesta del motor. Los datos no se tocan. */

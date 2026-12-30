@@ -1,10 +1,8 @@
 // Ajuste por color en la pantalla de retoque: se elige un color y salen sus tres controles.
+import { $, button, el } from './dom.js';
 import { tr } from './i18n.js';
 import { COLORS, mixRail } from './color-mix.js';
 import { fill } from './sliders.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 
 export function setupMix({ edit, refresh, settle }) {
   let chosen = null;
@@ -27,7 +25,7 @@ export function setupMix({ edit, refresh, settle }) {
     return { input, out };
   });
   const dots = COLORS.map(([key, , name, color]) => {
-    const b = Object.assign(el('button'), { type: 'button', title: name, onclick: () => { chosen = chosen === key ? null : key; sync(); } });
+    const b = button('', '', () => { chosen = chosen === key ? null : key; sync(); }, { title: name });
     b.setAttribute('aria-label', name);
     b.style.setProperty('--dot', color);
     $('r-dots').append(b);

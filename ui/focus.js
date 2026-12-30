@@ -1,6 +1,7 @@
 // Desenfoque, neblina y detalle por zonas, antes de la luz y el color. crates/engine/src/focus.rs hace las mismas cuentas al exportar.
 // El desenfoque sube de nivel con el peso de la capa: en su borde suave desenfoca menos, como una lente, sin doble imagen.
-import { GLOW, LEVELS, blursFor, blurred, delta, lumaOf, smooth } from './detail.js';
+import { smooth } from './num.js';
+import { GLOW, LEVELS, blursFor, blurred, delta, lumaOf } from './detail.js';
 
 /** Aplica cada capa en el mismo búfer. `source` es la foto sin tocar, de la que salen los desenfoques que `kept` guarda.
  *  Cada capa trae su ajuste (`tone`), sus pesos (`v`; sin ellos, toda la foto), su intensidad y a qué tonos afecta. */

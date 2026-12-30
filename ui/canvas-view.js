@@ -1,9 +1,8 @@
 // Ventana de lienzos: de una a cuatro fotos en cada uno, con los mismos ajustes para toda la tanda.
+import { $, button, make } from './dom.js';
 import { locale, tr } from './i18n.js';
 import { storyGuide } from './story-guide.js';
 import { FORMATS, LAYOUTS, formatOptions, extras, swapped, cells, cover, drag, place } from './canvas.js';
-
-const $ = (id) => document.getElementById(id);
 const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff', layout: 'one', gap: 2 };
 const LOADING = tr('Cargando…');
 let photos, url, save, action, current, images, loaded, positions, settings, pending, running, over;
@@ -55,7 +54,7 @@ async function draw() {
   g.imageSmoothingQuality = 'high';
   if (c.background === 'blur') {
     const first = loaded.get(list[0].id), s = 24 / Math.min(c.w, c.h);
-    const tiny = Object.assign(document.createElement('canvas'), { width: Math.round(c.w * s), height: Math.round(c.h * s) });
+    const tiny = make('canvas', { width: Math.round(c.w * s), height: Math.round(c.h * s) });
     const t = tiny.getContext('2d');
     t.imageSmoothingQuality = 'high';
     t.drawImage(first, ...cover(first.naturalWidth, first.naturalHeight, c.w, c.h), 0, 0, tiny.width, tiny.height);
@@ -112,7 +111,7 @@ $('c-format').onchange = () => {
   else { $('c-own').hidden = false; $('c-w').focus(); $('c-safe').parentElement.hidden = true; refresh(); }
 };
 if ($('c-also')) $('c-also').append(...FORMATS.filter((f) => !f.print).map((f) => {
-  const b = Object.assign(document.createElement('button'), { type: 'button', value: f.id, className: 'compact', textContent: f.label.match(/\d+:\d+/)[0], title: f.label });
+  const b = button('compact', f.label.match(/\d+:\d+/)[0], null, { value: f.id, title: f.label });
   b.setAttribute('aria-label', f.label);
   b.onclick = () => { also = also.includes(f.id) ? also.filter((id) => id !== f.id) : [...also, f.id]; say(''); sync(); };
   return b;

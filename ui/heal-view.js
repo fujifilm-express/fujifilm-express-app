@@ -1,25 +1,23 @@
 // Corrector en la pantalla de retoque: un clic tapa una mancha; sus círculos se arrastran.
-import { locale, tr } from './i18n.js';
+import { clamp } from './num.js';
+import { $, follow, make, svg } from './dom.js';
+import { locale, plural, tr } from './i18n.js';
 import { MAX_R, MAX_SPOTS, findSource, heal } from './heal.js';
 import { fill } from './sliders.js';
-
-const $ = (id) => document.getElementById(id);
-const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); n.setAttribute('class', cls); for (const k in at) n.setAttribute(k, at[k]); return n; };
-const clamp = (v) => Math.min(1, Math.max(0, v));
 
 /** `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `sample`, la copia donde buscar con qué tapar. */
 export function setupHeal({ edit, view, base, sample, refresh, sync, settle }) {
   let on = false, sel = null, pointer = null, dragging = false, cache = [];
   const list = () => edit()?.spots ?? [], box = $('r-dabs'), long = () => Math.max(base().width, base().height), radius = () => $('r-spot').value / 100;
   const at = (e) => { const b = $('r-fit').getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
-  const toPhoto = ([x, y]) => { const v = view(), [bx, by] = v.toBase(x * v.w, y * v.h); return [clamp(bx / base().width), clamp(by / base().height)]; };
+  const toPhoto = ([x, y]) => { const v = view(), [bx, by] = v.toBase(x * v.w, y * v.h); return [clamp(bx / base().width, 0, 1), clamp(by / base().height, 0, 1)]; };
   const toView = (x, y) => view().toView(x * base().width, y * base().height);
 
   function panel() {
     const n = list().length;
     $('r-spots').hidden = !on;
     $('r-heal').setAttribute('aria-pressed', on);
-    $('r-spot-count').textContent = n ? `${n} ${n === 1 ? tr('mancha') : tr('manchas')}` : tr('Haz clic en una mancha');
+    $('r-spot-count').textContent = n ? plural(n, tr('mancha'), tr('manchas')) : tr('Haz clic en una mancha');
     $('r-spot-clear').hidden = !n;
     $('r-spot-drop').hidden = !list()[sel];
     numbers();
@@ -81,12 +79,11 @@ export function setupHeal({ edit, view, base, sample, refresh, sync, settle }) {
       const [x, y] = toPhoto(at(e)), dx = x - from[0], dy = y - from[1];
       pointer = at(e);
       // Al mover la mancha, lo que la tapa va con ella.
-      if (kind === 'spot') { s.x = clamp(start.x + dx); s.y = clamp(start.y + dy); }
-      s.fx = clamp(start.fx + dx); s.fy = clamp(start.fy + dy);
+      if (kind === 'spot') { s.x = clamp(start.x + dx, 0, 1); s.y = clamp(start.y + dy, 0, 1); }
+      s.fx = clamp(start.fx + dx, 0, 1); s.fy = clamp(start.fy + dy, 0, 1);
       refresh();
     };
-    const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); dragging = false; refresh(); settle(); };
-    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    follow(move, () => { dragging = false; refresh(); settle(); });
   };
   box.addEventListener('pointermove', (e) => { if (dragging) return; pointer = e.target.dataset.h === 'new' ? at(e) : null; draw(true); });
   box.addEventListener('pointerleave', () => { if (pointer && !dragging) { pointer = null; draw(true); } });
@@ -101,7 +98,7 @@ export function setupHeal({ edit, view, base, sample, refresh, sync, settle }) {
       if (!list().length) return copies[n];
       const key = JSON.stringify(list()), had = cache[n];
       if (had?.from === copies[n] && had.key === key) return had.canvas;
-      const { width, height } = copies[n], canvas = had?.canvas ?? document.createElement('canvas');
+      const { width, height } = copies[n], canvas = had?.canvas ?? make('canvas');
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(copies[n], 0, 0);

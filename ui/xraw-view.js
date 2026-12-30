@@ -1,11 +1,9 @@
-import { tr } from './i18n.js';
+import { $, el, guarded } from './dom.js';
+import { plural, tr } from './i18n.js';
 import { versionName } from './recipe-groups.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 let api, state;
 const message = (t, warn) => { $('w-message').textContent = t; $('w-message').className = warn ? 'warn' : ''; };
-const action = (fn) => async () => { try { await fn(); } catch (e) { message(e.message, true); } };
+const action = guarded((t) => message(t, true));
 
 function count() {
   const n = $('w-recipes').querySelectorAll('input:checked').length;
@@ -30,7 +28,7 @@ export function setupXraw(options) {
   $('w-send').onclick = action(async () => {
     const signatures = [...$('w-recipes').querySelectorAll('input:checked')].map((b) => b.value);
     const r = await api('/api/xraw/send', { root: state.root, signatures });
-    const lines = [tr`${r.written.length} ${r.written.length === 1 ? tr('receta enviada') : tr('recetas enviadas')}. Si X RAW Studio ya estaba abierto, ciérralo y vuelve a abrirlo.`];
+    const lines = [tr`${plural(r.written.length, tr('receta enviada'), tr('recetas enviadas'))}. Si X RAW Studio ya estaba abierto, ciérralo y vuelve a abrirlo.`];
     for (const w of r.written.filter((x) => x.notes.length)) lines.push(`${w.name}: ${w.notes.join('; ')}.`);
     for (const k of r.skipped) lines.push(tr`${k.name}, no enviada: ${k.reason}.`);
     message(lines.join('\n'), r.skipped.length > 0);

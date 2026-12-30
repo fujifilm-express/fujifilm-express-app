@@ -1,9 +1,7 @@
 // Barra de filtros de la galería: plegada, solo enseña los que están puestos.
+import { $, button, el } from './dom.js';
 import { tr } from './i18n.js';
 import { dayLabel } from './filter.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SELECTS = ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out'];
 
 /** `extra`: filtros puestos en la barra lateral, como { text, clear }. */
@@ -15,7 +13,7 @@ export function drawActive(extra, redraw) {
   $('open-filters').lastChild.textContent = n || '';
   $('open-filters').setAttribute('aria-label', n ? tr`Filtros, ${n} puestos` : tr('Filtros'));
   $('active').replaceChildren(...[...extra, ...on].map((f) => {
-    const c = el('span', 'chip', f.text), x = Object.assign(el('button', '', '✕'), { type: 'button', onclick: () => { f.clear(); redraw(); } });
+    const c = el('span', 'chip', f.text), x = button('', '✕', () => { f.clear(); redraw(); });
     x.setAttribute('aria-label', tr`Quitar el filtro ${f.text}`);
     c.append(x);
     return c;
@@ -26,10 +24,10 @@ export function drawActive(extra, redraw) {
 
 /** Lo que se pliega se recuerda. */
 export function setupFolding() {
-  const keep = (id, button, start) => {
-    const set = (open) => { $(id).hidden = !open; $(button).setAttribute('aria-expanded', open); };
+  const keep = (id, opener, start) => {
+    const set = (open) => { $(id).hidden = !open; $(opener).setAttribute('aria-expanded', open); };
     set((localStorage.getItem(`open-${id}`) ?? start) === 'yes');
-    $(button).onclick = () => { const open = $(id).hidden; set(open); localStorage.setItem(`open-${id}`, open ? 'yes' : 'no'); };
+    $(opener).onclick = () => { const open = $(id).hidden; set(open); localStorage.setItem(`open-${id}`, open ? 'yes' : 'no'); };
   };
   keep('filters', 'open-filters', 'no');
   keep('side', 'open-side', 'yes');

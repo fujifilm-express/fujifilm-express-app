@@ -1,4 +1,5 @@
 // Revelar un RAF en la cámara, por USB, con otros ajustes. El color lo pone ella; aquí se elige, se compara y se guarda.
+import { $, make } from './dom.js';
 import { askText } from './ask.js';
 import { setupBeforeAfter, visible } from './before-after.js';
 import { locale, tr } from './i18n.js';
@@ -7,9 +8,6 @@ import { offered } from './recipe-groups.js';
 import { setupZoom } from './loupe-zoom.js';
 import { FIELDS, WHITE_BALANCES, applies, isMono } from './options.js';
 import { fill } from './sliders.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const field = (key) => FIELDS.find((f) => f.key === key);
 const FILMS = [...new Set(field('simulation').options.map(([v]) => splitSim(v).film))];
 const GROUPS = {
@@ -72,8 +70,8 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
   const controls = {};
   const touch = () => { draw(); clearTimeout(waiting); waiting = setTimeout(develop, PAUSE); };
   const slider = (id, label, [min, max, step], read, write, show) => {
-    const input = el('input', { type: 'range', min, max, step, id: `dk-${id}` }), out = el('output');
-    const row = el('label', { className: 'slider' }, el('span', { textContent: label }), out, input);
+    const input = make('input', { type: 'range', min, max, step, id: `dk-${id}` }), out = make('output');
+    const row = make('label', { className: 'slider' }, make('span', { textContent: label }), out, input);
     const paint = () => { fill(input, read()); out.textContent = show(read()); };
     // Mientras se arrastra solo cambia el número: se revela al soltar.
     input.oninput = () => { write(Number(input.value)); paint(); };
@@ -82,18 +80,18 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     return { row, paint };
   };
   const choose = (id, label, options, read, write) => {
-    const box = el('div', { className: 'switch' }), row = el('div', { className: 'pickone' }, el('span', { textContent: label }), box);
+    const box = make('div', { className: 'switch' }), row = make('div', { className: 'pickone' }, make('span', { textContent: label }), box);
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', label); box.id = `dk-${id}`;
     const paint = () => box.replaceChildren(...options().map(([v, text]) => {
-      const b = el('button', { type: 'button', value: v, textContent: text, onclick: () => { write(v); touch(); } });
+      const b = make('button', { type: 'button', value: v, textContent: text, onclick: () => { write(v); touch(); } });
       b.setAttribute('aria-pressed', String(read() === v));
       return b;
     }));
     return { row, paint };
   };
   const list = (id, label, options, read, write) => {
-    const input = el('select', { id: `dk-${id}`, onchange: () => { write(input.value); touch(); } });
-    return { row: el('label', {}, label, input), paint: () => { input.replaceChildren(...options().map(([v, text]) => new Option(text, v))); input.value = read(); } };
+    const input = make('select', { id: `dk-${id}`, onchange: () => { write(input.value); touch(); } });
+    return { row: make('label', {}, label, input), paint: () => { input.replaceChildren(...options().map(([v, text]) => new Option(text, v))); input.value = read(); } };
   };
   const whites = () => [['shot', tr('Como la toma')], ...WHITE_BALANCES.filter(([v]) => v !== shot.whiteBalance)];
   for (const [group, keys] of Object.entries(GROUPS)) for (const k of keys) {
@@ -113,10 +111,10 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     : ['colorChrome', 'colorChromeBlue'].includes(k) ? !isMono(now.simulation) : applies(field(k), now));
 
   const layer = (text, on, onclick, extra = '') => {
-    const pick = el('button', { type: 'button', className: 'pick', onclick }, el('span', { textContent: text }));
-    if (extra) pick.append(el('small', { textContent: extra }));
+    const pick = make('button', { type: 'button', className: 'pick', onclick }, make('span', { textContent: text }));
+    if (extra) pick.append(make('small', { textContent: extra }));
     pick.setAttribute('aria-pressed', String(on));
-    return el('div', { className: `layer look${on ? ' on' : ''}` }, pick);
+    return make('div', { className: `layer look${on ? ' on' : ''}` }, pick);
   };
   function use(settings, from = null) {
     recipe = from;
@@ -132,10 +130,10 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     const known = offered(state.families, state.slots);
     $('dk-recipes').replaceChildren(...known.map(({ slot, recipe: r }) => {
       const row = layer(r.name, recipe?.id === r.id, () => use(r.settings, r));
-      if (slot) row.firstChild.prepend(el('small', { className: 'slot', textContent: `C${slot}` }));
+      if (slot) row.firstChild.prepend(make('small', { className: 'slot', textContent: `C${slot}` }));
       return row;
     }));
-    if (!known.length) $('dk-recipes').append(el('p', { className: 'none', textContent: tr('Aquí salen tus recetas con nombre') }));
+    if (!known.length) $('dk-recipes').append(make('p', { className: 'none', textContent: tr('Aquí salen tus recetas con nombre') }));
   }
 
   // --- Lo que se ve ---
@@ -159,7 +157,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     $('dk-no-exposure').hidden = !shot || exposes;
     $('dk-strip').hidden = !looks.length;
     const tile = (url, name, more, on, onclick) => {
-      const b = el('button', { type: 'button', title: [name, more].filter(Boolean).join(' · '), onclick }, el('img', { src: url, alt: '' }), el('span', { textContent: name }), el('small', { textContent: more ?? '' }));
+      const b = make('button', { type: 'button', title: [name, more].filter(Boolean).join(' · '), onclick }, make('img', { src: url, alt: '' }), make('span', { textContent: name }), make('small', { textContent: more ?? '' }));
       if (on) b.setAttribute('aria-current', 'true');
       return b;
     };
@@ -227,7 +225,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     if (photo === mine) { busy = false; draw(); if (last && last === looks.at(-1)) $('dk-strip').scrollLeft = $('dk-strip').scrollWidth; }
   }
 
-  $('dk-filter').append(...[['', tr('Sin filtro')], ['Ye', tr('Amarillo')], ['R', tr('Rojo')], ['G', tr('Verde')]].map(([value, textContent]) => el('button', { type: 'button', value, textContent })));
+  $('dk-filter').append(...[['', tr('Sin filtro')], ['Ye', tr('Amarillo')], ['R', tr('Rojo')], ['G', tr('Verde')]].map(([value, textContent]) => make('button', { type: 'button', value, textContent })));
   for (const b of $('dk-filter').children) b.onclick = () => { now.simulation = splitSim(now.simulation).film + (b.value && `+${b.value}`); touch(); };
   $('darkroom').addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'y' || e.ctrlKey || e.metaKey || e.altKey || $('dk-before').disabled || e.target.matches('input:not([type=range]),select')) return;

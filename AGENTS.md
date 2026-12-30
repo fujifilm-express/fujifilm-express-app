@@ -45,6 +45,18 @@ La app habla español e inglés. El texto en español es la clave, y el inglés 
 - **Los datos no se traducen:** los valores de una receta, los identificadores y lo que se guarda son iguales en los dos idiomas.
 - `ui/tests/i18n.test.js` falla si falta una traducción.
 
+## Piezas de la interfaz
+
+Lo que usan varias pantallas se escribe una vez y se importa; `ui/tests/shared.test.js` falla si alguien lo repite:
+
+- **`dom.js`:** `$`, `el`, `make`, `button` y `svg` para crear elementos, `src` para la imagen de una foto, `follow` para seguir al puntero hasta que se suelta y `guarded` para que lo que falle se cuente en su sitio.
+- **`num.js`:** `clamp` y `smooth`. Sin página, porque también corre en `retouch-worker.js`.
+- **`net.js`:** `request`, la única forma de pedir algo al motor. Cada pantalla lo recibe como `api`.
+- **`i18n.js`:** `tr`, `locale`, `plural` y `photoCount`.
+- **`filter.js`:** cómo se escribe lo de una foto: fecha, hora, estrellas, formatos y versión.
+
+Un archivo se ocupa de una cosa y exporta un `setup…` que recibe lo que necesita. `app.js` y `mobile.js` solo conectan las pantallas: lo que crezca dentro de ellos sale a su propio archivo.
+
 ## Estilos
 
 `ui/base.css` es la base del ordenador y del móvil; cada pantalla solo coloca sus piezas. Para una función nueva:

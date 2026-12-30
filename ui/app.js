@@ -1,14 +1,20 @@
+import { setupAlbums } from './albums-view.js';
+import { setupRecipeEditor } from './recipe-editor.js';
+import { setupPlanner } from './planner-view.js';
+import { setupGallery } from './gallery.js';
+import { request } from './net.js';
+import { $, button, el, guarded, make, src } from './dom.js';
 import { askText, sure, tell as warnOf } from './ask.js';
 import { askWindow } from './window-bar.js';
 import { setupShortcuts } from './shortcuts.js';
 import { split } from './split.js';
-import { locale, localized, setupLanguage, tr } from './i18n.js';
-import { icon, setupIcons, setupMenus } from './icons.js';
+import { locale, localized, photoCount, plural, setupLanguage, tr } from './i18n.js';
+import { setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
-import { buildRecipe, defaults, parseRecipeText } from './options.js';
-import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
+import { buildRecipe } from './options.js';
+import { drawSettings } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
-import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf, outLabel, formatsOf } from './filter.js';
+import { dayLabel, dayOf, isActive, kindOf, matches, outLabel, seriesOf, sortByDate, stars, timeOf, versionsOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { leaveDocked, openRetouch, saveOpen, useLibrary, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
@@ -19,7 +25,7 @@ import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
 import { setupCamera } from './camera-view.js';
 import { setupDarkroom } from './darkroom-view.js';
-import { families, familyOf, versionName, describe } from './recipe-groups.js';
+import { families, familyOf, describe } from './recipe-groups.js';
 import { drawBook, drawRecipes, setupRecipe, versionLabel } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
 import { setupImport } from './import-view.js';
@@ -30,26 +36,16 @@ import { setupCompare, MOST } from './compare-view.js';
 import { setupLayoutExport } from './layout-export.js';
 import { setupExport } from './export-view.js';
 import { drawChosen } from './chosen.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupIcons();
 setupMenus();
 setupShortcuts();
 setupLanguage($('u-lang'));
 const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1, series: new Map(), unfolded: new Set(), work: null, focus: null, follow: false };
 
-async function api(url, body) {
-  const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = localized(await res.json());
-  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
-  return data;
-}
+const api = request;
 const say = (t) => { $('status').textContent = t; };
-const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
+const guard = guarded(say);
 const recipeOf = (p) => state.recipes.find((r) => r.id === p.recipe);
-const stars = (n) => (n > 0 ? '★'.repeat(n) : n < 0 ? '✕' : '');
-const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
 
 /** Quita la pantalla de carga. */
 function ready() {
@@ -110,28 +106,15 @@ const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.reci
 const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
 const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
 
-// La galería puede tener miles de fotos: cada tarjeta nace vacía y se rellena al acercarse a la vista.
-const cards = new Map(); // id de la tarjeta a { box, photos, draw }
-const heads = []; // cabeceras de día, con sus fotos
-let drawn = null; // con qué se hizo la galería que está a la vista
-const near = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) fillCard(e.target); }, { root: $('grid'), rootMargin: '900px' });
-function fillCard(box) {
-  near.unobserve(box);
-  if (!box.firstChild) cards.get(box.dataset.id)?.draw();
-  return box;
+/** Lo que se enseña en lugar de las fotos. */
+function nothing() {
+  const none = el('div', 'empty', state.photos.length ? tr('Ninguna foto coincide.') : state.root ? tr('Aquí no hay RAF ni JPEG.') : tr('Los originales no se modifican.'));
+  if (!state.root) none.prepend(make('div', { className: 'row' }, button('main', tr('Abrir carpeta'), () => $('folder').click()), button('', tr('Importar de la cámara'), () => showTab('import'))));
+  return none;
 }
-/** Pinta qué está marcado sin rehacer las tarjetas. */
-function drawPicked() {
-  for (const { box, photos } of cards.values()) {
-    const n = photos.filter((p) => state.selected.has(p.id)).length, input = box.querySelector(':scope>input');
-    box.classList.toggle('picked', n > 0);
-    if (input) { input.checked = n === photos.length; input.indeterminate = n > 0 && n < photos.length; }
-  }
-  for (const { button, photos } of heads) button.textContent = photos.every((p) => state.selected.has(p.id)) ? tr('Quitar') : tr('Seleccionar');
-}
+const gallery = setupGallery({ state, recipeOf, openAt: (i) => { state.current = i; $('loupe').showModal(); drawLoupe(); }, marked: () => drawSelection(), render });
 
 function render() {
-  const scroll = $('grid').scrollTop;
   const ctx = context();
   if (!ctx.albums.has(state.album)) state.album = null;
   const tags = new Map();
@@ -162,140 +145,24 @@ function render() {
 
   const grouped = $('series').getAttribute('aria-pressed') === 'true';
   state.series = grouped ? seriesOf(state.shown) : new Map();
-  // Con las mismas fotos en el mismo orden basta con repintar lo marcado: rehacer miles de tarjetas se nota.
-  const now = { photos: state.photos, grouped, open: [...state.unfolded].join(), ids: state.shown.map((p) => p.id).join() };
-  if (drawn && Object.keys(now).every((k) => now[k] === drawn[k])) { drawPicked(); drawSelection(); return summary(); }
-  drawn = now;
-  const cells = [];
-  const perDay = Map.groupBy(state.shown, dayOf);
-  let last;
-  near.disconnect();
-  cards.clear();
-  heads.length = 0;
-  state.shown.forEach((p, i) => {
-    const day = dayOf(p);
-    if (day !== last || !i) { cells.push(dayHeader(day, perDay.get(day))); last = day; }
-    const s = state.series.get(p.id);
-    if (!s || isOpen(s) || s[0] === p) cells.push(card(p, i));
-  });
-  $('grid').replaceChildren(...cells);
-  if (!state.shown.length) {
-    const none = el('div', 'empty', state.photos.length ? tr('Ninguna foto coincide.') : state.root ? tr('Aquí no hay RAF ni JPEG.') : tr('Los originales no se modifican.'));
-    if (!state.root) {
-      const row = el('div', 'row');
-      row.append(Object.assign(el('button', 'main', tr('Abrir carpeta')), { type: 'button', onclick: () => $('folder').click() }), Object.assign(el('button', '', tr('Importar de la cámara')), { type: 'button', onclick: () => showTab('import') }));
-      none.prepend(row);
-    }
-    $('grid').append(none);
-  }
-  $('grid').scrollTop = scroll;
+  gallery.draw(grouped, nothing);
   drawSelection();
   summary();
 }
 
-function dayHeader(day, photos) {
-  const h = el('div', 'day-head');
-  if (day) h.dataset.day = day;
-  const every = () => photos.every((p) => state.selected.has(p.id));
-  const pick = el('button', '', every() ? tr('Quitar') : tr('Seleccionar'));
-  heads.push({ button: pick, photos });
-  pick.onclick = () => { const all = every(); for (const p of photos) state.selected[all ? 'delete' : 'add'](p.id); render(); };
-  h.append(el('h2', '', day ? dayLabel(day) : tr('Sin fecha')), el('span', '', `${photos.length} ${photos.length === 1 ? tr('foto') : tr('fotos')}`), pick);
-  return h;
-}
-
-// Una serie cerrada ocupa una sola tarjeta, la de su mejor foto.
-const isOpen = (s) => s.some((p) => state.unfolded.has(p.id));
-const folded = (p) => { const s = state.series.get(p.id); return s && !isOpen(s) ? s : null; };
-const cardOf = (p) => { const c = p && cards.get((folded(p)?.[0] ?? p).id); return c && fillCard(c.box); };
-
-const kindOf = (p) => (p.kind === 'developed' ? tr('Revelada') : p.edited ? tr('Editada') : tr('Original'));
-
-function card(p, i) {
-  const series = state.series.get(p.id), pile = folded(p), id = p.id;
-  if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
-  const mine = pile ?? [p], picked = mine.some((x) => state.selected.has(x.id));
-  const c = el('div', 'card' + (p.rating < 0 ? ' rejected' : '') + (picked ? ' picked' : ''));
-  c.dataset.id = pile ? pile[0].id : id;
-  if (p.edit) c.classList.add('edited');
-  if (pile) c.classList.add('pile'); else if (series) c.classList.add('unfolded');
-  cards.set(c.dataset.id, { box: c, photos: mine, draw: () => drawCard(c, p, i, series, pile) });
-  near.observe(c);
-  return c;
-}
-
-function drawCard(c, p, i, series, pile) {
-  const mine = pile ?? [p], count = mine.filter((x) => state.selected.has(x.id)).length;
-  const open = el('button', 'open');
-  const img = el('img');
-  img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
-  const top = el('div', 'top');
-  top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
-  const line = el('div', 'line'), look = el('div', 'look', recipeOf(p)?.name ?? tr('Sin datos de receta')), kind = el('span', 'format', formatsOf(p));
-  if (p.formats.length > 1) kind.classList.add('both');
-  line.append(look, kind);
-  if (p.edited) look.prepend(el('span', 'kind', `${kindOf(p)} · `));
-  if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
-  open.append(img, top, line);
-  open.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
-  const box = Object.assign(el('input'), { type: 'checkbox', checked: count === mine.length, indeterminate: count > 0 && count < mine.length });
-  box.setAttribute('aria-label', pile ? tr`Seleccionar las ${pile.length} de la serie` : tr`Seleccionar ${p.name}`);
-  box.onclick = (e) => {
-    // Con Mayús se marca todo el tramo desde la última foto pulsada.
-    const from = e.shiftKey && state.anchor ? state.shown.findIndex((x) => x.id === state.anchor) : i;
-    for (let n = Math.min(from < 0 ? i : from, i); n <= Math.max(from, i); n++) for (const x of folded(state.shown[n]) ?? [state.shown[n]]) state.selected[box.checked ? 'add' : 'delete'](x.id);
-    state.anchor = p.id;
-    drawPicked();
-    drawSelection();
-  };
-  c.append(open, box);
-  if (series && (pile || series[0] === p)) {
-    const n = el('button', 'fold', String(series.length));
-    n.title = pile ? tr`Ver las ${series.length} de la serie` : tr('Recoger la serie');
-    n.setAttribute('aria-label', n.title);
-    n.setAttribute('aria-expanded', String(!pile));
-    n.prepend(icon('stack'));
-    n.onclick = () => {
-      for (const x of series) state.unfolded[pile ? 'add' : 'delete'](x.id);
-      render();
-      cardOf(series[0])?.querySelector('.fold').focus();
-    };
-    c.append(n);
-  }
-  return c;
-}
-
-const NEW = 'new';
-function albumOptions(select, label, skip = []) {
-  select.replaceChildren(new Option(label, ''), ...state.albums.filter((a) => !a.rule && !skip.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option(tr('Nuevo álbum…'), NEW));
-}
+const albumOptions = setupAlbums({ api, state, load, say, criteria, clearFilters });
 
 function drawSelection() {
   const n = state.selected.size;
   $('selection').hidden = !n;
   if (!n) return;
-  $('sel-count').textContent = `${n} ${n === 1 ? tr('seleccionada') : tr('seleccionadas')}`;
+  $('sel-count').textContent = plural(n, tr('seleccionada'), tr('seleccionadas'));
   $('sel-compare').disabled = n < 2 || n > MOST;
   albumOptions($('sel-album'), tr('Álbum…'));
   $('sel-look').hidden = !state.tone && !looks.any;
   $('sel-look').replaceChildren(new Option(tr('Retoque…'), ''), ...(state.tone ? [new Option(tr('Pegar el copiado'), 'copied')] : []), ...looks.options());
   $('sel-undo').hidden = !state.pasted;
   $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
-}
-
-/** Añade fotos al álbum elegido en un desplegable, creándolo antes si hace falta. */
-async function addToAlbum(select, photos) {
-  let id = select.value;
-  select.value = '';
-  if (!id) return;
-  if (id === NEW) {
-    const name = await askText(tr('Nuevo álbum'), { ok: tr('Crear') });
-    if (!name) return;
-    ({ id } = await api('/api/albums', { name }));
-  }
-  const { changed } = await api('/api/albums/photos', { id: Number(id), photos, add: true });
-  await load();
-  say(tr`${changed} ${changed === 1 ? tr('foto añadida') : tr('fotos añadidas')} a ${state.albums.find((a) => a.id === Number(id)).name}`);
 }
 
 function summary() {
@@ -401,7 +268,7 @@ function apply(changes) {
   const show = (rows) => {
     for (const [p, now] of rows) {
       Object.assign(p, now);
-      if (state.shown.includes(p)) cardOf(p)?.replaceWith(fillCard(card(p, state.shown.indexOf(p))));
+      gallery.renew(p);
     }
     summary();
     if ($('loupe').open) drawLoupe();
@@ -429,7 +296,7 @@ function parted(p) {
   for (const x of together) if (x.rating < 0) state.selected.delete(x.id);
   together = null;
   render();
-  cardOf(p)?.querySelector('.open').focus();
+  gallery.cardOf(p)?.querySelector('.open').focus();
 }
 /** Descarta el resto de la serie o de las comparadas, menos lo que ya tenga estrellas, y pasa a la foto siguiente a la serie. */
 function keepThis(p = state.shown[state.current]) {
@@ -439,7 +306,7 @@ function keepThis(p = state.shown[state.current]) {
   if (p.rating < 0) changes.unshift([p, 0]);
   if (changes.length) rated.push([p, ...changes.map(([x]) => x).filter((x) => x !== p)].map((x) => ({ id: x.id, rating: x.rating })));
   const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
-  const text = `${p.name}: ${n} ${n === 1 ? tr('descartada') : tr('descartadas')}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`;
+  const text = `${p.name}: ${plural(n, tr('descartada'), tr('descartadas'))}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`;
   if (together) {
     if (compare.isOpen) compare.close();
     const saved = apply(changes);
@@ -461,7 +328,7 @@ function rateMany(rating) {
   if (changes.length) rated.push(changes.map(([p]) => ({ id: p.id, rating: p.rating })));
   const saved = apply(changes), n = photos.length;
   render(); // los filtros pueden ocultar las que acaban de cambiar
-  say(`${n} ${n === 1 ? tr('foto') : tr('fotos')}: ${rating < 0 ? (n === 1 ? tr('descartada') : tr('descartadas')) : stars(rating) || tr('sin puntuar')}`);
+  say(`${photoCount(n)}: ${rating < 0 ? (n === 1 ? tr('descartada') : tr('descartadas')) : stars(rating) || tr('sin puntuar')}`);
   return saved;
 }
 async function undoRating() {
@@ -514,47 +381,6 @@ $('l-form').onsubmit = guard(async (e) => {
   $('l-recipe').blur();
   await load();
 });
-const slotName = (s) => nameOfSlot(s, state.recipes);
-
-function drawPlanner(slots) {
-  state.slots = slots;
-  const at = [1, 2, 3, 4, 5, 6, 7].map((n) => slots.find((s) => s.slot === n));
-  const head = el('tr');
-  head.append(el('th', '', ''), ...at.map((s, i) => {
-    const th = el('th', '', `C${i + 1}`);
-    const pick = el('select');
-    pick.setAttribute('aria-label', tr`Receta para C${i + 1}`);
-    pick.append(new Option(tr('Vacía'), ''), ...state.recipes.map((r) => new Option(`${versionName(state.families, r)} (${r.count || tr('sin fotos')})`, r.signature)));
-    for (const x of slots) if (!state.recipes.some((r) => r.signature === x.signature)) pick.append(new Option(x.name, x.signature));
-    pick.value = s?.signature ?? '';
-    pick.onchange = plannerAction(async () => {
-      drawPlanner(await api('/api/slot', { slot: i + 1, signature: pick.value || null }));
-      $('p-table').querySelectorAll('select')[i].focus();
-    });
-    th.append(pick, el('span', 'name', s ? slotName(s) : ''));
-    return th;
-  }));
-  const columns = at.map((s) => s && settingRows(s.settings));
-  const filled = columns.filter(Boolean);
-  const body = el('tbody');
-  for (const [i, [label]] of (filled[0] ?? []).entries()) {
-    if (filled.every((c) => c[i][1] === null)) continue; // p. ej. ajustes de blanco y negro si no hay ninguna
-    const tableRow = el('tr');
-    const th = el('th', '', label);
-    th.scope = 'row';
-    tableRow.append(th, ...columns.map((c) => el('td', '', c ? c[i][1] ?? '–' : '')));
-    body.append(tableRow);
-  }
-  const thead = el('thead');
-  thead.append(head);
-  $('p-table').replaceChildren(thead, body);
-  $('p-notes').replaceChildren(...slots.filter((s) => s.similar).map((s) => el('li', '', `C${s.slot}. ${s.similar}`)));
-  $('p-fill').disabled = !state.recipes.length || slots.length === 7;
-  $('p-copy').disabled = $('p-print').disabled = !slots.length;
-  $('p-status').textContent = state.recipes.length || slots.length ? '' : tr('Abre primero una carpeta para ver tus recetas.');
-}
-const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p-status').textContent = e.message; } };
-
 const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { await fn(state.shown[state.current]); } catch (e) { $('l-message').textContent = e.message; } };
 /** La foto anterior o siguiente de una lista. */
 const beside = (list, p, d) => { const i = list.findIndex((x) => x.id === p.id); return i < 0 ? undefined : list[i + d]; };
@@ -578,6 +404,7 @@ const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
 $('l-retouch').onclick = inLoupe((p) => retouch(p, inGallery));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
+const drawPlanner = setupPlanner({ api, state, send: () => showTab('camera', 'camera') });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
 $('from-camera').onclick = () => showTab('camera', 'camera');
 setupPhone({ api });
@@ -602,6 +429,8 @@ $('sel-send').onclick = () => editors.open(state.shown.filter((p) => state.selec
 // Al volver a esta ventana, recoge lo que se haya hecho desde el móvil.
 window.addEventListener('focus', guard(async () => { if (state.root && !state.scanning && (document.body.dataset.tab !== 'camera' || pane === 'book') && !document.querySelector('dialog[open]') && (await api('/api/mobile')).on) { await load(); if (!$('layouts').hidden) await layouts.sync(); } }));
 const choose = (o) => { Object.assign(state, o); render(); };
+const openEditor = setupRecipeEditor({ api, state, load, say });
+$('l-base').onclick = () => { const r = recipeOf(state.shown[state.current]); openEditor(r, r.named ? r.name : ''); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
@@ -714,109 +543,17 @@ const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').v
   // Lo recién importado, sin nada más que lo tape.
   onSee: (shots) => {
     $('importer').close();
-    for (const id of FILTERS) $(id).value = '';
-    $('f-warn').checked = false;
-    Object.assign(state, { recipe: null, version: null, album: null, tag: null, recent: new Set(shots) });
+    clearFilters();
+    state.recent = new Set(shots);
     return showTab('photos');
   } });
-$('p-fill').onclick = plannerAction(async () => drawPlanner(await api('/api/slots/fill', { root: state.root })));
-$('p-copy').onclick = plannerAction(async () => {
-  await navigator.clipboard.writeText(state.slots.map((s) => [`C${s.slot} · ${slotName(s)}`,
-    ...settingRows(s.settings).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`)].join('\n')).join('\n\n'));
-  $('p-status').textContent = tr('Copiado');
-});
-$('p-print').onclick = () => window.print();
-$('p-camera').onclick = () => showTab('camera', 'camera');
-let editing = null; // firma de la receta sin fotos que se modifica, o null si es nueva
-
-/** Con `change` modifica esa receta, que aún no tiene fotos; si no, parte de sus ajustes para crear otra. */
-function openEditor(recipe, name = '', change = false) {
-  editing = change ? recipe.signature : null;
-  $('e-title').textContent = editing ? tr('Editar receta') : name ? tr`Nueva versión de ${name}` : tr('Nueva receta');
-  $('e-name').value = name;
-  $('e-text').value = '';
-  $('e-import').open = false;
-  $('e-delete').hidden = !editing;
-  $('e-status').textContent = '';
-  fillForm($('e-fields'), recipe ? recipe.settings : defaults());
-  $('editor').showModal();
-  $('e-name').focus();
-}
-
-const editorAction = (fn) => async (e) => { e?.preventDefault(); try { await fn(); } catch (err) { $('e-status').textContent = err.message; } };
-$('new').onclick = () => openEditor(null);
-$('l-base').onclick = () => { const r = recipeOf(state.shown[state.current]); openEditor(r, r.named ? r.name : ''); };
-$('e-fields').onchange = () => syncForm($('e-fields'));
-$('e-close').onclick = () => $('editor').close();
-$('e-parse').onclick = () => {
-  const { settings, recognized, missing } = parseRecipeText($('e-text').value);
-  if (!recognized) { $('e-status').textContent = tr('No reconozco ningún ajuste en ese texto.'); return; }
-  fillForm($('e-fields'), settings);
-  $('e-status').textContent = missing.length ? tr`Revisa lo que no venía en el texto: ${missing.join(', ')}` : tr('Todo reconocido. Revísalo y ponle nombre.');
-};
-$('e-form').onsubmit = editorAction(async () => {
-  const { signature } = await api('/api/recipes', { name: $('e-name').value, settings: readForm($('e-fields')), replaces: editing });
-  $('editor').close();
-  await load();
-  const r = state.recipes.find((x) => x.signature === signature);
-  say(r?.count ? tr`Receta guardada. Coincide con ${r.count} fotos` : tr('Receta guardada'));
-});
-$('e-delete').onclick = editorAction(async () => {
-  if (!await sure(tr`¿Borrar la receta «${$('e-name').value}»?`, tr('Borrar'))) return;
-  await api('/api/recipe', { signature: editing, name: '' });
-  $('editor').close();
-  await load();
-});
-
 for (const id of ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
 let typing;
 $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
 $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
   document.querySelector(`.day-head[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
 });
-$('album-new').onclick = guard(async () => {
-  const name = await askText(tr('Nuevo álbum'), { ok: tr('Crear') });
-  if (!name) return;
-  await api('/api/albums', { name });
-  await load();
-});
-$('album-rename').onclick = guard(async () => {
-  const name = await askText(tr('Cambiar el nombre del álbum'), { value: state.albums.find((a) => a.id === state.album).name });
-  if (!name) return;
-  await api('/api/albums', { id: state.album, name });
-  await load();
-});
-$('album-delete').onclick = guard(async () => {
-  if (!await sure(tr`¿Borrar el álbum «${state.albums.find((a) => a.id === state.album).name}»?`, tr('Borrar'), tr('Las fotos no se borran.'))) return;
-  await api('/api/albums/delete', { id: state.album });
-  await load();
-});
-$('save-rule').onclick = guard(async () => {
-  const name = await askText(tr('Nuevo álbum automático'), { ok: tr('Crear'), note: tr('Tendrá siempre las fotos que cumplan los filtros de ahora.') });
-  if (!name) return;
-  const { id } = await api('/api/albums', { name, rule: criteria() });
-  clearFilters();
-  state.album = id;
-  await load();
-});
-$('sel-album').onchange = guard(() => addToAlbum($('sel-album'), [...state.selected]));
-$('sel-tag').onsubmit = guard(async (e) => {
-  e.preventDefault();
-  const { changed } = await api('/api/tags', { photos: [...state.selected], tag: $('sel-tag-name').value, add: true });
-  $('sel-tag-name').value = '';
-  await load();
-  say(`${changed} ${changed === 1 ? tr('foto etiquetada') : tr('fotos etiquetadas')}`);
-});
-$('sel-remove').onclick = guard(async () => { await api('/api/albums/photos', { id: state.album, photos: [...state.selected], add: false }); await load(); });
 $('sel-clear').onclick = () => { state.pasted = null; state.selected.clear(); render(); };
-$('l-album').onchange = guard(() => addToAlbum($('l-album'), [state.shown[state.current].id]));
-$('l-tag').onsubmit = guard(async (e) => {
-  e.preventDefault();
-  await api('/api/tags', { photos: [state.shown[state.current].id], tag: $('l-tag-name').value, add: true });
-  $('l-tag-name').value = '';
-  $('l-tag-name').blur(); // devuelve las flechas y los números al visor
-  await load();
-});
 function clearFilters() {
   for (const id of FILTERS) $(id).value = '';
   $('f-warn').checked = false;
@@ -829,7 +566,7 @@ $('loupe').onclose = () => {
   const id = state.shown[state.current]?.id;
   state.also = null;
   render(); // reaplica filtros tras puntuar
-  cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
+  gallery.cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };
 const step = (n) => { if (state.shown[state.current + n]) { way = n; state.current += n; drawLoupe(); } };
 $('l-before').onclick = () => step(-1);
@@ -837,7 +574,7 @@ $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
   const inLibrary = !document.querySelector('dialog[open]') && document.body.dataset.tab === 'photos' && !e.target.matches('input:not([type=checkbox]),select,textarea') && !e.altKey, key = e.key.toLowerCase();
   if (inLibrary && key === 'c' && !e.ctrlKey && !e.metaKey && state.selected.size) { e.preventDefault(); return compareSelected(); }
-  if (inLibrary && key === 'a' && (e.ctrlKey || e.metaKey) && state.shown.length) { e.preventDefault(); for (const p of state.shown) state.selected.add(p.id); drawPicked(); return drawSelection(); }
+  if (inLibrary && key === 'a' && (e.ctrlKey || e.metaKey) && state.shown.length) { e.preventDefault(); for (const p of state.shown) state.selected.add(p.id); gallery.drawPicked(); return drawSelection(); }
   if (inLibrary && !e.ctrlKey && !e.metaKey && state.selected.size) {
     if (/^[0-5x]$/.test(key)) { e.preventDefault(); return rateMany(key === 'x' ? -1 : Number(key)); }
     if (key === 'escape' && !document.querySelector(':popover-open')) { e.preventDefault(); return $('sel-clear').click(); }

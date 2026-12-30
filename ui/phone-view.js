@@ -1,10 +1,9 @@
 // Ventana del ordenador para activar el acceso desde el móvil y emparejar dispositivos.
+import { $, el, guarded } from './dom.js';
 import { locale, tr } from './i18n.js';
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 let api, timer;
 const message = (t) => { $('m-message').textContent = t; };
-const action = (fn) => async () => { message(''); try { await fn(); } catch (e) { message(e.message); } };
+const action = guarded(message, true);
 
 function draw(s) {
   $('m-toggle').textContent = s.on ? tr('Desactivar') : tr('Activar acceso');

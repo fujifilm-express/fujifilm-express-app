@@ -1,9 +1,7 @@
-import { locale, tr } from './i18n.js';
+import { $, el } from './dom.js';
+import { locale, photoCount, plural, tr } from './i18n.js';
 import { icon } from './icons.js';
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toLocaleString(locale, { maximumFractionDigits: 1 })} GB` : `${Math.ceil(b / 1e6)} MB`);
-const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 const date = (d) => new Date(`${d}T12:00`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 let api, onDone, shots = [], warning = '', polling = false, camera = null; // camera: la elegida, que no tiene ruta que escribir
 
@@ -130,7 +128,7 @@ function count() {
   const sum = (a, b, c) => on.reduce((n, x) => n + Number(x.dataset[a]) + (again ? Number(x.dataset[b]) : 0) + (gone ? Number(x.dataset[c]) : 0), 0);
   const photos = sum('fresh', 'again', 'gone');
   $('i-start').disabled = !photos;
-  $('i-start').textContent = photos ? tr`Importar ${plural(photos, tr('foto'), tr('fotos'))} (${size(sum('bytes', 'againBytes', 'goneBytes'))})` : tr('Importar');
+  $('i-start').textContent = photos ? tr`Importar ${photoCount(photos)} (${size(sum('bytes', 'againBytes', 'goneBytes'))})` : tr('Importar');
 }
 
 function draw(s) {
@@ -165,7 +163,7 @@ function draw(s) {
     if (warning) lines.push(warning);
     message(lines.join(' '), s.pending > 0 || !!warning);
     shots = s.shots;
-    $('i-see').textContent = tr`Ver ${plural(shots.length, tr('foto'), tr('fotos'))}`;
+    $('i-see').textContent = tr`Ver ${photoCount(shots.length)}`;
   }
 }
 

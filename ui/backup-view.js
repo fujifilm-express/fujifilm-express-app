@@ -1,10 +1,9 @@
 // Copias de la biblioteca: cuándo se hicieron, volver a una y guardarlas también en otra carpeta.
+import { $ } from './dom.js';
 import { sure } from './ask.js';
-import { locale, tr } from './i18n.js';
-const $ = (id) => document.getElementById(id);
+import { locale, photoCount, tr } from './i18n.js';
 const when = (t) => new Date(t).toLocaleString(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const photos = (n) => `${n.toLocaleString(locale)} ${n === 1 ? tr('foto') : tr('fotos')}`;
-const text = (c) => `${when(c.taken)} · ${c.damaged ? tr('dañada') : tr`${photos(c.photos)}, ${c.stars.toLocaleString(locale)} con estrellas`}`;
+const text = (c) => `${when(c.taken)} · ${c.damaged ? tr('dañada') : tr`${photoCount(c.photos)}, ${c.stars.toLocaleString(locale)} con estrellas`}`;
 
 export function setupBackup({ api, pick }) {
   const say = (t, warn) => { $('b-message').textContent = t; $('b-message').className = warn ? 'warn' : ''; };

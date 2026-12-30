@@ -1,66 +1,29 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
-import { sure } from './ask.js';
+import { setupTemplates } from './layout-templates.js';
+import { carry } from './carry.js';
+import { setupTray } from './layout-tray.js';
+import { setupSave } from './layout-save.js';
+import { clamp } from './num.js';
+import { $, el, guarded } from './dom.js';
 import { locale, tr } from './i18n.js';
 import { storyGuide } from './story-guide.js';
-import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, everyPage, fitTo, frame, freePage, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
-import { dayOf, matches, outLabel, shortDay, sortByDate, timeOf } from './filter.js';
-import { iconButton } from './icons.js';
-import { openCalendar } from './collection-view.js';
+import { MAX_PAGES, copyPage, everyPage, fitTo, frame, freePage, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { paint } from './layouts-view.js';
 import { loadFonts, newText, setupText } from './layout-text.js';
 import { setupPreview } from './layout-preview.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
-const FORMAT = 'JPG'; // en un layout van las fotos acabadas; las que solo tienen RAF se piden aparte
-const TRAY = 150; // miniaturas de cada tanda; las siguientes llegan al acercarse al final
 
 export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped, templates, reread, retouch, looks }) {
-  let id, name, rev, doc, scale = 1, sel = null, page = 0, inside = false, lines = {}, fit = false;
+  let doc, scale = 1, sel = null, page = 0, inside = false, lines = {}, fit = false;
   let last, undo, redo; // copias del layout, como texto
-  let timer, dirty = false, saving = Promise.resolve(true);
   const finger = matchMedia('(pointer:coarse)').matches;
   const say = (t) => { $('y-status').textContent = t; };
-  const safely = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
+  const safely = guarded(say);
   const item = () => doc.items[sel];
   const image = (n) => $('y-paper').children[n]?.querySelector('img');
 
-  // --- Guardado: solo, poco después de cada cambio.
-  function save() { dirty = true; say(tr('Guardando…')); clearTimeout(timer); timer = setTimeout(flush, 400); }
-  /** Guarda lo pendiente. Devuelve si todo está a salvo. */
-  function flush() {
-    clearTimeout(timer);
-    saving = saving.then(async () => {
-      if (!dirty) return true;
-      dirty = false;
-      try {
-        try { ({ rev } = await api('/api/layouts', { id, rev, name, doc })); if (!dirty) say(tr('Guardado')); }
-        catch (e) {
-          if (e.status !== 409) throw e;
-          // Se ha cambiado o borrado en otro dispositivo: no se pisa, y lo de aquí sigue en una copia.
-          const copy = tr`${name.slice(0, 72)} (copia)`;
-          ({ id, rev } = await api('/api/layouts', { name: copy, doc, picks }));
-          name = $('y-name').value = copy;
-          say(tr`Este layout se ha cambiado en otro dispositivo. Lo tuyo está en «${copy}».`);
-        }
-        return true;
-      } catch (e) {
-        dirty = true;
-        say(tr`Sin guardar: ${e.message}`);
-        clearTimeout(timer);
-        timer = setTimeout(flush, 5000); // la wifi del móvil puede volver sola
-        return false;
-      }
-    });
-    return saving;
-  }
-  async function leave() {
-    if (await flush()) return true;
-    if (!await sure(tr('¿Salir y perder los últimos cambios?'), tr('Salir'), tr('No se han podido guardar.'))) return false;
-    dirty = false;
-    return true;
-  }
+  const file = setupSave({ api, say, doc: () => doc, picks: () => tray.picks, renamed: (name) => { $('y-name').value = name; } });
+  const { save, flush, leave } = file;
   function commit() {
     const now = JSON.stringify(doc);
     if (now !== last) { undo.push(last); if (undo.length > 100) undo.shift(); redo = []; last = now; save(); }
@@ -158,7 +121,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       : inside ? tr('Arrastra la foto; la rueda la acerca. Esc para terminar.')
         : i ? tr('Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.')
           : doc.items.length ? '' : tr('Pulsa una foto o elige una plantilla.');
-    markUsed();
+    tray.mark();
   }
   // Retoque de las fotos sin salir del layout; en el móvil, solo los estilos. Cambia la foto, no el layout: Ctrl Z no lo toca.
   let styled = null; // cómo estaba cada foto antes del último estilo
@@ -191,10 +154,6 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       try { while (styled.length) { await api('/api/edit', styled.at(-1)); styled.pop(); } } finally { await renew(); }
       say(tr('Retoque deshecho'));
     });
-  }
-  function markUsed() {
-    const used = new Set(doc.items.map((x) => x.photo));
-    for (const b of $('y-photos').children) b.classList.toggle('used', !!b.dataset.id && used.has(b.dataset.id));
   }
 
   // --- Fotos
@@ -254,106 +213,24 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const s = $('y-stage'), left = item().x * scale, right = left + item().w * scale;
     if (left < s.scrollLeft || right > s.scrollLeft + s.clientWidth - 48) s.scrollTo({ left: left - 24, behavior: 'smooth' });
   }
-  // Qué fotos enseña la bandeja. El día se elige en el calendario, que solo tiene las que cumplen lo demás.
-  let day = null, found = [], loaded = 0;
-  // Las que se eligieron para este layout y las que se traen marcadas ahora. Mientras se ven, los filtros sobran.
-  let picks = [], brought = [], onlyPicked = false;
-  const picked = () => [...new Set([...picks, ...brought])].map(photo).filter((p) => p && !p.missing);
-  function sought(withDay = true, format = $('y-format').value) {
-    const album = $('y-album').value, only = withDay ? day : null;
-    const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : format === 'fresh' ? { format: 'JPG', out: 'no' } : { format }) };
-    const ctx = context();
-    return sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, ctx)), false);
-  }
-  /** Sin el filtro de JPEG sí habría fotos. */
-  const onlyRaw = () => $('y-format').value === FORMAT && sought(true, '').length > 0;
-  const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
-  function thumb(p) {
-    const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
-    // De una foto de otra carpeta solo se sabe el nombre.
-    b.title = p.formats ? [p.name, p.formats.join(' + '), p.edited && tr('editada'), timeOf(p), outLabel(p)].filter(Boolean).join(' · ') : p.name; b.dataset.id = p.id;
-    b.append(img);
-    // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
-    // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.
-    let mouse = false;
-    b.onpointerdown = (e) => { mouse = e.pointerType === 'mouse'; if (mouse && e.button === 0) drag(e, p); };
-    b.onclick = (e) => { if (!mouse || e.detail === 0) safely(pick)(p); };
-    return b;
-  }
-  function more() {
-    ahead.disconnect();
-    rest.remove();
-    const cells = [];
-    for (const end = Math.min(found.length, loaded + TRAY); loaded < end; loaded++) {
-      const p = found[loaded], d = onlyPicked ? null : dayOf(p);
-      if (!onlyPicked && (!loaded || dayOf(found[loaded - 1]) !== d)) cells.push(el('span', 'when', d ? shortDay(d) : tr('Sin fecha')));
-      cells.push(thumb(p));
-    }
-    $('y-photos').append(...cells);
-    if (loaded < found.length) { $('y-photos').append(rest); ahead.observe(rest); }
-    markUsed();
-  }
-  function drawTray() {
-    const mine = picked();
-    if (!mine.length) onlyPicked = false;
-    $('y-from').hidden = !mine.length;
-    $('y-find').classList.toggle('picked', onlyPicked);
-    $('y-picked').setAttribute('aria-pressed', onlyPicked); $('y-library').setAttribute('aria-pressed', !onlyPicked);
-    found = onlyPicked ? mine : sought(); loaded = 0;
-    $('y-photos').replaceChildren();
-    more();
-    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? (onlyRaw() ? tr('Estas fotos solo tienen RAF. Elige «Todas» para usarlas.') : tr('Ninguna foto coincide.')) : tr('Abre antes una carpeta en la Biblioteca.')));
-    $('y-day').textContent = day ? shortDay(day) : tr('Día');
-    $('y-day').setAttribute('aria-pressed', !!day);
-    $('y-count').textContent = `${found.length.toLocaleString(locale)} ${found.length === 1 ? tr('foto') : tr('fotos')}`;
-    $('y-clear').hidden = !day && $('y-format').value === FORMAT && !['y-text', 'y-rating', 'y-album'].some((k) => $(k).value.trim());
-    drawPanel();
-  }
-  /** Otro filtro: se empieza por el principio. */
-  function seek() { drawTray(); $('y-photos').scrollTo(0, 0); }
-  let drop = null; // cómo cancelar el arrastre en marcha
-  /**
-   * Lleva la miniatura de `p` con el puntero. Se escucha en la ventana, no en la foto: si la bandeja se rehace a medias o
-   * no llega el final (una captura de pantalla, otra ventana delante), la miniatura no se queda colgada.
-   * `over(m)` da el marco de debajo y `done(u, moved)` termina; si se cancela no se llama.
-   */
-  function carry(e, holder, p, slack, over, done) {
-    drop?.();
-    const off = new AbortController(), on = (type, f, capture = false) => addEventListener(type, f, { signal: off.signal, capture });
-    let ghost = null;
-    const mark = (n) => [...$('y-paper').children].forEach((f, k) => f.classList.toggle('over', k === n));
-    const end = drop = () => { off.abort(); drop = null; ghost?.remove(); mark(null); };
-    try { holder.setPointerCapture(e.pointerId); } catch { /* ya se ha soltado */ }
-    on('pointermove', (m) => {
-      if (m.pointerId !== e.pointerId) return;
-      if (!m.buttons) return end();
-      if (!ghost) {
-        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < slack) return;
-        ghost = Object.assign(p ? new Image() : el('div'), { id: 'y-ghost' });
-        if (p) ghost.src = src(p, 'thumb');
-        document.body.append(ghost);
-      }
-      Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
-      mark(over(m));
-    });
-    on('pointerup', (u) => { if (u.pointerId !== e.pointerId) return; const moved = !!ghost; end(); done(u, moved); });
-    on('pointercancel', (u) => { if (u.pointerId === e.pointerId) end(); });
-    on('blur', end);
-    on('keydown', (k) => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); end(); } }, true);
-  }
+  /** Señala el marco sobre el que caería lo que se lleva. */
+  const point = (n) => [...$('y-paper').children].forEach((f, k) => f.classList.toggle('over', k === n));
   function drag(e, p) {
     const target = (m) => {
       const r = $('y-stage').getBoundingClientRect();
       return m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom ? where(m) : null;
     };
-    carry(e, $('y-photos'), p, 6, (m) => { const at = target(m); return at && hit(at, null, true); }, (u, moved) => {
+    const over = (m) => { const at = target(m); return at && hit(at, null, true); };
+    carry(e, { holder: $('y-photos'), image: src(p, 'thumb'), slack: 6, over, mark: point, done(u, moved) {
       if (!moved) return safely(pick)(p);
       const at = target(u);
       if (!at) return;
-      page = Math.min(doc.pages - 1, Math.max(0, Math.floor(at.x / doc.w)));
+      page = clamp(Math.floor(at.x / doc.w), 0, doc.pages - 1);
       safely(place)(p, hit(at, null, true), at);
-    });
+    } });
   }
+
+  const tray = setupTray({ state, src, context, photo, used: () => new Set(doc.items.map((x) => x.photo)), pick: safely(pick), drag });
 
   // --- Ratón y teclado sobre la tira
   const where = (e) => { const r = $('y-paper').getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
@@ -362,19 +239,20 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   function choose(found, at) {
     if (found !== sel) inside = false;
     sel = found;
-    page = found === null ? Math.min(doc.pages - 1, Math.max(0, Math.floor(at.x / doc.w))) : pageOf(doc, item());
+    page = found === null ? clamp(Math.floor(at.x / doc.w), 0, doc.pages - 1) : pageOf(doc, item());
     draw();
   }
   /** Lleva la foto elegida a otro marco; si allí hay una, viene a este. */
   function trade(e) {
     const from = sel, over = (m) => hit(where(m), from, true);
-    carry(e, $('y-strip'), photo(item().photo), 4, over, (u, moved) => {
+    const p = photo(item().photo);
+    carry(e, { holder: $('y-strip'), image: p && src(p, 'thumb'), slack: 4, over, mark: point, done(u, moved) {
       const to = moved ? over(u) : null;
       if (to === null) return;
       doc = swap(doc, from, to);
       sel = to; page = pageOf(doc, item());
       commit();
-    });
+    } });
   }
   /** Medida nueva de lo elegido. En un texto, la letra crece con su caja. */
   const sized = (from, to) => { Object.assign(item(), to); if (isText(from) && to.w) item().size = Math.round(Math.max(4, from.size * to.w / from.w) * 10) / 10; };
@@ -455,7 +333,6 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       wheel = setTimeout(commit, 300);
     } else if (!e.shiftKey && e.deltaY) { e.preventDefault(); $('y-stage').scrollLeft += e.deltaY; }
   }, { passive: false });
-  $('y-photos').addEventListener('wheel', (e) => { if (e.deltaY && !e.shiftKey && !$('y-tray').classList.contains('big')) { e.preventDefault(); $('y-photos').scrollLeft += e.deltaY; } }, { passive: false });
   document.addEventListener('keydown', (e) => {
     if ($('layouts')?.hidden || $('y-editor').hidden || document.querySelector('dialog[open]')) return;
     const typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]),select,textarea');
@@ -535,65 +412,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       if (r.left) say(tr`${r.left === 1 ? tr('Una foto no cabe') : tr`${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? tr('ha salido') : tr('han salido')} del layout. Puedes deshacerlo.`);
     } catch (e) { say(e.message); }
   }
-  $('y-templates').append(...TEMPLATES.map((t) => {
-    const b = Object.assign(el('button'), { type: 'button', title: t.label, onclick: () => useTemplate(t.pages, (d, p) => applyTemplate(d, p, t.id, d.margin, d.gap)) }), view = Object.assign(el('span', 'mini'), { style: `width:${32 * t.pages}px` });
-    b.setAttribute('aria-label', t.label);
-    const m = applyTemplate({ w: 32, h: 40, pages: t.pages, background: '#ffffff', items: [] }, 0, t.id, 8, 6).doc.items;
-    view.append(...m.map((i) => Object.assign(el('i'), { style: `left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px` })));
-    for (let p = 1; p < t.pages; p++) view.append(Object.assign(el('u'), { style: `left:${32 * p}px` }));
-    b.append(view);
-    return b;
-  }));
-  $('y-templates').children[TEMPLATES.findIndex((t) => t.pages > 1)].before(el('span', 'dim', tr('Collage en varias páginas')));
-  // Plantillas propias: están en la biblioteca, así que valen para todos los layouts y también en el móvil.
-  function drawOwn() {
-    $('y-own').replaceChildren(...templates().map((t) => {
-      const k = 40 / t.doc.h, box = el('span', 'own'), view = Object.assign(el('span', 'mini'), { style: `width:${t.doc.w * t.doc.pages * k}px` });
-      const use = Object.assign(el('button'), { type: 'button', title: t.name, onclick: () => useTemplate(t.doc.pages, (d, p) => applyOwn(d, p, t.doc)) });
-      use.setAttribute('aria-label', tr`Plantilla ${t.name}`);
-      view.append(...t.doc.items.map((i) => Object.assign(el('i', isText(i) ? 'words' : ''), { style: `left:${i.x * k}px;top:${i.y * k}px;width:${i.w * k}px;height:${i.h * k}px` })));
-      for (let p = 1; p < t.doc.pages; p++) view.append(Object.assign(el('u'), { style: `left:${p * t.doc.w * k}px` }));
-      use.append(view);
-      const x = Object.assign(el('button', 'x', '✕'), { type: 'button', onclick: safely(async () => {
-        if (!await sure(tr`¿Borrar la plantilla «${t.name}»?`, tr('Borrar'), tr('Los layouts en los que la has usado no cambian.'))) return;
-        await api('/api/templates/delete', { id: t.id });
-        await reread(); drawOwn();
-      }) });
-      x.setAttribute('aria-label', tr`Borrar la plantilla ${t.name}`);
-      box.append(use, x);
-      return box;
-    }));
-  }
-  const keep = Object.assign(el('dialog', 'modal'), { id: 'y-keep-as' }), form = el('form'), called = Object.assign(el('input'), { maxLength: 80, required: true }), told = el('p', 'warn');
-  {
-    const bar = el('div', 'bar'), label = el('label', '', tr('Nombre')), shut = iconButton('close', tr('Cerrar'), () => keep.close());
-    told.setAttribute('role', 'alert');
-    bar.append(el('h2', '', tr('Guardar como plantilla')), shut);
-    label.append(called);
-    form.append(bar, label, el('p', 'dim', tr('Guarda los marcos y textos de esta página, sin las fotos. Si una foto ocupa dos páginas, guarda las dos.')), told, el('button', 'main', tr('Guardar')));
-    keep.append(form);
-    document.body.append(keep);
-  }
-  let made = null;
-  $('y-keep').onclick = safely(() => {
-    made = toTemplate(doc, page);
-    called.value = tr`Plantilla ${templates().length + 1}`;
-    told.textContent = '';
-    keep.showModal();
-    called.select();
-  });
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    if (!made) return; // ya se está guardando
-    const mine = made;
-    made = null;
-    try {
-      await api('/api/templates', { name: called.value, doc: mine });
-      keep.close();
-      say(tr('Plantilla guardada'));
-      await reread(); drawOwn();
-    } catch (x) { made = mine; told.textContent = x.message; }
-  };
+  const shapes = setupTemplates({ api, templates, reread, say, use: useTemplate, current: () => toTemplate(doc, page) });
   let spaced = null; // el layout antes de empezar a mover el control, para no acumular redondeos
   for (const id of ['y-margin', 'y-gap']) {
     $(id).oninput = () => {
@@ -619,27 +438,13 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   });
   $('y-undo').onclick = goBack;
   $('y-redo').onclick = goForward;
-  $('y-name').onchange = () => { const v = $('y-name').value.trim(); if (v) { name = v; save(); } else $('y-name').value = name; };
+  $('y-name').onchange = () => { const v = $('y-name').value.trim(); if (v) file.rename(v); else $('y-name').value = file.name; };
   $('y-name').onkeydown = (e) => { if (e.key === 'Enter') $('y-name').blur(); };
   $('y-back').onclick = async () => { if (await leave()) back(); };
   // Al cerrarla se sigue en la página que se estaba viendo.
   const preview = setupPreview({ photo, src, kind, closed: (p) => { if (p === page) return; page = p; sel = null; inside = false; draw(); revealPage(); } });
   $('y-play').onclick = () => preview(doc, page);
-  $('y-out').onclick = async () => { if (await flush()) exportPages({ id, name, doc }); };
-  for (const [k, on] of [['y-picked', true], ['y-library', false]]) $(k).onclick = () => { onlyPicked = on; seek(); };
-  let writing;
-  $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(seek, 200); };
-  for (const k of ['y-format', 'y-rating', 'y-album']) $(k).onchange = seek;
-  $('y-day').onclick = () => openCalendar(sought(false), src, (d) => { day = d; seek(); });
-  $('y-clear').onclick = () => { day = null; for (const k of ['y-text', 'y-rating', 'y-album']) $(k).value = ''; $('y-format').value = FORMAT; seek(); };
-  if ($('y-big')) {
-    const set = (on) => {
-      $('y-tray').classList.toggle('big', on); $('y-big').setAttribute('aria-pressed', on);
-      $('y-big').title = on ? tr('Volver a la tira') : tr('Ampliar las fotos'); $('y-big').setAttribute('aria-label', $('y-big').title);
-    };
-    set(localStorage.getItem('tray') === 'big');
-    $('y-big').onclick = () => { const on = !$('y-tray').classList.contains('big'); set(on); localStorage.setItem('tray', on ? 'big' : ''); };
-  }
+  $('y-out').onclick = async () => { if (await flush()) exportPages({ id: file.id, name: file.name, doc }); };
   new ResizeObserver(() => { if (doc && !$('y-editor').hidden && $('y-stage').clientHeight) draw(); }).observe($('y-stage'));
 
   function refresh() {
@@ -648,26 +453,24 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-album').value = keep;
     if ($('y-album').selectedIndex < 0) $('y-album').value = '';
     draw();
-    drawTray();
-    drawOwn();
+    tray.draw();
+    shapes.draw();
   }
   return {
     leave, refresh, say,
-    current: () => ({ id, rev, idle: !dirty }),
+    current: () => ({ id: file.id, rev: file.rev, idle: file.idle }),
     open(l, now = []) {
-      if (l.id !== id) onlyPicked = true;
-      ({ id, name, rev } = l);
-      picks = l.picks ?? []; brought = now.map((p) => p.id);
+      tray.open(l.id !== file.id, l.picks ?? [], now.map((p) => p.id));
+      file.open(l);
       doc = structuredClone(l.doc);
       if (doc.margin == null || doc.gap == null) { // guardado por una versión anterior
         const used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
         Object.assign(doc, spacing(doc, used('y-margin'), used('y-gap')));
       }
       spaced = null;
-      last = JSON.stringify(doc); undo = []; redo = []; dirty = false;
+      last = JSON.stringify(doc); undo = []; redo = [];
       sel = null; page = 0; inside = false; lines = {};
       $('y-every').checked = false;
-      $('y-name').value = name;
       say('');
       $('y-stage').scrollLeft = 0;
       refresh();

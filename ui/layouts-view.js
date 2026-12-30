@@ -1,15 +1,12 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
+import { $, el, guarded } from './dom.js';
 import { sure } from './ask.js';
-import { locale, tr } from './i18n.js';
+import { locale, photoCount, plural, tr } from './i18n.js';
 import { FORMATS, formatOptions } from './canvas.js';
 import { blank, cardScale, isHole, isText, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const MAX_PICKS = 500; // el mismo tope que `layouts.rs`
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const sizeName = (d) => FORMATS.find((f) => f.w === d.w && f.h === d.h)?.label ?? `${d.w} × ${d.h}`;
 
 /** Dibuja los marcos en una caja. Reaprovecha los que ya están para que las fotos no parpadeen. */
@@ -60,7 +57,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
   // La versión de la galería es la más reciente; las fotos de otras carpetas llegan con los layouts.
   const photo = (id) => state.photos.find((p) => p.id === id) ?? extra[id];
   const say = (t) => { $('y-message').textContent = t; };
-  const guard = (fn) => async (...a) => { try { say(''); await fn(...a); } catch (e) { say(e.message); } };
+  const guard = guarded(say, true);
   const editor = setupEditor({ api, state, src, kind, context, photo, tapped, retouch, looks: looks?.(), templates: () => templates, reread: read, back: back ?? guard(list), exportPages: (l) => exportPages({ ...l, photo, say: editor.say }) });
 
   async function read() {
@@ -82,7 +79,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
       for (let p = 1; p < l.doc.pages; p++) strip.append(Object.assign(el('i'), { style: `left:${p * l.doc.w * k}px` }));
       view.append(strip);
       const used = l.doc.items.filter((i) => i.photo).length, empty = l.doc.items.filter(isHole).length;
-      open.append(view, el('strong', '', l.name), el('span', 'dim', [sizeName(l.doc), plural(l.doc.pages, tr('página'), tr('páginas')), plural(used, tr('foto'), tr('fotos')), empty && plural(empty, tr('hueco'), tr('huecos'))].filter(Boolean).join(' · ')));
+      open.append(view, el('strong', '', l.name), el('span', 'dim', [sizeName(l.doc), plural(l.doc.pages, tr('página'), tr('páginas')), photoCount(used), empty && plural(empty, tr('hueco'), tr('huecos'))].filter(Boolean).join(' · ')));
       open.onclick = () => show(l);
       const tools = el('div', 'row');
       const tool = (text, fn) => { const b = Object.assign(el('button', '', text), { onclick: guard(fn) }); b.setAttribute('aria-label', `${text} ${l.name}`); tools.append(b); };

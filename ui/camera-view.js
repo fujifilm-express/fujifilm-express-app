@@ -1,11 +1,9 @@
 // Lee C1–C7 de la cámara, trae sus recetas a la biblioteca y escribe en ella las del planificador.
+import { $, el } from './dom.js';
 import { sure } from './ask.js';
 import { tr } from './i18n.js';
 import { settingRows, signed } from './recipe-view.js';
 import { sameRecipe } from './recipe-groups.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const names = (slots) => slots.map((n) => `C${n}`).join(', ');
 
 /** `changed` se llama cuando la biblioteca o el planificador cambian. */

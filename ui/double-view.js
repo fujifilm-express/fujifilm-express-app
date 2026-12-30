@@ -1,11 +1,9 @@
 // Doble exposición en la pantalla de retoque: se elige la segunda foto y se coloca arrastrándola sobre la primera.
+import { clamp } from './num.js';
+import { $, button, el, make } from './dom.js';
 import { MAX_SIZE, MIN_SIZE, MODES, drawDouble } from './double.js';
 import { locale, tr } from './i18n.js';
 import { fill } from './sliders.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const BATCH = 90;
 
 /** `free` dice si la foto se puede tocar: no con una capa, el recorte o el corrector en la mano. */
@@ -83,7 +81,7 @@ export function setupDouble({ edit, view, base, free, refresh, sync, settle }) {
   function more() {
     ahead.disconnect(); rest.remove();
     const cells = found.slice(shown, shown + BATCH).map((p) => {
-      const b = Object.assign(el('button'), { type: 'button', title: p.name });
+      const b = button('', '', null, { title: p.name });
       b.append(Object.assign(new Image(), { loading: 'lazy', src: library.thumb(p), alt: p.name }));
       b.onclick = () => {
         edit().double = { mode: 'additive', amount: 70, x: 0, y: 0, size: 1, ...now(), photo: p.id };
@@ -125,7 +123,7 @@ export function setupDouble({ edit, view, base, free, refresh, sync, settle }) {
       if (!d || !img?.ready) return photo;
       const had = cache[n];
       if (had?.key === key) return had.canvas;
-      const canvas = had?.canvas ?? document.createElement('canvas');
+      const canvas = had?.canvas ?? make('canvas');
       if (canvas.width !== photo.width || canvas.height !== photo.height) { canvas.width = photo.width; canvas.height = photo.height; }
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(photo, 0, 0);

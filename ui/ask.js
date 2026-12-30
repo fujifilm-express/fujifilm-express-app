@@ -1,6 +1,6 @@
 // Preguntas cortas con el aspecto de la app, en lugar de los avisos del navegador. Una promesa por pregunta.
+import { button, el } from './dom.js';
 import { tr } from './i18n.js';
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 
 function open({ title, note, field, value = '', ok, cancel = tr('Cancelar') }) {
   return new Promise((done) => {
@@ -16,7 +16,7 @@ function open({ title, note, field, value = '', ok, cancel = tr('Cancelar') }) {
       form.append(label);
     }
     let answer = null;
-    if (cancel) foot.append(Object.assign(el('button', '', cancel), { type: 'button', onclick: () => box.close() }));
+    if (cancel) foot.append(button('', cancel, () => box.close()));
     foot.append(el('button', 'main', ok));
     form.append(foot);
     form.onsubmit = (e) => {

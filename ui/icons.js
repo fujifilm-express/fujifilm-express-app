@@ -1,4 +1,6 @@
 // Iconos y menús. Un botón con `data-icon` lleva su dibujo; si no tiene texto, su `aria-label` sale al pasar el ratón.
+import { $, button, svg } from './dom.js';
+
 const PATHS = {
   expand: 'M4 14h16v6H4zM12 10V3M8 7l4-4 4 4', close: 'M6 6l12 12M18 6 6 18', stack: 'M4 9h12v11H4zM8 9V4h12v11h-4', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', more: 'M5 12h.01M12 12h.01M19 12h.01', folder: 'M3 6h6l2 2h10v11H3z', side: 'M3 5h18v14H3zM9 5v14',
   filter: 'M4 6h16M7 12h10M10 18h4', calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
@@ -19,18 +21,14 @@ const PATHS = {
 };
 
 export function icon(name) {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', `ic ic-${name}`);
-  svg.setAttribute('aria-hidden', 'true');
-  path.setAttribute('d', PATHS[name]);
-  svg.append(path);
-  return svg;
+  const drawing = svg('svg', `ic ic-${name}`, { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  drawing.append(svg('path', '', { d: PATHS[name] }));
+  return drawing;
 }
 
 /** Botón solo con icono. */
 export function iconButton(name, label, onclick) {
-  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'icon', title: label, onclick });
+  const b = button('icon', '', onclick, { title: label });
   b.setAttribute('aria-label', label);
   b.append(icon(name));
   return b;
@@ -46,7 +44,7 @@ export function setupIcons() {
 /** Cada botón con `data-menu` abre su menú debajo. Elegir algo lo cierra. */
 export function setupMenus() {
   for (const b of document.querySelectorAll('[data-menu]')) {
-    const menu = document.getElementById(b.dataset.menu);
+    const menu = $(b.dataset.menu);
     b.popoverTargetElement = menu;
     menu.addEventListener('toggle', () => {
       if (!menu.matches(':popover-open')) return;

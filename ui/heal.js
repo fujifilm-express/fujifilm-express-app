@@ -1,8 +1,9 @@
 // Corrector: tapa una mancha con un trozo vecino, llevado al color de su borde. crates/engine/src/heal.rs hace lo mismo al exportar.
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 export const MAX_SPOTS = 100, MIN_R = 0.002, MAX_R = 0.08;
 const RIM = Array.from({ length: 32 }, (_, i) => [Math.cos(i * Math.PI / 16), Math.sin(i * Math.PI / 16)]);
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), round = (v) => Number(v.toFixed(5));
+const round = (v) => Number(v.toFixed(5));
 
 /** Manchas validadas: centro, radio (en partes del lado largo) y centro del trozo que la tapa. */
 export function cleanSpots(input) {

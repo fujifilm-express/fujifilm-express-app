@@ -1,6 +1,8 @@
 // Barra de un control: se rellena desde el cero, o desde el principio si no tiene, hasta el valor.
+import { clamp } from './num.js';
+
 export function trail(min, max, value) {
-  const at = (v) => 100 * (v - min) / (max - min), zero = at(Math.min(max, Math.max(min, 0))), now = at(value);
+  const at = (v) => 100 * (v - min) / (max - min), zero = at(clamp(0, min, max)), now = at(value);
   return [Math.min(zero, now), Math.max(zero, now)];
 }
 /** Pone el valor en un control y pinta su barra. */

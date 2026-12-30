@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, everyPage, fitTo, frame, freePage, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
+import { TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, everyPage, fitTo, frame, freePage, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 

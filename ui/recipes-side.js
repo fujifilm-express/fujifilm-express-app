@@ -1,14 +1,10 @@
 // Recetas en la barra lateral, su sección y la ficha de cada una, con sus versiones.
+import { $, button, el } from './dom.js';
 import { askText, sure } from './ask.js';
-import { locale, tr } from './i18n.js';
+import { locale, photoCount, tr } from './i18n.js';
 import { alike, changes, describe, familyOf, suggestion } from './recipe-groups.js';
 import { settingRows } from './recipe-view.js';
 import { iconButton } from './icons.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const button = (text, onclick) => Object.assign(el('button', '', text), { type: 'button', onclick });
-const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 const day = (t) => new Date(`${t.slice(0, 10).replaceAll(':', '-')}T12:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Nombre corto de una versión; la primera es la última que se ha usado. */
@@ -20,7 +16,7 @@ export function versionLabel(family, id) {
 /** Una fila por receta. Al elegirla se ven sus versiones. `choose({ recipe, version })` filtra la galería. */
 export function drawRecipes(state, { choose, show }) {
   const row = (cls, label, versions, count, pressed, onclick, about) => {
-    const b = button('', onclick), at = state.slots.filter((s) => versions.some((v) => v.signature === s.signature)).map((s) => `C${s.slot}`);
+    const b = button('', '', onclick), at = state.slots.filter((s) => versions.some((v) => v.signature === s.signature)).map((s) => `C${s.slot}`);
     b.className = `recipe ${cls}`;
     b.title = about ? `${label}: ${about}` : versions.length > 1 ? tr`${label} · ${versions.length} versiones` : label;
     b.setAttribute('aria-pressed', pressed);
@@ -50,12 +46,12 @@ export function drawBook(state, { show, src }) {
   $('cards').replaceChildren(...state.families.map((f) => {
     const ids = new Set(f.versions.map((v) => v.id)), slots = state.slots.filter((s) => f.versions.some((v) => v.signature === s.signature)).map((s) => `C${s.slot}`);
     const best = state.photos.reduce((a, p) => (ids.has(p.recipe) && p.rating >= 0 && !p.edited && (!a || p.rating > a.rating) ? p : a), null);
-    const card = button('', () => show(f)), like = suggestion(state.families, f), look = el('span', 'look');
+    const card = button('', '', () => show(f)), like = suggestion(state.families, f), look = el('span', 'look');
     card.className = 'recipe-card';
     if (best) look.append(Object.assign(new Image(), { src: src(best, 'thumb'), alt: '', loading: 'lazy' }));
     card.append(look, el('strong', '', f.name));
     if (slots.length) card.append(el('span', 'slot', slots.join(' ')));
-    card.append(el('span', 'dim', [f.count ? plural(f.count, tr('foto'), tr('fotos')) : tr('Sin fotos'), f.versions.length > 1 && tr`${f.versions.length} versiones`].filter(Boolean).join(' · ')));
+    card.append(el('span', 'dim', [f.count ? photoCount(f.count) : tr('Sin fotos'), f.versions.length > 1 && tr`${f.versions.length} versiones`].filter(Boolean).join(' · ')));
     if (like) card.append(el('span', 'tip', tr`¿Versión de ${like.name}?`));
     return card;
   }));
@@ -84,17 +80,17 @@ export function setupRecipe({ api, state, choose, edit, reload }) {
     $('q-title').textContent = family.name;
     $('q-name').value = family.named ? family.name : '';
     $('q-name').placeholder = family.name;
-    $('q-count').textContent = `${plural(family.count, tr('foto'), tr('fotos'))}${many ? tr` en ${versions.length} versiones` : ''}`;
+    $('q-count').textContent = `${photoCount(family.count)}${many ? tr` en ${versions.length} versiones` : ''}`;
     const head = el('tr');
     head.append(el('th'), ...versions.map((v, i) => {
       const th = el('th', '', many ? (i ? tr`Versión anterior ${versions.length - i}` : tr('Versión actual')) : tr('Ajustes'));
       const slot = state.slots.find((s) => s.signature === v.signature);
-      th.append(el('span', 'name', [slot && `C${slot.slot}`, v.count ? plural(v.count, tr('foto'), tr('fotos')) : tr('sin fotos'), v.last && tr`última, ${day(v.last)}`].filter(Boolean).join(' · ')));
+      th.append(el('span', 'name', [slot && `C${slot.slot}`, v.count ? photoCount(v.count) : tr('sin fotos'), v.last && tr`última, ${day(v.last)}`].filter(Boolean).join(' · ')));
       const tools = el('div', 'row');
-      if (v.count) tools.append(button(tr('Ver fotos'), () => { $('recipe').close(); choose({ recipe: main.id, version: many ? v.id : null }); }));
-      if (v.manual) tools.append(button(tr('Editar'), () => { $('recipe').close(); edit(v, v.name, true); }));
-      tools.append(button(tr('Nueva versión'), () => { $('recipe').close(); edit(v, family.named ? family.name : '', false); }));
-      if (many) tools.append(button(tr('Separar'), action(async () => {
+      if (v.count) tools.append(button('', tr('Ver fotos'), () => { $('recipe').close(); choose({ recipe: main.id, version: many ? v.id : null }); }));
+      if (v.manual) tools.append(button('', tr('Editar'), () => { $('recipe').close(); edit(v, v.name, true); }));
+      tools.append(button('', tr('Nueva versión'), () => { $('recipe').close(); edit(v, family.named ? family.name : '', false); }));
+      if (many) tools.append(button('', tr('Separar'), action(async () => {
         const name = await askText(tr('Separar como otra receta'), { value: `${family.name} ${versions.length - i}`, ok: tr('Separar') });
         if (!name) return;
         await rename([v], name);
