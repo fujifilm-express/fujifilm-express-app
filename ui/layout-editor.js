@@ -155,7 +155,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
   function markUsed() {
     const used = new Set(doc.items.map((x) => x.photo));
-    for (const b of $('y-photos').children) b.classList.toggle('used', used.has(b.dataset.id));
+    for (const b of $('y-photos').children) b.classList.toggle('used', !!b.dataset.id && used.has(b.dataset.id));
   }
 
   // --- Fotos

@@ -1,3 +1,5 @@
+<img src="assets/app-icon/icon.svg" width="96" alt="">
+
 # Fujifilm Express
 
 Aplicación de Windows para fotógrafos que usan una Fujifilm X-T4. Lee la receta de cada foto, organiza la colección y ayuda en la selección, sin modificar nunca los originales.

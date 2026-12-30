@@ -51,7 +51,7 @@ async function draw() {
   cells(c).forEach((cell, i) => {
     const img = loaded.get(list[i].id), { from, to } = place(img.naturalWidth, img.naturalHeight, { ...c, ...spot(list[i]) }, cell);
     g.drawImage(img, ...from, ...to);
-    if (i === over) { g.strokeStyle = '#7fc29b'; g.lineWidth = 12; g.strokeRect(cell[0] + 6, cell[1] + 6, cell[2] - 12, cell[3] - 12); }
+    if (i === over) { g.strokeStyle = '#ff5a61'; g.lineWidth = 12; g.strokeRect(cell[0] + 6, cell[1] + 6, cell[2] - 12, cell[3] - 12); }
   });
 }
 function sync() {
