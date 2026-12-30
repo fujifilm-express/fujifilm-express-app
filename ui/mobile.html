@@ -59,7 +59,8 @@
     <h3 id="v-recipe"></h3><dl id="v-settings"></dl>
     <label class="check"><input type="checkbox" id="v-advance"> Pasar sola al puntuar</label>
   </div>
-  <p id="v-message" role="status"></p>
+  <div id="v-note"><p id="v-message" role="status"></p><button id="v-undo" hidden>Deshacer</button></div>
+  <div id="v-series" hidden><div id="v-strip"></div><button id="v-keep">Quedarme con esta</button></div>
   <div id="v-stars"></div>
 </div>
 <dialog id="filters">
@@ -69,6 +70,7 @@
   <label>Etiqueta<select id="f-tag"></select></label>
   <label>Receta<select id="f-recipe"></select></label>
   <label>Orden<select id="sort"><option value="">Recientes</option><option value="old">Antiguas</option></select></label>
+  <label class="check"><input type="checkbox" id="f-series"> Agrupar fotos seguidas</label>
   <button id="f-done" class="main">Ver fotos</button> <button id="f-clear">Quitar filtros</button>
 </dialog>
 <dialog id="calendar"><div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div><div id="c-months"></div></dialog>
