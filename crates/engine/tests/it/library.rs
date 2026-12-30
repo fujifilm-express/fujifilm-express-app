@@ -1,6 +1,7 @@
 use crate::support::*;
 use fuji_engine::{
     api::Request,
+    develop::{Rgb, develop},
     library::{Library, convert_wsl_paths},
     xmp,
 };
@@ -258,4 +259,63 @@ fn the_library_follows_the_new_name_of_the_app() {
     put(&old.join("library.db"), b"de una copia vieja");
     assert_eq!(folder(), new, "la nueva manda");
     assert!(old.join("library.db").exists(), "y no se borra la otra");
+}
+
+#[test]
+fn the_finished_jpeg_wins_over_the_one_inside_the_raf() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    let plain = |w: usize, h: usize, shade: u8| {
+        let px = vec![shade; w * h * 3];
+        Rgb { w, h, px }.jpeg(95, true, None).unwrap()
+    };
+    put(&root.join("A.RAF"), &raf(&plain(600, 400, 40)));
+    put(&root.join("B.RAF"), &raf(&plain(600, 400, 40)));
+    let v = scan(&app, &root);
+    let (a, b) = (
+        find(&v, "A").unwrap().clone(),
+        find(&v, "B").unwrap().clone(),
+    );
+    let id = a["id"].as_str().unwrap().to_owned();
+    let see = |id: &str| {
+        let data = app.lib.preview(id, "full").unwrap().unwrap();
+        let img = develop(&data, None, usize::MAX).unwrap();
+        (img.w, img.px[0].abs_diff(200) < 4)
+    };
+    assert_eq!(see(&id), (600, false));
+    // Aparece el JPEG acabado, más grande.
+    put(&root.join("A.JPG"), &plain(900, 600, 200));
+    let v = scan(&app, &root);
+    let paired = find(&v, "A").unwrap().clone();
+    assert_eq!(paired["formats"], json!(["RAF", "JPG"]));
+    assert_ne!(
+        paired["version"], a["version"],
+        "la galería pide la imagen nueva"
+    );
+    assert_eq!(find(&v, "B").unwrap()["version"], b["version"]);
+    assert_eq!(see(&id), (900, true));
+    let out = d.path().join("salida");
+    let (status, made) = call(
+        &app,
+        "POST",
+        "/api/export-jpeg",
+        json!({ "id": id, "dest": out }),
+    );
+    assert_eq!((status, &made["width"]), (200, &json!(900)), "{made}");
+    // Lo que se manda al editor sigue siendo el RAF.
+    assert!(app.lib.file(&id).unwrap().ends_with("A.RAF"));
+    // Si cambia solo el JPEG, también se nota.
+    put(&root.join("A.JPG"), &plain(1200, 800, 200));
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .append(true)
+        .open(root.join("A.JPG"))
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    let v = scan(&app, &root);
+    assert_ne!(find(&v, "A").unwrap()["version"], paired["version"]);
+    // Y si desaparece antes de volver a leer la carpeta, queda el RAF.
+    fs::remove_file(root.join("A.JPG")).unwrap();
+    assert_eq!(see(&id), (600, false));
 }

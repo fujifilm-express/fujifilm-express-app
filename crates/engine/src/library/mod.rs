@@ -29,8 +29,17 @@ fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| format!("-e{}", sha(e, 10)))
 }
 /// Cambia con el archivo y con su retoque: las vistas previas se piden con ella.
-fn version(size: i64, mtime: f64, edit: Option<&str>) -> String {
-    format!("{size}-{}{}", mtime.round() as i64, edit_tag(edit))
+fn version(size: i64, mtime: f64, jpg_at: i64, edit: Option<&str>) -> String {
+    format!("{}{}", stamp(size, mtime, jpg_at), edit_tag(edit))
+}
+/// Lo que identifica la imagen de una foto: su archivo y, si tiene RAF y JPEG, también la fecha del JPEG.
+fn stamp(size: i64, mtime: f64, jpg_at: i64) -> String {
+    let jpg = if jpg_at == 0 {
+        String::new()
+    } else {
+        format!("-j{jpg_at}")
+    };
+    format!("{size}-{}{jpg}", mtime.round() as i64)
 }
 pub struct Library {
     pub db: Mutex<Connection>,
@@ -153,6 +162,25 @@ impl Library {
             .map(PathBuf::from)
             .ok_or_else(|| Error::new("Foto desconocida"))
     }
+    /// De dónde sale la imagen de una foto y qué la identifica. Con RAF y JPEG manda el JPEG, que es el acabado
+    /// y tiene toda la resolución; el que va dentro del RAF es más pequeño.
+    fn picture(&self, id: &str) -> Result<(PathBuf, String)> {
+        let (file, jpg, size, mtime, jpg_at): (String, Option<String>, i64, f64, i64) = self
+            .db()
+            .query_row(
+                "SELECT file, jpg, size, mtime, jpg_at FROM photos WHERE id = ?",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?
+            .ok_or_else(|| Error::new("Foto desconocida"))?;
+        // Si han borrado el JPEG y aún no se ha vuelto a leer la carpeta, queda el RAF.
+        let (file, jpg_at) = match jpg.map(PathBuf::from) {
+            Some(j) if j.is_file() => (j, jpg_at),
+            _ => (PathBuf::from(file), 0),
+        };
+        Ok((file, stamp(size, mtime, jpg_at)))
+    }
     /// El RAF de una foto, aunque también tenga JPEG.
     pub fn raf(&self, id: &str) -> Result<PathBuf> {
         self.db()
@@ -172,7 +200,8 @@ fn prepare(db: &Connection) -> Result<()> {
           CREATE TABLE IF NOT EXISTS photos (
             id TEXT PRIMARY KEY, stem TEXT UNIQUE, file TEXT, raf TEXT, jpg TEXT, size INTEGER, mtime REAL,
             taken TEXT, camera TEXT, lens TEXT, iso INTEGER, aperture REAL, shutter TEXT, focal REAL,
-            warnings TEXT, recipe TEXT, signature TEXT, rating INTEGER, exported INTEGER, missing INTEGER NOT NULL DEFAULT 0);
+            warnings TEXT, recipe TEXT, signature TEXT, rating INTEGER, exported INTEGER, missing INTEGER NOT NULL DEFAULT 0,
+            jpg_at INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS recipes (signature TEXT PRIMARY KEY, name TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 7), signature TEXT NOT NULL UNIQUE);
           {}
@@ -184,7 +213,11 @@ fn prepare(db: &Connection) -> Result<()> {
           CREATE TABLE IF NOT EXISTS looks (id INTEGER PRIMARY KEY, name TEXT NOT NULL, settings TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);", collection::SCHEMA, layouts::SCHEMA))?;
     // Bibliotecas de versiones anteriores, sin estas columnas.
-    for (table, column, default) in [("photos", "missing", 0), ("layouts", "rev", 1)] {
+    for (table, column, default) in [
+        ("photos", "missing", 0),
+        ("photos", "jpg_at", 0),
+        ("layouts", "rev", 1),
+    ] {
         if !db
             .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?
             .exists([table, column])?

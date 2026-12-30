@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y abajo de una historia
+const FORMAT = 'JPG'; // en un layout van las fotos acabadas; las que solo tienen RAF se piden aparte
 const TRAY = 150; // miniaturas de cada tanda; las siguientes llegan al acercarse al final
 
 export function setupEditor({ api, state, src, kind, context, photo, back, exportPages, tapped, templates, reread }) {
@@ -201,12 +202,14 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const safely = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
   // Qué fotos enseña la bandeja. El día se elige en el calendario, que solo tiene las que cumplen lo demás.
   let day = null, found = [], loaded = 0;
-  function sought(withDay = true) {
-    const album = $('y-album').value, format = $('y-format').value, only = withDay ? day : null;
+  function sought(withDay = true, format = $('y-format').value) {
+    const album = $('y-album').value, only = withDay ? day : null;
     const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : { format }) };
     const ctx = context();
     return sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, ctx)), false);
   }
+  /** Sin el filtro de JPEG sí habría fotos. */
+  const onlyRaw = () => $('y-format').value === FORMAT && sought(true, '').length > 0;
   const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
   function thumb(p) {
     const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
@@ -236,11 +239,11 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     found = sought(); loaded = 0;
     $('y-photos').replaceChildren();
     more();
-    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? tr('Ninguna foto coincide.') : tr('Abre antes una carpeta en la Biblioteca.')));
+    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? (onlyRaw() ? tr('Estas fotos solo tienen RAF. Elige «Todas» para usarlas.') : tr('Ninguna foto coincide.')) : tr('Abre antes una carpeta en la Biblioteca.')));
     $('y-day').textContent = day ? shortDay(day) : tr('Día');
     $('y-day').setAttribute('aria-pressed', !!day);
     $('y-count').textContent = `${found.length.toLocaleString(locale)} ${found.length === 1 ? tr('foto') : tr('fotos')}`;
-    $('y-clear').hidden = !day && !['y-text', 'y-format', 'y-rating', 'y-album'].some((k) => $(k).value.trim());
+    $('y-clear').hidden = !day && $('y-format').value === FORMAT && !['y-text', 'y-rating', 'y-album'].some((k) => $(k).value.trim());
     drawPanel();
   }
   /** Otro filtro: se empieza por el principio. */
@@ -567,7 +570,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   $('y-text').oninput = () => { clearTimeout(writing); writing = setTimeout(seek, 200); };
   for (const k of ['y-format', 'y-rating', 'y-album']) $(k).onchange = seek;
   $('y-day').onclick = () => openCalendar(sought(false), src, (d) => { day = d; seek(); });
-  $('y-clear').onclick = () => { day = null; for (const k of ['y-text', 'y-format', 'y-rating', 'y-album']) $(k).value = ''; seek(); };
+  $('y-clear').onclick = () => { day = null; for (const k of ['y-text', 'y-rating', 'y-album']) $(k).value = ''; $('y-format').value = FORMAT; seek(); };
   if ($('y-big')) {
     const set = (on) => {
       $('y-tray').classList.toggle('big', on); $('y-big').setAttribute('aria-pressed', on);

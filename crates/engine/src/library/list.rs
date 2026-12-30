@@ -24,6 +24,7 @@ struct Row {
     jpg: bool,
     size: i64,
     mtime: f64,
+    jpg_at: i64,
     taken: Option<String>,
     camera: Option<String>,
     lens: Option<String>,
@@ -39,7 +40,7 @@ struct Row {
     /// La ha dejado un editor en su carpeta.
     edited: bool,
 }
-const COLUMNS: &str = "id, stem, raf IS NOT NULL, jpg IS NOT NULL, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, rating, exported";
+const COLUMNS: &str = "id, stem, raf IS NOT NULL, jpg IS NOT NULL, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, rating, exported, jpg_at";
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
         id: r.get(0)?,
@@ -60,6 +61,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         signature: r.get(15)?,
         rating: r.get(16)?,
         exported: r.get(17)?,
+        jpg_at: r.get(18)?,
         edited: false,
     })
 }
@@ -252,7 +254,7 @@ impl Library {
                 .collect();
             photos.push(json!({
                 "id": p.id, "name": base, "folder": folder, "edited": p.edited,
-                "version": version(p.size, p.mtime, edit.map(String::as_str)), "formats": formats,
+                "version": version(p.size, p.mtime, p.jpg_at, edit.map(String::as_str)), "formats": formats,
                 "taken": p.taken, "camera": p.camera, "lens": p.lens, "iso": p.iso, "aperture": p.aperture.map(recipe::num), "shutter": p.shutter, "focal": p.focal.map(recipe::num),
                 "warnings": serde_json::from_str::<Value>(&p.warnings).unwrap_or_else(|_| json!([])), "recipe": g.map(|g| &g.id),
                 "edit": edit.and_then(|e| serde_json::from_str::<Value>(e).ok()), "albums": albums.remove(&p.id).unwrap_or_default(), "tags": tags.remove(&p.id).unwrap_or_default(),
