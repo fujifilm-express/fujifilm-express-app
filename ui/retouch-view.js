@@ -1,4 +1,4 @@
-import { placing, readMap } from './masks.js';
+import { placing, readMap, warp } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
 import { setupHeal } from './heal-view.js';
 import { drawStrip } from './film-strip.js';
@@ -10,13 +10,13 @@ import { setupMasks } from './masks-view.js';
 import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill } from './sliders.js';
-import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, geometryOnly, turnCrop } from './develop.js';
+import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, turned } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), film = document.createElement('canvas');
-let copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
+let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
@@ -155,6 +155,11 @@ document.addEventListener('keydown', (e) => {
   (e.key.toLowerCase() === 'y' || e.shiftKey ? $('r-redo') : $('r-undo')).click();
 });
 
+/** Los píxeles de una copia, que se guardan mientras no cambie: leerlos cuesta más que corregir la perspectiva. */
+function pixelsOf(photo, key) {
+  if (flat.key !== key) flat = { key, data: photo.getContext('2d').getImageData(0, 0, photo.width, photo.height).data };
+  return flat.data;
+}
 function draw(full) {
   clearTimeout(idle);
   if (!copies.length) return;
@@ -170,13 +175,15 @@ function draw(full) {
   view = { ...placing(size, degrees, frame, crop), w: crop.w, h: crop.h };
   const at = list.indexOf(masks.current());
   const data = paint.draw({
-    key: JSON.stringify([turn, n, degrees, crop, !before && edit.spots]), edit: e, area: cut(base)[1], masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
+    key: JSON.stringify([turn, n, degrees, frame, crop, !before && edit.spots]), edit: e, area: cut(base)[1], masks: list, at: at < 0 ? null : at, place: [size, degrees, frame, crop], tint: before ? null : masks.tinted(), maps,
     pixels() {
+      if (view.bent) return warp(pixelsOf(base, JSON.stringify([turn, n, !before && edit.spots])), size, degrees, frame, crop);
       film.width = crop.w; film.height = crop.h;
       const ctx = film.getContext('2d', { willReadFrequently: true });
       ctx.imageSmoothingQuality = 'high';
       ctx.translate(frame.w / 2 - crop.x, frame.h / 2 - crop.y);
       ctx.rotate(degrees * Math.PI / 180);
+      if (frame.flip) ctx.scale(-1, 1);
       ctx.drawImage(base, -base.width / 2, -base.height / 2);
       return ctx.getImageData(0, 0, crop.w, crop.h).data;
     },
@@ -239,7 +246,7 @@ $('r-heal').onclick = () => { masks.select(null); picking(false); setCropping(fa
 $('r-tune').onclick = $('r-crop-done').onclick = () => setCropping(false);
 $('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('retouch').classList.toggle('clean')); refresh(); };
 $('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); settle(); };
-$('r-turn').onclick = () => { edit.turns = ((edit.turns ?? 0) + 1) % 4; edit.crop = turnCrop(edit.crop); refresh(); settle(); };
+for (const [id, move] of [['r-turn', turned], ['r-flip', flipped]]) $(id).onclick = () => { edit = move(edit); sync(); settle(); };
 $('r-reset').onclick = () => { edit = {}; masks.select(null); $('r-ratio').value = ''; setCropping(false); settle(); };
 const compare = (on) => () => { before = on; refresh(); };
 $('r-before').onpointerdown = compare(true);
@@ -260,7 +267,7 @@ $('r-next').onclick = () => go(1);
 const leave = () => { if (same(edit, saved) || confirm('¿Salir sin guardar el retoque?')) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; paint.clear(); spots.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); spots.clear(); turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */

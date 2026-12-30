@@ -120,13 +120,41 @@ export function toneWeight(range, l) {
   return range === 'lights' ? lights : range === 'darks' ? darks : 1 - Math.max(lights, darks);
 }
 
-/** De los píxeles que se ven a los de la foto sin girar: giro en grados, marco girado y recorte dentro de él. */
+/** De los píxeles que se ven a los de la foto sin girar: giro en grados, marco girado (con la perspectiva y el volteo de `frameSize`) y recorte dentro de él. */
 export function placing(base, degrees, frame, crop) {
-  const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1;
   return {
-    toBase: (x, y) => { const dx = x + crop.x - frame.w / 2, dy = y + crop.y - frame.h / 2; return [cos * dx + sin * dy + base.w / 2, cos * dy - sin * dx + base.h / 2]; },
-    toView: (x, y) => { const dx = x - base.w / 2, dy = y - base.h / 2; return [cos * dx - sin * dy + frame.w / 2 - crop.x, sin * dx + cos * dy + frame.h / 2 - crop.y]; },
+    bent: !!(kx || ky),
+    toBase: (x, y) => {
+      let dx = x + crop.x - frame.w / 2, dy = y + crop.y - frame.h / 2;
+      const n = 1 / (1 + kx * dx + ky * dy);
+      dx *= n; dy *= n;
+      return [side * (cos * dx + sin * dy) + base.w / 2, cos * dy - sin * dx + base.h / 2];
+    },
+    toView: (x, y) => {
+      const bx = side * (x - base.w / 2), by = y - base.h / 2, dx = cos * bx - sin * by, dy = sin * bx + cos * by;
+      const n = 1 / Math.max(0.05, 1 - kx * dx - ky * dy); // muy lejos del marco, el punto no tendría sitio
+      return [dx * n + frame.w / 2 - crop.x, dy * n + frame.h / 2 - crop.y];
+    },
   };
+}
+/** Los píxeles RGBA de la vista con la perspectiva corregida, que un lienzo no sabe dibujar. */
+export function warp(src, base, degrees, frame, crop) {
+  const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1;
+  const px = new Uint8Array(src.buffer, src.byteOffset, src.length), out = new Uint8ClampedArray(crop.w * crop.h * 4), to = new Uint8Array(out.buffer), W = base.w, right = W - 1, end = base.h - 1;
+  for (let y = 0, i = 0; y < crop.h; y++) {
+    const dy = y + 0.5 + crop.y - frame.h / 2;
+    for (let x = 0; x < crop.w; x++, i += 4) {
+      const dx = x + 0.5 + crop.x - frame.w / 2, n = 1 / (1 + kx * dx + ky * dy);
+      let u = side * (cos * dx + sin * dy) * n + W / 2 - 0.5, v = (cos * dy - sin * dx) * n + base.h / 2 - 0.5;
+      u = u < 0 ? 0 : u > right ? right : u; v = v < 0 ? 0 : v > end ? end : v;
+      const c = u | 0, j = v | 0, p = (j * W + c) * 4, r = c < right ? 4 : 0, d = j < end ? W * 4 : 0, fu = u - c, fv = v - j;
+      const A = (1 - fu) * (1 - fv), B = fu * (1 - fv), C = (1 - fu) * fv, D = fu * fv;
+      for (let q = 0; q < 3; q++) to[i + q] = px[p + q] * A + px[p + r + q] * B + px[p + d + q] * C + px[p + d + r + q] * D + 0.5;
+      to[i + 3] = 255;
+    }
+  }
+  return out;
 }
 const ids = new WeakMap(); // mapa → número, para distinguir los de cada foto
 let maps = 0;
@@ -149,15 +177,15 @@ function weigh(m, base, degrees, frame, crop, map) {
   const key = maskKey(m, base, degrees, frame, crop, map), old = weights.get(key);
   if (old) { weights.delete(key); weights.set(key, old); return old; }
   const v = new Float32Array(crop.w * crop.h), grid = m.strokes && gridOf(m, base.w, base.h, map), f = grid ? null : weigher(m, base.w, base.h, map);
-  const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
   for (let y = 0, i = 0; y < crop.h; y++) {
-    const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy + base.w / 2, oy = cos * dy + base.h / 2;
-    if (!grid) { for (let x = 0; x < crop.w; x++, i++) { const dx = x + 0.5 + crop.x - frame.w / 2; v[i] = f(cos * dx + ox, oy - sin * dx); } continue; }
+    const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy, oy = cos * dy, row = 1 + ky * dy;
+    if (!grid) { for (let x = 0; x < crop.w; x++, i++) { const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx); v[i] = f((cos * dx + ox) * n + mx, (oy - sin * dx) * n * side + my); } continue; }
     // Lo mismo que `weigher`, desplegado: se llama una vez por píxel.
     const { g, gw, gh, k } = grid;
     for (let x = 0; x < crop.w; x++, i++) {
-      const dx = x + 0.5 + crop.x - frame.w / 2;
-      let u = (cos * dx + ox) * k - 0.5, t = (oy - sin * dx) * k - 0.5;
+      const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx);
+      let u = ((cos * dx + ox) * n + mx) * k - 0.5, t = ((oy - sin * dx) * n * side + my) * k - 0.5;
       u = u < 0 ? 0 : u > gw - 1 ? gw - 1 : u; t = t < 0 ? 0 : t > gh - 1 ? gh - 1 : t;
       const c = u | 0, j = t | 0, p = j * gw + c, q = j < gh - 1 ? p + gw : p, r = c < gw - 1 ? 1 : 0, fu = u - c, fv = t - j;
       const w = (g[p] * (1 - fu) + g[p + r] * fu) * (1 - fv) + (g[q] * (1 - fu) + g[q + r] * fu) * fv;

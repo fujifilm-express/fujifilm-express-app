@@ -16,7 +16,7 @@ use zune_jpeg::{
 };
 
 pub type Edit = Map<String, Value>;
-const SLIDERS: [(&str, f64, f64, f64); 16] = [
+const SLIDERS: [(&str, f64, f64, f64); 18] = [
     ("exposure", -2., 2., 0.05),
     ("contrast", -100., 100., 1.),
     ("highlights", -100., 100., 1.),
@@ -33,9 +33,12 @@ const SLIDERS: [(&str, f64, f64, f64); 16] = [
     ("vignette", -100., 100., 1.),
     ("grain", 0., 100., 1.),
     ("angle", -15., 15., 0.1),
+    ("vertical", -100., 100., 1.),
+    ("horizontal", -100., 100., 1.),
 ];
 pub fn is_tone(k: &str) -> bool {
-    matches!(k, "mix" | "curve") || (k != "angle" && SLIDERS.iter().any(|s| s.0 == k))
+    matches!(k, "mix" | "curve")
+        || (!matches!(k, "angle" | "vertical" | "horizontal") && SLIDERS.iter().any(|s| s.0 == k))
 }
 pub(crate) fn get(e: &Edit, k: &str) -> f64 {
     e.get(k).and_then(Value::as_f64).unwrap_or(0.)
@@ -119,6 +122,9 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
     if turns != 0 {
         out.insert("turns".into(), json!(turns));
     }
+    if input.get("flip") == Some(&Value::Bool(true)) {
+        out.insert("flip".into(), json!(true));
+    }
     if let Some(c) = input.get("crop").filter(|c| !c.is_null()) {
         let at = |k: &str| {
             c.get(k)
@@ -164,12 +170,72 @@ fn frame_size(width: usize, height: usize, e: &Edit) -> (usize, usize) {
     } else {
         (width as f64, height as f64)
     };
+    let (kx, ky) = bend(e, w.max(h));
+    if (kx, ky) != (0., 0.) {
+        let (sin, cos) = get(e, "angle").to_radians().sin_cos();
+        let mut f = 1f64;
+        // Cada esquina del marco debe caer dentro de la foto por los cuatro lados.
+        for (sx, sy) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
+            let (x, y) = (sx * w / 2., sy * h / 2.);
+            for (at, half) in [(cos * x + sin * y, w / 2.), (cos * y - sin * x, h / 2.)] {
+                let need = at.abs() - half * (kx * x + ky * y);
+                if need > 0. {
+                    f = f.min(half / need);
+                }
+            }
+        }
+        let side = |n: f64| ((n * f).floor() as usize).max(1);
+        return (side(w), side(h));
+    }
     let a = get(e, "angle").abs().to_radians();
     let zoom = a.cos() + a.sin() * (w / h).max(h / w);
     (
         ((w / zoom).floor() as usize).max(1),
         ((h / zoom).floor() as usize).max(1),
     )
+}
+/// Corrección de la perspectiva: cuánto cambia la escala por píxel, a lo ancho y a lo alto.
+fn bend(e: &Edit, long: f64) -> (f64, f64) {
+    let k = 0.6 / 100. / long;
+    (get(e, "horizontal") * k, 0. - get(e, "vertical") * k)
+}
+/// De un punto del marco al de la foto: misma cuenta que `placing` en `ui/masks.js`.
+pub(crate) struct Place {
+    base: (f64, f64),
+    frame: (f64, f64),
+    sin: f64,
+    cos: f64,
+    bend: (f64, f64),
+    side: f64,
+}
+impl Place {
+    pub(crate) fn new(
+        base: (usize, usize),
+        degrees: f64,
+        frame: (usize, usize),
+        bend: (f64, f64),
+        flip: bool,
+    ) -> Self {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let half = |(w, h): (usize, usize)| (w as f64 / 2., h as f64 / 2.);
+        Self {
+            base: half(base),
+            frame: half(frame),
+            sin,
+            cos,
+            bend,
+            side: if flip { -1. } else { 1. },
+        }
+    }
+    pub(crate) fn base(&self, x: f64, y: f64) -> (f64, f64) {
+        let (dx, dy) = (x - self.frame.0, y - self.frame.1);
+        let n = 1. + self.bend.0 * dx + self.bend.1 * dy;
+        let (dx, dy) = (dx / n, dy / n);
+        (
+            self.side * (self.cos * dx + self.sin * dy) + self.base.0,
+            self.cos * dy - self.sin * dx + self.base.1,
+        )
+    }
 }
 fn crop_pixels((fw, fh): (usize, usize), e: &Edit) -> (usize, usize, usize, usize) {
     let Some(c) = e.get("crop") else {
@@ -318,13 +384,7 @@ impl Rgb {
         })
     }
     /// Gira en el sentido del reloj alrededor del centro y se queda con el recorte (x, y, w, h) del marco fw × fh. Interpolación bicúbica.
-    fn rotated(
-        &self,
-        degrees: f64,
-        (fw, fh): (usize, usize),
-        (cx, cy, cw, ch): (usize, usize, usize, usize),
-    ) -> Self {
-        let (sin, cos) = degrees.to_radians().sin_cos();
+    fn placed(&self, place: &Place, (cx, cy, cw, ch): (usize, usize, usize, usize)) -> Self {
         let weights = |t: f64| {
             [
                 ((-0.5 * t + 1.) * t - 0.5) * t,
@@ -334,14 +394,8 @@ impl Rgb {
             ]
         };
         Self::build(cw, ch, |x, y| {
-            let (dx, dy) = (
-                (x + cx) as f64 + 0.5 - fw as f64 / 2.,
-                (y + cy) as f64 + 0.5 - fh as f64 / 2.,
-            );
-            let (sx, sy) = (
-                cos * dx + sin * dy + self.w as f64 / 2. - 0.5,
-                -sin * dx + cos * dy + self.h as f64 / 2. - 0.5,
-            );
+            let (sx, sy) = place.base((x + cx) as f64 + 0.5, (y + cy) as f64 + 0.5);
+            let (sx, sy) = (sx - 0.5, sy - 0.5);
             let (ix, iy) = (sx.floor(), sy.floor());
             let (kx, ky) = (weights(sx - ix), weights(sy - iy));
             let mut sum = [0.; 3];
@@ -474,10 +528,18 @@ pub fn develop_with(
     let mut img = img.resized(fit(w), fit(h))?.oriented(o);
     heal::apply(&mut img, e);
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
+    let (bend, flip) = (
+        bend(e, base.0.max(base.1) as f64),
+        e.get("flip") == Some(&Value::Bool(true)),
+    );
+    if flip {
+        img = img.oriented(2);
+    }
     img = img.oriented([1, 6, 3, 8][get(e, "turns") as usize & 3]);
     let crop = crop_pixels(frame, e);
-    img = if get(e, "angle") != 0. {
-        img.rotated(get(e, "angle"), frame, crop)
+    img = if get(e, "angle") != 0. || bend != (0., 0.) {
+        let place = Place::new((img.w, img.h), get(e, "angle"), frame, bend, false);
+        img.placed(&place, crop)
     } else {
         img.cropped(crop)
     };
@@ -485,7 +547,8 @@ pub fn develop_with(
     detail::apply(&mut img, e, long);
     img.tone(e);
     let degrees = get(e, "turns") * 90. + get(e, "angle");
-    masks::apply(&mut img, e, &maps, base, degrees, frame, crop);
+    let place = Place::new(base, degrees, frame, bend, flip);
+    masks::apply(&mut img, e, &maps, base, &place, crop);
     detail::effects(&mut img, e, long, (crop.0, crop.1));
     Ok(img)
 }
@@ -493,6 +556,31 @@ pub fn develop_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// El encuadre también se calcula dos veces: `ui/develop.js` y `ui/masks.js` para la vista previa.
+    #[test]
+    fn placement_matches_the_preview() {
+        let cases: Value =
+            serde_json::from_str(include_str!("../../../ui/tests/fixtures/place.json")).unwrap();
+        for case in cases.as_array().unwrap() {
+            let edit = clean(&case["edit"]).unwrap().unwrap_or_default();
+            let n = |v: &Value| v.as_f64().unwrap();
+            let size = (n(&case["w"]) as usize, n(&case["h"]) as usize);
+            let frame = frame_size(size.0, size.1, &edit);
+            assert_eq!(json!([frame.0, frame.1]), case["frame"], "{}", case["edit"]);
+            let degrees = get(&edit, "turns") * 90. + get(&edit, "angle");
+            let bend = bend(&edit, size.0.max(size.1) as f64);
+            let place = Place::new(size, degrees, frame, bend, edit.contains_key("flip"));
+            for p in case["points"].as_array().unwrap() {
+                let (x, y) = place.base(n(&p[0]), n(&p[1]));
+                assert!(
+                    (x - n(&p[2])).abs() < 0.01 && (y - n(&p[3])).abs() < 0.01,
+                    "{} {p}: {x} {y}",
+                    case["edit"]
+                );
+            }
+        }
+    }
 
     /// La vista previa la calcula `ui/develop.js` y la exportación este módulo: ambos se comparan con los mismos valores.
     #[test]

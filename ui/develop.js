@@ -21,6 +21,8 @@ export const SLIDERS = [
   { key: 'vignette', label: 'Viñeta', min: -100, max: 100, step: 1, group: 'Efectos' },
   { key: 'grain', label: 'Grano', min: 0, max: 100, step: 1, group: 'Efectos' },
   { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
+  { key: 'vertical', label: 'Vertical', min: -100, max: 100, step: 1, group: 'Encuadre' },
+  { key: 'horizontal', label: 'Horizontal', min: -100, max: 100, step: 1, group: 'Encuadre' },
 ];
 const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix', 'curve'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -45,6 +47,7 @@ export function cleanEdit(input) {
   const turns = input?.turns ?? 0;
   if (!Number.isInteger(turns)) throw new Error('Retoque no válido');
   if (((turns % 4) + 4) % 4) out.turns = ((turns % 4) + 4) % 4;
+  if (input?.flip === true) out.flip = true;
   if (input?.crop) {
     const c = ['x', 'y', 'w', 'h'].map((k) => input.crop[k]);
     if (c.some((v) => typeof v !== 'number' || !Number.isFinite(v))) throw new Error('Recorte no válido');
@@ -78,12 +81,24 @@ export function restyle(edit, look) {
 /** El encuadre y las manchas tapadas: la foto sin luz, color ni máscaras. */
 export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k) && k !== 'masks'));
 
-/** Mayor marco con la proporción original que cabe en la imagen girada, sin esquinas vacías. */
+const BEND = 0.6; // con la perspectiva al máximo, cada borde crece o mengua un 30 %
+/** Mayor marco con la proporción original que cabe en la imagen girada, sin esquinas vacías. Lleva también la perspectiva
+ *  (`kx`, `ky`: cuánto cambia la escala por píxel) y si la foto está volteada: es lo que necesita `placing`. */
 export function frameSize(width, height, edit) {
-  const [w, h] = (edit?.turns ?? 0) % 2 ? [height, width] : [width, height];
+  const [w, h] = (edit?.turns ?? 0) % 2 ? [height, width] : [width, height], flip = edit?.flip ? { flip: true } : {};
+  if (edit?.vertical || edit?.horizontal) {
+    const k = BEND / 100 / Math.max(w, h), kx = (edit.horizontal ?? 0) * k, ky = -(edit.vertical ?? 0) * k, t = (edit.angle ?? 0) * Math.PI / 180, cos = Math.cos(t), sin = Math.sin(t);
+    let f = 1;
+    // Cada esquina del marco debe caer dentro de la foto por los cuatro lados.
+    for (const x of [-w / 2, w / 2]) for (const y of [-h / 2, h / 2]) for (const [at, half] of [[cos * x + sin * y, w / 2], [cos * y - sin * x, h / 2]]) {
+      const need = Math.abs(at) - half * (kx * x + ky * y);
+      if (need > 0) f = Math.min(f, half / need);
+    }
+    return { w: Math.max(1, Math.floor(w * f)), h: Math.max(1, Math.floor(h * f)), kx, ky, ...flip };
+  }
   const a = Math.abs((edit?.angle ?? 0) * Math.PI) / 180;
   const zoom = Math.cos(a) + Math.sin(a) * Math.max(w / h, h / w);
-  return { w: Math.max(1, Math.floor(w / zoom)), h: Math.max(1, Math.floor(h / zoom)) };
+  return { w: Math.max(1, Math.floor(w / zoom)), h: Math.max(1, Math.floor(h / zoom)), ...flip };
 }
 export function cropPixels(frame, crop) {
   if (!crop) return { x: 0, y: 0, w: frame.w, h: frame.h };
@@ -105,6 +120,10 @@ export function centeredCrop(ratio) {
 }
 /** El recorte acompaña a la foto al girarla 90° a la derecha. */
 export const turnCrop = (c) => c && { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w };
+/** Gira 90° a la derecha lo que se ve, con su recorte y su perspectiva. */
+export const turned = (e) => ({ ...e, turns: ((e.turns ?? 0) + 1) % 4, crop: turnCrop(e.crop), horizontal: e.vertical ?? 0, vertical: -(e.horizontal ?? 0) || 0 });
+/** Voltea en horizontal lo que se ve. La foto se voltea antes de girarla, así que el giro cambia de sentido. */
+export const flipped = (e) => ({ ...e, flip: !e.flip, turns: (4 - (e.turns ?? 0)) % 4, angle: -(e.angle ?? 0) || 0, horizontal: -(e.horizontal ?? 0) || 0, crop: e.crop && { ...e.crop, x: 1 - e.crop.x - e.crop.w } });
 
 const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
