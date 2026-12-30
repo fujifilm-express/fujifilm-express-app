@@ -1,5 +1,5 @@
 import { defaults, parseRecipeText } from './options.js';
-import { dayOf, timeOf, dayLabel, matches, sortByDate } from './filter.js';
+import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
@@ -9,7 +9,7 @@ import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-v
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const state = { photos: [], recipes: [], slots: [], albums: [], shown: [], current: -1, tab: 'photos', slot: null };
+const state = { photos: [], recipes: [], slots: [], albums: [], shown: [], current: -1, tab: 'photos', slot: null, series: new Map() };
 const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
 const plural = (n, one, many) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
 
@@ -26,11 +26,14 @@ async function request(url, options, read) {
 const api = (url, body) => request(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, (r) => r.json());
 
 let hiding;
-function say(text) {
+/** `undo` enseña además un botón para deshacer mientras dura el aviso. */
+function say(text, undo) {
   clearTimeout(hiding);
   $('message').textContent = $('v-message').textContent = text;
   $('message').hidden = !text;
-  if (text) hiding = setTimeout(() => say(''), 5000);
+  $('v-undo').hidden = !undo;
+  $('v-undo').onclick = undo ?? null;
+  if (text) hiding = setTimeout(() => say(''), undo ? 10000 : 5000);
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { say($('pair').hidden ? e.message : ''); } };
 
@@ -66,6 +69,7 @@ async function load() {
   const fresh = new Map(state.photos.map((p) => [p.id, p]));
   state.shown = state.shown.map((p) => fresh.get(p.id)).filter(Boolean);
   state.current = state.shown.findIndex((p) => p.id === id);
+  group();
   if (state.current < 0) history.back(); else drawViewer();
 }
 
@@ -76,6 +80,9 @@ function choices(id, all, rows) {
   if ($(id).selectedIndex < 0) $(id).value = '';
 }
 
+/** Las fotos seguidas van juntas, salvo al elegir fotos: ahí hay que verlas todas. */
+function group() { state.series = $('f-series').checked && !picked ? seriesOf(state.shown) : new Map(); }
+const cellOf = (id) => document.querySelector(`.cell[data-id="${state.series.get(id)?.[0].id ?? id}"]`);
 const FILTERS = ['f-text', 'f-rating', 'f-album', 'f-tag', 'f-recipe'];
 function drawGrid() {
   const c = Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()]));
@@ -86,16 +93,21 @@ function drawGrid() {
   $('open-filters').textContent = active ? `Filtros (${active})` : 'Filtros';
   $('open-filters').className = active ? 'on' : '';
   $('count').textContent = state.shown.length === state.photos.length ? plural(state.photos.length, 'foto', 'fotos') : `${state.shown.length} de ${state.photos.length} fotos`;
+  group();
   const cells = [];
   let last;
   state.shown.forEach((p, i) => {
+    const pile = state.series.get(p.id);
+    if (pile && pile[0] !== p) return;
     const day = dayOf(p);
     if (day !== last || !i) { const h = el('h2', 'day', day ? dayLabel(day) : 'Sin fecha'); if (day) h.dataset.day = day; cells.push(h); last = day; }
+    if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
     const b = el('button', 'cell' + (p.rating < 0 ? ' rejected' : ''));
-    b.dataset.id = p.id;
-    b.setAttribute('aria-label', `${p.name}${p.rating > 0 ? `, ${plural(p.rating, 'estrella', 'estrellas')}` : p.rating < 0 ? ', descartada' : ''}`);
+    b.dataset.id = pile ? pile[0].id : p.id;
+    b.setAttribute('aria-label', `${pile ? `Serie de ${pile.length}, ` : ''}${p.name}${p.rating > 0 ? `, ${plural(p.rating, 'estrella', 'estrellas')}` : p.rating < 0 ? ', descartada' : ''}`);
     b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
     if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
+    if (pile) b.append(el('b', '', String(pile.length)));
     b.onclick = () => (picked ? pick(p.id) : openViewer(i));
     cells.push(b);
   });
@@ -127,8 +139,16 @@ function pick(id) {
   else return say(`Un layout tiene como mucho ${MOST} páginas`);
   drawPicked();
 }
-$('pick').onclick = () => { picked = []; drawPicked(); };
-$('pick-cancel').onclick = () => { picked = null; drawPicked(); };
+/** Al empezar o dejar de elegir, las series se abren o se recogen sin perder el sitio de la galería. */
+function setPicked(list) {
+  const seen = [...document.querySelectorAll('.cell')].find((c) => c.getBoundingClientRect().bottom > 0), id = seen?.dataset.id, top = seen?.getBoundingClientRect().top;
+  picked = list;
+  drawGrid();
+  const now = id && cellOf(id);
+  if (now) scrollBy(0, now.getBoundingClientRect().top - top);
+}
+$('pick').onclick = () => setPicked([]);
+$('pick-cancel').onclick = () => setPicked(null);
 const chosen = () => picked.map((id) => state.photos.find((p) => p.id === id));
 $('pick-go').onclick = () => openLayout(chosen());
 $('pick-layout').onclick = () => layouts.create(chosen());
@@ -165,7 +185,7 @@ addEventListener('popstate', async () => {
   document.body.style.overflow = '';
   say('');
   drawGrid();
-  document.querySelector(`.cell[data-id="${id}"]`)?.scrollIntoView({ block: 'center' });
+  cellOf(id)?.scrollIntoView({ block: 'center' });
 });
 
 function zoom(on, x = 0.5, y = 0.5) {
@@ -190,6 +210,7 @@ function drawViewer() {
   chips($('v-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
   $('v-album').replaceChildren(new Option('Añadir a un álbum…', ''), ...state.albums.filter((a) => !a.rule && !p.albums.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option('Nuevo álbum…', 'new'));
   chips($('v-tags'), p.tags, 'la etiqueta', guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
+  drawSeries(p);
   $('v-stars').replaceChildren(...[-1, 1, 2, 3, 4, 5].map((n) => {
     const on = n > 0 ? p.rating >= n : p.rating === -1;
     const b = el('button', (n < 0 ? 'no' : '') + (on ? ' on' : ''), n > 0 ? '★' : '✕');
@@ -206,6 +227,59 @@ function drawViewer() {
     return b;
   }));
 }
+
+// Serie: sus tomas en una tira, para pasar de una a otra y quedarse con la mejor.
+function drawSeries(p) {
+  const series = state.series.get(p.id);
+  $('v-series').hidden = !series;
+  if (!series) return $('v-strip').replaceChildren();
+  $('v-strip').replaceChildren(...series.map((x, n) => {
+    const b = el('button', x.rating < 0 ? 'rejected' : '');
+    b.setAttribute('aria-label', `${n + 1} de ${series.length}, ${x.name}`);
+    b.setAttribute('aria-pressed', x === p);
+    b.append(Object.assign(el('img'), { alt: '', src: src(x, 'thumb') }));
+    if (x.rating > 0) b.append(el('span', '', `${x.rating}★`));
+    b.onclick = () => { state.current = state.shown.indexOf(x); drawViewer(); };
+    return b;
+  }));
+  $('v-strip').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+/** Puntúa varias seguidas. Devuelve lo hecho, para deshacerlo, y el error si alguna no se ha podido guardar. */
+async function rateAll(changes) {
+  const done = [];
+  try {
+    for (const [p, rating] of changes) {
+      await api('/api/rate', { id: p.id, rating });
+      done.push([p.id, p.rating]);
+      p.rating = rating;
+    }
+  } catch (e) { return { done, error: e.message }; }
+  return { done };
+}
+$('v-keep').onclick = async () => {
+  const p = state.shown[state.current], series = state.series.get(p.id);
+  const changes = series.filter((x) => x !== p && x.rating === 0).map((x) => [x, -1]);
+  if (p.rating < 0) changes.push([p, 0]);
+  $('v-keep').disabled = true;
+  const { done, error } = await rateAll(changes);
+  $('v-keep').disabled = false;
+  if ($('viewer').hidden) return;
+  const after = Math.max(...series.map((x) => state.shown.findIndex((y) => y.id === x.id))) + 1;
+  if (!error && state.shown[state.current]?.id === p.id && state.shown[after]) state.current = after;
+  drawViewer();
+  const n = done.filter(([id]) => id !== p.id).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
+  const undo = async () => {
+    say('');
+    const find = (id) => state.photos.find((x) => x.id === id);
+    const back = await rateAll(done.map(([id, rating]) => [find(id), rating]).filter(([x]) => x));
+    if ($('viewer').hidden) return drawGrid();
+    const at = state.shown.findIndex((x) => x.id === p.id);
+    if (at >= 0) state.current = at;
+    drawViewer();
+    say(back.error ?? 'Deshecho');
+  };
+  say(error ?? `${p.name}: ${plural(n, 'descartada', 'descartadas')}${stay ? `, ${stay} con estrellas ${stay === 1 ? 'se queda' : 'se quedan'}` : ''}`, done.length ? undo : null);
+};
 
 function step(n) {
   if (!state.shown[state.current + n]) return say(n > 0 ? 'Es la última foto' : 'Es la primera foto');
@@ -233,6 +307,8 @@ stage.onpointerup = (e) => {
 };
 $('v-close').onclick = () => history.back();
 $('v-info').onclick = () => { $('v-details').hidden = !$('v-details').hidden; $('v-info').setAttribute('aria-expanded', !$('v-details').hidden); };
+$('f-series').checked = localStorage.getItem('series') !== 'no';
+$('f-series').onchange = () => { localStorage.setItem('series', $('f-series').checked ? '' : 'no'); drawGrid(); };
 $('v-advance').checked = localStorage.getItem('advance') === '1';
 $('v-advance').onchange = () => localStorage.setItem('advance', $('v-advance').checked ? '1' : '');
 $('v-album').onchange = guard(async () => {
@@ -284,7 +360,7 @@ const layouts = setupLayouts({
   opened: (on) => {
     document.body.style.overflow = on ? 'hidden' : '';
     if (!on) return;
-    picked = null;
+    setPicked(null);
     part('tray');
     if (state.tab !== 'layouts') showTab('layouts');
     if (!history.state?.layout) history.pushState({ layout: true }, '');
