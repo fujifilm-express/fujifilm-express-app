@@ -216,12 +216,26 @@ function zoom(on, x = 0.5, y = 0.5) {
   if (on) s.scrollTo(x * s.scrollWidth - s.clientWidth / 2, y * s.scrollHeight - s.clientHeight / 2);
 }
 
+/** Mientras llega la foto por la wifi se ve su miniatura, nunca la anterior con el nombre de la nueva. */
+let wanted = '', ahead = [];
+function showPhoto(p) {
+  const url = src(p, 'large'), img = $('v-img');
+  if (wanted === url) return;
+  wanted = url;
+  const large = Object.assign(new Image(), { src: url });
+  if (large.complete) img.src = url;
+  else {
+    img.src = src(p, 'thumb');
+    large.decode().catch(() => {}).then(() => { if (wanted === url) img.src = url; });
+  }
+  ahead = [1, -1].map((n) => state.shown[state.current + n]).filter(Boolean).map((x) => Object.assign(new Image(), { src: src(x, 'large') }));
+}
+
 function drawViewer() {
   const p = state.shown[state.current], r = state.recipes.find((x) => x.id === p.recipe);
   if ($('viewer').dataset.id !== p.id) { zoom(false); $('viewer').dataset.id = p.id; $('v-details').scrollTop = 0; }
-  if ($('v-img').getAttribute('src') !== src(p, 'large')) $('v-img').src = src(p, 'large');
+  showPhoto(p);
   $('v-img').alt = p.name;
-  for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
   $('v-name').textContent = tr`${p.name} · ${state.current + 1} de ${state.shown.length}`;
   $('v-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : tr('Sin fecha');
   $('v-out').textContent = outLabel(p);
