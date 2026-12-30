@@ -15,5 +15,6 @@ mod presets;
 mod recipes;
 mod support;
 mod text;
+mod trash;
 mod update;
 mod xraw;

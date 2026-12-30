@@ -6,6 +6,7 @@ mod list;
 mod output;
 mod scan;
 mod slots;
+mod trash;
 mod versions;
 
 use crate::{

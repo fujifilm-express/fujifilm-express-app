@@ -68,6 +68,7 @@ fn phone_needs_pairing_and_has_few_routes() {
         "/api/pick-folder",
         "/api/open-folder",
         "/api/exports/open",
+        "/api/trash",
     ] {
         assert_eq!(ask("POST", p, json!({}), cookie, ip).status, 404, "{p}");
     }
