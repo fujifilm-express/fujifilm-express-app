@@ -1,6 +1,6 @@
 // Ajuste por color en la pantalla de retoque: se elige un color y salen sus tres controles.
 import { tr } from './i18n.js';
-import { COLORS } from './color-mix.js';
+import { COLORS, mixRail } from './color-mix.js';
 import { fill } from './sliders.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +36,9 @@ export function setupMix({ edit, refresh, settle }) {
   function sync() {
     for (const [key, b] of dots) { b.setAttribute('aria-pressed', key === chosen); b.classList.toggle('on', !!edit()?.mix?.[key]); }
     $('r-mix').hidden = !chosen;
-    if (chosen) value(chosen).forEach((v, i) => { fill(inputs[i].input, v); inputs[i].out.textContent = show(v); });
+    if (!chosen) return;
+    const now = value(chosen);
+    now.forEach((v, i) => { fill(inputs[i].input, v); inputs[i].out.textContent = show(v); inputs[i].input.style.setProperty('--rail', mixRail(chosen, now, i)); });
   }
   return { sync, reset: () => { chosen = null; } };
 }

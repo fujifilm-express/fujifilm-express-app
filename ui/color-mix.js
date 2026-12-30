@@ -5,6 +5,7 @@ export const COLORS = [
   ['red', 0, tr('Rojos'), '#e0383e'], ['orange', 0.5, tr('Naranjas'), '#e8893a'], ['yellow', 1, tr('Amarillos'), '#e3cf3f'], ['green', 2, tr('Verdes'), '#4fae4a'],
   ['aqua', 3, tr('Turquesas'), '#3fb8b4'], ['blue', 3.9, tr('Azules'), '#3f74dd'], ['purple', 4.6, tr('Morados'), '#8a55d6'], ['magenta', 5.3, tr('Magentas'), '#d64fb0'],
 ];
+const RAIL = [-100, -50, 0, 50, 100];
 const STEPS = 1536; // tonos distintos: 256 en cada sexto de la rueda
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -62,4 +63,14 @@ export function applyMix(px, channels, mix) {
     r = (L + (r - L) * s) * m + 0.5; g = (L + (g - L) * s) * m + 0.5; b = (L + (b - L) * s) * m + 0.5;
     px[i] = r < 0 ? 0 : r > 255 ? 255 : r | 0; px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0; px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
   }
+}
+/** La barra de un control (0 tono, 1 saturación, 2 luz): a qué color lleva cada posición, con los otros dos como están. */
+export function mixRail(key, values, control) {
+  const hex = COLORS.find(([k]) => k === key)[3];
+  const stops = RAIL.map((v) => {
+    const px = Uint8Array.from([1, 3, 5], (i) => parseInt(hex.slice(i, i + 2), 16));
+    applyMix(px, 3, { [key]: values.map((x, i) => (i === control ? v : x)) });
+    return `rgb(${px.join(' ')})`;
+  });
+  return `linear-gradient(90deg,${stops.join(',')})`;
 }
