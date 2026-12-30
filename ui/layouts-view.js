@@ -1,7 +1,7 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
-import { FORMATS } from './canvas.js';
+import { FORMATS, formatOptions } from './canvas.js';
 import { MAX_PAGES, MAX_PHOTOS, arrange, blank, cardScale, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
@@ -54,7 +54,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
 }
 
 /** `kind`: tamaño de las fotos del editor. `opened` avisa al entrar en él y al salir; `tapped`, al tocar un marco. */
-export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped, retouch, looks }) {
+export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped, retouch, looks, chosen = () => [] }) {
   let layouts = [], extra = {}, templates = [], starting = [], sizes = [], variant = 0, ready = null, asked = 0, reading = null;
   // La versión de la galería es la más reciente; las fotos de otras carpetas llegan con los layouts.
   const photo = (id) => state.photos.find((p) => p.id === id) ?? extra[id];
@@ -98,7 +98,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     editor.open(l);
   }
 
-  $('n-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option(tr('Otra medida…'), 'own'));
+  $('n-format').append(...formatOptions());
   $('n-format').onchange = () => { $('n-own').hidden = $('n-format').value !== 'own'; plan(); };
   $('n-w').onchange = $('n-h').onchange = () => plan();
   const page = () => {
@@ -173,7 +173,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     } catch (err) { $('n-status').textContent = err.message; } finally { $('n-save').disabled = false; }
   };
   $('n-close').onclick = () => $('y-create').close();
-  $('y-new').onclick = () => create();
+  $('y-new').onclick = () => create(chosen());
 
   /** Recoge lo que se haya cambiado en otro dispositivo, sin tocar lo que esté a medias aquí. */
   async function sync() {

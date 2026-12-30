@@ -304,6 +304,20 @@ pub fn exif_for_export(jpeg: &[u8], width: u32, height: u32) -> Option<Vec<u8>> 
         if let Some(e) = main.get(&0x112) {
             puts.push((e.at + 8, 1u32, e.kind));
         }
+        // Los programas de impresión calculan con esto a qué tamaño sale.
+        for tag in [0x11a, 0x11b] {
+            if let Some(at) = main
+                .get(&tag)
+                .filter(|e| e.kind == 5)
+                .and_then(|e| t.u32(e.at + 8))
+            {
+                puts.push((at as usize, crate::develop::DPI, 4));
+                puts.push((at as usize + 4, 1, 4));
+            }
+        }
+        if let Some(e) = main.get(&0x128) {
+            puts.push((e.at + 8, 2, e.kind));
+        }
         if let Some(sub) = main.get(&0x8769).and_then(|e| t.int(e, 0)) {
             let x = t.ifd(sub as usize);
             for (tag, v) in [(0xa002, width), (0xa003, height)] {

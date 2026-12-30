@@ -19,6 +19,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = document.createElement('canvas');
+let docked = false;
 let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
@@ -274,8 +275,18 @@ $('r-before').onpointerdown = compare(true);
 $('r-before').onpointerup = $('r-before').onpointerleave = $('r-before').onblur = compare(false);
 $('r-before').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true)(); };
 $('r-before').onkeyup = compare(false);
+async function store() {
+  try { await onSave(cleanEdit(edit)); saved = edit; if (docked) { $('r-status').textContent = tr('Guardado'); refresh(); } return true; } catch (e) { $('r-status').textContent = e.message; return false; }
+}
+/** Como paso de la app, al irse a otro se guarda solo. Falso si no se ha podido. */
+export async function leaveDocked() {
+  if (!$('retouch').open || !docked) return true;
+  if (!same(edit, saved) && !await store()) return false;
+  $('retouch').close();
+  return true;
+}
 $('r-save').onclick = async () => {
-  try { await onSave(cleanEdit(edit)); saved = edit; $('retouch').close(); } catch (e) { $('r-status').textContent = e.message; }
+  if (await store() && !docked) $('retouch').close();
 };
 /** Pasa a la foto anterior o siguiente. Lo que se haya cambiado se guarda antes. */
 async function go(d, id) {
@@ -307,7 +318,8 @@ export function useLooks(looks) {
   });
 }
 
-export async function openRetouch({ name, url, current, save, find: ask, go: around }) {
+/** `step`: es un paso de la app, bajo su cabecera, y no una pantalla de la que volver. */
+export async function openRetouch({ name, url, current, save, find: ask, go: around, step: inside = false }) {
   const mine = ++turn;
   onSave = save; onFind = ask; onGo = around; maps = {};
   saved = current ?? {};
@@ -319,7 +331,12 @@ export async function openRetouch({ name, url, current, save, find: ask, go: aro
   $('r-title').textContent = name;
   $('r-status').textContent = tr('Cargando…');
   $('r-ratio').value = '';
-  if (!$('retouch').open) { zoom.reset(); $('retouch').showModal(); }
+  if (!$('retouch').open) {
+    docked = inside;
+    $('retouch').classList.toggle('docked', docked);
+    zoom.reset();
+    if (docked) $('retouch').show(); else $('retouch').showModal();
+  }
   masks.select(null);
   setCropping(false);
   fillLooks(); history();

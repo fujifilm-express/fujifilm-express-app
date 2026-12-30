@@ -1,7 +1,7 @@
 //! Lienzos para redes: coloca de una a cuatro fotos en un tamaño fijo, con marco y fondo.
 //! `ui/canvas.js` hace la misma cuenta para la vista previa; `canvas.json` y `cells.json`, en `ui/tests/fixtures`, las comparan.
 use crate::{
-    develop::{Rgb, js_round},
+    develop::{DPI, Rgb, js_round},
     error::{Error, Result, err},
 };
 use serde_json::Value;
@@ -88,6 +88,33 @@ impl Canvas {
             gap: v.get("gap").map_or(Ok(0.), |_| within(v, "gap", 10.))?,
             background,
             layout,
+        })
+    }
+    /// Una hoja para imprimir, en milímetros, puesta como la foto. Sin llenarla, el papel que sobra queda blanco.
+    pub fn sheet(b: &Value, landscape: bool) -> Result<Self> {
+        let mm = |i: usize| {
+            b["paper"][i]
+                .as_f64()
+                .filter(|n| (50. ..=450.).contains(n))
+                .ok_or_else(|| Error::new("Papel no válido"))
+        };
+        let px = |mm: f64| js_round(mm / 25.4 * f64::from(DPI)) as usize;
+        let (a, z) = (px(mm(0)?), px(mm(1)?));
+        let (short, long) = (a.min(z), a.max(z));
+        let (cover, margin) = match b["fit"].as_str() {
+            Some("whole") => (false, 0.),
+            Some("frame") => (false, 5.),
+            Some("cover") => (true, 0.),
+            _ => return err("Papel no válido"),
+        };
+        Ok(Self {
+            w: if landscape { long } else { short },
+            h: if landscape { short } else { long },
+            cover,
+            margin,
+            gap: 0.,
+            background: Background::Color([255; 3]),
+            layout: &LAYOUTS[0],
         })
     }
     /// Posición de una foto en su hueco: 0 es izquierda o arriba y 1, derecha o abajo.

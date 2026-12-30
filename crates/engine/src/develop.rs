@@ -320,6 +320,8 @@ pub(crate) fn tables(e: &Edit) -> [[f32; 256]; 3] {
 }
 
 /// Imagen RGB de 8 bits.
+/// Los puntos por pulgada con que se imprime. En pantalla no cuentan.
+pub(crate) const DPI: u32 = 300;
 pub struct Rgb {
     pub w: usize,
     pub h: usize,
@@ -463,6 +465,7 @@ impl Rgb {
         } else {
             jpeg_encoder::SamplingFactor::F_2_2
         });
+        enc.set_density(jpeg_encoder::PixelDensity::dpi(DPI as u16));
         if let Some(x) = exif {
             enc.add_app_segment(1, x.to_vec()).map_err(bad)?;
         }

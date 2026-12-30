@@ -69,6 +69,8 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "index.html",
     "app.js",
     "window-bar.js",
+    "chosen.js",
+    "export-view.js",
     "i18n.js",
     "en.js",
     "options.js",
@@ -253,6 +255,9 @@ impl App {
                 Err(e) => Response::error(e.status, &e.message),
             };
         }
+        if r.method == "GET" && r.path == "/export" {
+            return self.exported(r);
+        }
         if r.method == "GET" && r.path == "/darkroom" {
             return Response {
                 status: 200,
@@ -321,13 +326,16 @@ impl App {
             };
         }
         if r.method == "GET" && r.path == "/export" {
-            let small = !query(&r.query, "small").is_empty();
-            return match self.lib.exported(&query(&r.query, "id"), small) {
-                Ok(body) => jpeg_for_phone(body),
-                Err(e) => Response::error(e.status, &e.message),
-            };
+            return self.exported(r);
         }
         self.answer(r, PHONE, |b| self.phone(r, b))
+    }
+    fn exported(&self, r: &Request) -> Response {
+        let small = !query(&r.query, "small").is_empty();
+        match self.lib.exported(&query(&r.query, "id"), small) {
+            Ok(body) => jpeg_for_phone(body),
+            Err(e) => Response::error(e.status, &e.message),
+        }
     }
 
     fn answer(
@@ -507,6 +515,12 @@ impl App {
                 ok
             }
             // Solo carpetas: con un archivo, Windows lo ejecutaría.
+            ("GET", "/api/exports") => lib.exports()?,
+            ("POST", "/api/exports/open") => {
+                let file = lib.export_file(&b["id"].to_string())?;
+                paths::open(file.parent().unwrap_or(&file))?;
+                ok
+            }
             ("POST", "/api/open-folder") => {
                 paths::open(&paths::require_folder(
                     b["path"].as_str().unwrap_or(""),
