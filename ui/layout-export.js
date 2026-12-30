@@ -5,7 +5,7 @@ import { isHole } from './layout.js';
 const $ = (id) => document.getElementById(id);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-export function setupLayoutExport({ api, state, exportFolder }) {
+export function setupLayoutExport({ api, state, exportFolder, done: after }) {
   let exporting = null;
   function openExport({ id, name, doc, photo, say }) {
     const empty = doc.items.filter(isHole).length, bare = Array.from({ length: doc.pages }, (_, p) => p).filter((p) => !doc.items.some((i) => !isHole(i) && i.x < (p + 1) * doc.w && i.x + i.w > p * doc.w && i.y < doc.h && i.y + i.h > 0));
@@ -39,7 +39,7 @@ export function setupLayoutExport({ api, state, exportFolder }) {
       }
       $('o-status').textContent = done === 1 ? tr`Guardada como ${first}` : tr`${done} páginas guardadas, desde ${first}`;
     } catch (err) { $('o-status').textContent = `${done ? `${plural(done, tr('página guardada'), tr('páginas guardadas'))}. ` : ''}${err.message}`; }
-    finally { $('o-folder').hidden = !done; if (exporting === job || !exporting) $('o-start').disabled = false; }
+    finally { if (done) after().catch((err) => job.say(err.message)); $('o-folder').hidden = !done; if (exporting === job || !exporting) $('o-start').disabled = false; }
   };
   return openExport;
 }

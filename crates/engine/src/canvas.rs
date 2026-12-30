@@ -60,6 +60,11 @@ pub struct Canvas {
 }
 
 impl Canvas {
+    /// Las fotos que pide un lienzo.
+    pub fn photos(b: &Value) -> impl Iterator<Item = &str> {
+        let all = b["photos"].as_array().into_iter().flatten();
+        all.filter_map(|p| p["id"].as_str())
+    }
     pub fn read(v: &Value) -> Result<Self> {
         let layout = match v.get("layout") {
             None => LAYOUTS.first(),

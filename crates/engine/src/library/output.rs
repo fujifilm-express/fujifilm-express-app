@@ -335,6 +335,7 @@ impl Library {
             exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
         )?;
         let name = self.publish(&folder, &stem_of(&file), &data, &b["lot"])?;
+        self.mark_out([id])?;
         Ok(json!({ "name": name, "width": img.w, "height": img.h }))
     }
     /// Guarda la foto revelada por la cámara, con la conversión definitiva. No lleva el retoque de la app.
@@ -368,7 +369,9 @@ impl Library {
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {
         let folder = export_folder(b)?;
         let (stem, data) = self.canvas_jpeg(b)?;
-        Ok(json!({ "name": self.publish(&folder, &stem, &data, &b["lot"])? }))
+        let name = self.publish(&folder, &stem, &data, &b["lot"])?;
+        self.mark_out(Canvas::photos(b))?;
+        Ok(json!({ "name": name }))
     }
     /// El JPEG de un lienzo, con el retoque de cada foto, y su nombre sin extensión. No escribe nada en el disco.
     pub fn canvas_jpeg(&self, b: &Value) -> Result<(String, Vec<u8>)> {

@@ -1,5 +1,6 @@
 //! Rutas de la app. La ventana de escritorio las llama sin pasar por la red; el móvil, por `mobile.rs`.
 use crate::{
+    canvas::Canvas,
     collection,
     darkroom::Darkroom,
     editors,
@@ -298,8 +299,13 @@ impl App {
         }
         if r.method == "GET" && r.path == "/layout" {
             let n = |k| serde_json::from_str(&query(&r.query, k)).unwrap_or(Value::Null);
-            return match self.lib.layout_page(&n("id"), &n("page")) {
-                Ok((.., body)) => jpeg_for_phone(body),
+            let made = self.lib.layout_page(&n("id"), &n("page"));
+            let made = made.and_then(|(layout, _, page, body)| {
+                self.lib.mark_out(layout.photos_on(page))?;
+                Ok(body)
+            });
+            return match made {
+                Ok(body) => jpeg_for_phone(body),
                 Err(e) => Response::error(e.status, &e.message),
             };
         }
@@ -372,7 +378,9 @@ impl App {
 
     /// Un lienzo para el móvil: se le envía el JPEG y en el ordenador no se guarda nada.
     fn phone_canvas(&self, make: &str) -> Result<Response> {
-        let (_, body) = self.lib.canvas_jpeg(&serde_json::from_str(make)?)?;
+        let make: Value = serde_json::from_str(make)?;
+        let (_, body) = self.lib.canvas_jpeg(&make)?;
+        self.lib.mark_out(Canvas::photos(&make))?;
         Ok(jpeg_for_phone(body))
     }
 

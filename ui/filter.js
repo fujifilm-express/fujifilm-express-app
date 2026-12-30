@@ -1,4 +1,4 @@
-import { locale } from './i18n.js';
+import { locale, tr } from './i18n.js';
 import { sameRecipe } from './recipe-groups.js';
 
 // Filtros y agrupación de la galería, sin interfaz. Los álbumes automáticos guardan estos mismos criterios.
@@ -8,6 +8,8 @@ const format = (options) => { const f = new Intl.DateTimeFormat(locale, options)
 export const shortDay = format({ day: 'numeric', month: 'short', year: 'numeric' });
 export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
 export const dayLabel = format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+/** «Exportada el 30 dic 2026», o nada si aún no ha salido de la app. */
+export const outLabel = (p) => { if (!p.out) return ''; const d = new Date(p.out), two = (n) => String(n).padStart(2, '0'); return tr`Exportada el ${shortDay(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`)}`; };
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const texts = new WeakMap(); // las fotos son objetos nuevos en cada carga, así que nunca queda anticuado
@@ -35,6 +37,7 @@ export function matches(p, c, ctx) {
   if (c.iso) { const [a, b] = c.iso.split('-').map(Number); if (!(p.iso >= a && p.iso <= b)) return false; }
   if (c.rating && !(c.rating === 'none' ? p.rating === 0 : c.rating === 'reject' ? p.rating === -1 : p.rating >= Number(c.rating))) return false;
   if (c.edited && !!p.edited !== (c.edited === 'yes')) return false;
+  if (c.out && !!p.out !== (c.out === 'yes')) return false;
   if (c.format && !p.formats.includes(c.format)) return false;
   if (c.warn && !p.warnings.length) return false;
   if (c.from || c.to) { const d = dayOf(p); if (!d || (c.from && d < c.from) || (c.to && d > c.to)) return false; }
