@@ -1,4 +1,5 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
+import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { FORMATS } from './canvas.js';
 import { MAX_PAGES, MAX_PHOTOS, arrange, blank, cardScale, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
@@ -81,7 +82,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
       const tools = el('div', 'row');
       const tool = (text, fn) => { const b = Object.assign(el('button', '', text), { onclick: guard(fn) }); b.setAttribute('aria-label', `${text} ${l.name}`); tools.append(b); };
       tool(tr('Duplicar'), async () => { await api('/api/layouts', { name: tr`${l.name.slice(0, 74)} copia`, doc: l.doc }); await list(); });
-      tool(tr('Borrar'), async () => { if (confirm(tr`¿Borrar el layout «${l.name}»? Las fotos y los JPEG exportados no se borran.`)) { await api('/api/layouts/delete', { id: l.id }); await list(); } });
+      tool(tr('Borrar'), async () => { if (await sure(tr`¿Borrar el layout «${l.name}»?`, tr('Borrar'), tr('Las fotos y los JPEG exportados no se borran.'))) { await api('/api/layouts/delete', { id: l.id }); await list(); } });
       c.append(open, tools);
       return c;
     }));

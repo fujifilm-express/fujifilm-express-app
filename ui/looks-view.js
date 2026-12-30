@@ -1,4 +1,5 @@
 // Estilos: retoques guardados con nombre, para una foto en la pantalla de retoque o para muchas desde la galería.
+import { askText, sure } from './ask.js';
 import { tr } from './i18n.js';
 import { iconButton } from './icons.js';
 import { portable, restyle } from './develop.js';
@@ -22,7 +23,7 @@ export function setupLooks({ api, changed }) {
         const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: guard(async () => { fill(look.id); await screen.apply(restyle(screen.edit(), look.edit)); }) });
         pick.append(Object.assign(document.createElement('span'), { textContent: look.name }));
         const drop = iconButton('trash', tr`Borrar el estilo «${look.name}»`, guard(async () => {
-          if (!confirm(tr`¿Borrar el estilo «${look.name}»? Tus fotos no cambian.`)) return;
+          if (!await sure(tr`¿Borrar el estilo «${look.name}»?`, tr('Borrar'), tr('Tus fotos no cambian.'))) return;
           await api('/api/looks/delete', { id: look.id });
           await load();
           fill();
@@ -36,10 +37,10 @@ export function setupLooks({ api, changed }) {
     $('r-look-save').onclick = guard(async () => {
       const edit = portable(screen.edit());
       if (!Object.keys(edit).length) return screen.say(tr('Cambia antes la luz o el color.'));
-      const name = prompt(tr('Nombre del estilo'), byId(used)?.name ?? '')?.trim().replace(/\s+/g, ' ');
+      const name = (await askText(tr('Guardar como estilo'), { value: byId(used)?.name }))?.replace(/\s+/g, ' ');
       if (!name) return;
       const same = looks.find((l) => l.name.toLowerCase() === name.toLowerCase());
-      if (same && !confirm(tr`Ya tienes «${same.name}». ¿Cambiarlo por este?`)) return;
+      if (same && !await sure(tr`Ya tienes «${same.name}»`, tr('Cambiarlo por este'))) return;
       const { id } = await api('/api/looks', { name, edit, ...(same && { replaces: same.id }) });
       await load();
       fill(id);

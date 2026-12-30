@@ -1,4 +1,5 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
+import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { dayOf, matches, shortDay, sortByDate, timeOf } from './filter.js';
@@ -55,7 +56,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
   async function leave() {
     if (await flush()) return true;
-    if (!confirm(tr('Los últimos cambios no se han podido guardar. ¿Salir y perderlos?'))) return false;
+    if (!await sure(tr('¿Salir y perder los últimos cambios?'), tr('Salir'), tr('No se han podido guardar.'))) return false;
     dirty = false;
     return true;
   }
@@ -495,7 +496,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       for (let p = 1; p < t.doc.pages; p++) view.append(Object.assign(el('u'), { style: `left:${p * t.doc.w * k}px` }));
       use.append(view);
       const x = Object.assign(el('button', 'x', '✕'), { type: 'button', onclick: safely(async () => {
-        if (!confirm(tr`¿Borrar la plantilla «${t.name}»? Los layouts en los que la has usado no cambian.`)) return;
+        if (!await sure(tr`¿Borrar la plantilla «${t.name}»?`, tr('Borrar'), tr('Los layouts en los que la has usado no cambian.'))) return;
         await api('/api/templates/delete', { id: t.id });
         await reread(); drawOwn();
       }) });

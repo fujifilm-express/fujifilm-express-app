@@ -26,3 +26,7 @@ test('el ordenador y el móvil cargan la base antes que sus pantallas', () => {
   for (const page of ['index.html', 'mobile.html']) assert.equal(/rel="stylesheet" href="\/([\w.]+)"/.exec(read(page))[1], 'base.css');
   assert.match(base, /:root\{/);
 });
+
+test('las preguntas usan las ventanas de la app, no las del navegador', () => {
+  for (const f of readdirSync(new URL('..', import.meta.url)).filter((x) => x.endsWith('.js'))) assert.doesNotMatch(read(f), /(?<![\w.])(?:confirm|prompt|alert)\(/, f);
+});

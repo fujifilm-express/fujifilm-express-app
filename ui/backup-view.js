@@ -1,4 +1,5 @@
 // Copias de la biblioteca: cuándo se hicieron, volver a una y guardarlas también en otra carpeta.
+import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const when = (t) => new Date(t).toLocaleString(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -39,7 +40,7 @@ export function setupBackup({ api, pick }) {
   $('b-clear').onclick = action(async () => { draw(await api('/api/backups/folder', { path: '' })); say(tr('Las copias que había en esa carpeta siguen ahí')); });
   $('b-restore').onclick = action(async () => {
     const chosen = $('b-list').selectedOptions[0];
-    if (!confirm(tr`Las estrellas, álbumes, etiquetas, recetas, retoques y layouts volverán a como estaban: ${chosen.text}. Antes se guarda una copia de ahora. ¿Seguir?`)) return;
+    if (!await sure(tr`¿Volver a la copia ${chosen.text}?`, tr('Volver a esta'), tr('Las estrellas, álbumes, etiquetas, recetas, retoques y layouts quedarán como entonces. Antes se guarda una copia de ahora.'))) return;
     await api('/api/backups/restore', { name: chosen.value });
     location.reload(); // todo lo que se ve ha podido cambiar
   });

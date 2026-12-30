@@ -24,7 +24,7 @@ La app guarda una copia al día en la carpeta `backups`, y antes de estrenar ver
 
 La app está en español y en inglés. Usa el idioma de Windows, y se cambia en el botón de la versión, arriba a la derecha; en el móvil, en **Filtros**.
 
-La app se divide en tres secciones: **Biblioteca** (ver, elegir, organizar y retocar), **Cámara** (importar, recetas, C1–C7, recetas por USB y X RAW Studio) y **Layouts**.
+La app se divide en tres secciones: **Biblioteca** (ver, elegir, organizar y retocar), **Cámara** (importar, recetas, C1–C7, recetas por USB y X RAW Studio) y **Layouts**. Los bordes de los paneles se arrastran para darles más o menos sitio.
 
 - **Recetas:** agrupa las fotos por sus ajustes de cámara. Se pueden crear a mano o pegando el texto de una web en inglés, y las fotos hechas con ellos se asignan solas.
   - La receta sale de los datos propios de Fuji, que muchos editores eliminan al exportar.

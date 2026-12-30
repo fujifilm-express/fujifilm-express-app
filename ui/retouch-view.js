@@ -1,3 +1,4 @@
+import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { needs, placing, readMap, warp } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
@@ -284,7 +285,7 @@ async function go(d, id) {
 }
 $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
-const leave = () => { if (same(edit, saved) || confirm(tr('¿Salir sin guardar el retoque?'))) $('retouch').close(); };
+const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
 $('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); spots.clear(); turn++; };

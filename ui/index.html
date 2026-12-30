@@ -229,12 +229,15 @@
           <div class="row"><select id="r-range" aria-label="A qué tonos afecta"><option value="">Todos los tonos</option><option value="lights">Solo luces</option><option value="mids">Solo medios</option><option value="darks">Solo sombras</option></select>
             <button id="r-invert" data-icon="invert" aria-pressed="false" aria-label="Invertir la zona"></button><button id="r-show" data-icon="mark" aria-pressed="false" aria-label="Ver la zona en rojo (O)"></button></div>
         </div>
+        <div>
         <details open data-name="Luz"><summary>Luz</summary><div id="r-luz"></div></details>
         <details id="r-bend" data-name="Curva"><summary>Curva</summary><div id="r-curve"></div><div class="row"><span id="r-curve-presets"></span><output id="r-curve-value"></output></div></details>
         <details open data-name="Color"><summary>Color</summary><div id="r-color"></div></details>
+        </div><div>
         <details open id="r-by-color" data-name="Por color"><summary>Por color</summary><div id="r-dots" role="group" aria-label="Color que se ajusta"></div><div id="r-mix" hidden></div></details>
         <details id="r-detail" data-name="Detalle"><summary>Detalle</summary><div id="r-detalle"></div></details>
         <details id="r-effects" data-name="Efectos"><summary>Efectos</summary><div id="r-efectos"></div></details>
+        </div>
       </div>
       <div id="r-spots" hidden><h3>Corrector</h3>
         <label class="slider"><span>Tamaño</span><output id="rv-spot"></output><input id="r-spot" type="range" min="0.2" step="0.1" value="1.2"></label>
@@ -284,9 +287,11 @@
       <p class="how">Conéctala por USB en modo <b>USB RAW CONV./BACKUP RESTORE</b> y cierra X RAW Studio.</p>
       <div class="foot"><button type="button" id="dk-report" class="quiet" hidden>Copiar informe</button><button type="button" id="dk-retry" class="main">Enviar a la cámara</button></div></div></div>
   <div id="dk-right"><div id="dk-scroll">
+      <div>
       <details open><summary>Luz</summary><p id="dk-no-exposure" class="none" hidden>Con esta cámara no puedo cambiar la exposición.</p><div id="dk-light"></div></details>
       <details open><summary>Color</summary><div id="dk-color"></div></details>
-      <details open><summary>Detalle</summary><div id="dk-detail"></div></details></div>
+      </div><div>
+      <details open><summary>Detalle</summary><div id="dk-detail"></div></details></div></div>
     <form id="dk-form"><div class="with"><label>Carpeta<input id="dk-dest" spellcheck="false" required></label><button type="button" data-pick="dk-dest" hidden>Elegir…</button></div>
       <button type="button" id="dk-reset" class="quiet">Volver a la toma</button></form></div>
   <div id="dk-strip" role="group" aria-label="Versiones reveladas" hidden></div>
@@ -304,13 +309,13 @@
 <dialog id="sender" class="modal">
   <div class="bar"><h2 id="d-title"></h2><button id="d-close" aria-label="Cerrar" data-icon="close"></button></div>
   <p id="d-none" hidden>No encuentro Lightroom Classic ni Capture One en este ordenador.</p>
+  <p id="d-status" role="status"></p>
   <form id="d-form">
     <label>Editor<select id="d-editor"></select></label>
     <label class="check"><input type="checkbox" id="d-xmp"> Guardar antes estrellas, etiquetas y receta (XMP)</label>
     <p class="dim">Van los originales, sin el retoque de aquí.</p>
     <div class="foot"><button id="d-send" class="main">Enviar</button></div>
   </form>
-  <p id="d-status" role="status"></p>
 </dialog>
 <dialog id="mobile" class="modal wide">
   <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar" data-icon="close"></button></div>
@@ -346,18 +351,18 @@
   <p id="b-message" role="status"></p>
   <p id="b-none" class="dim" hidden>Todavía no hay ninguna.</p>
   <select id="b-list" size="6" aria-label="Copias guardadas"></select>
-  <div class="foot"><button id="b-restore" class="first">Volver a esta</button><button id="b-now">Guardar ahora</button></div>
   <p id="b-folder"></p>
   <div class="row"><button id="b-pick">Elegir otra carpeta…</button><button id="b-clear" hidden>Dejar de usarla</button></div>
+  <div class="foot"><button id="b-restore" class="first">Volver a esta</button><button id="b-now" class="main">Guardar ahora</button></div>
 </dialog>
 <dialog id="updater" class="modal">
   <div class="bar"><h2>Fujifilm Express <span id="u-version"></span></h2><button id="u-close" aria-label="Cerrar" data-icon="close"></button></div>
   <p id="u-message" role="status"></p>
-  <div class="row"><button id="u-install" class="main" hidden></button><button id="u-check">Buscar actualizaciones</button></div>
   <p id="u-manual" hidden>Esta copia es la portable. Descarga la versión nueva de <strong id="u-page"></strong> <button id="u-copy">Copiar dirección</button></p>
   <label class="check"><input type="checkbox" id="u-auto"> Buscar actualizaciones al abrir la app</label>
   <p class="dim">Consulta a GitHub; solo envía el nombre y la versión de la app.</p>
   <label>Idioma<select id="u-lang"></select></label>
+  <div class="foot"><button id="u-check">Buscar actualizaciones</button><button id="u-install" class="main" hidden></button></div>
 </dialog>
 <dialog id="recipe" class="modal table">
   <div class="bar"><h2 id="q-title"></h2><span id="q-count" class="dim"></span><span id="q-status" role="status"></span><button id="q-close" aria-label="Cerrar" data-icon="close"></button></div>

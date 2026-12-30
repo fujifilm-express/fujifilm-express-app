@@ -1,3 +1,4 @@
+import { askText } from './ask.js';
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { setupIcons } from './icons.js';
 import { defaults, parseRecipeText } from './options.js';
@@ -337,8 +338,8 @@ $('v-album').onchange = guard(async () => {
   let id = $('v-album').value;
   $('v-album').value = '';
   if (id === 'new') {
-    const name = prompt(tr('Nombre del álbum'));
-    if (!name?.trim()) return;
+    const name = await askText(tr('Nuevo álbum'), { ok: tr('Crear') });
+    if (!name) return;
     ({ id } = await api('/api/albums', { name }));
   }
   if (!id) return;

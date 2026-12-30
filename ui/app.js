@@ -1,3 +1,5 @@
+import { askText, sure, tell as warnOf } from './ask.js';
+import { split } from './split.js';
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { icon, setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
@@ -265,8 +267,8 @@ async function addToAlbum(select, photos) {
   select.value = '';
   if (!id) return;
   if (id === NEW) {
-    const name = prompt(tr('Nombre del álbum'));
-    if (!name?.trim()) return;
+    const name = await askText(tr('Nuevo álbum'), { ok: tr('Crear') });
+    if (!name) return;
     ({ id } = await api('/api/albums', { name }));
   }
   const { changed } = await api('/api/albums/photos', { id: Number(id), photos, add: true });
@@ -493,7 +495,20 @@ setupXraw({ api, state });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
 $('from-camera').onclick = () => showTab('camera', 'camera');
 setupPhone({ api });
-const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt(tr('Carpeta')));
+// Los bordes de los paneles se arrastran.
+const side = { min: 180, max: .4 }, tools = { min: 230, max: .45 };
+split($('side'), { name: 'side', css: '--side', edge: 'right', ...side });
+split($('cam-nav'), { name: 'cam', css: '--cam', edge: 'right', min: 150, max: .3 });
+for (const [name, box] of [['loupe', document.querySelector('#loupe .panel')], ['canvas', $('c-form')], ['layout', $('y-panel')]]) split(box, { name, css: '--wide', owner: box.parentElement, edge: 'left', ...tools });
+for (const k of ['r', 'dk']) { // el retoque y el revelado comparten esqueleto y tamaños
+  split($(`${k}-left`), { name: 'left', css: '--left', edge: 'right', ...side });
+  split($(`${k}-right`), { name: 'right', css: '--right', edge: 'left', ...tools });
+}
+split($('r-strip'), { name: 'strip', css: '--strip', edge: 'top', min: 36, max: .3, measure: () => $('r-strip').querySelector('button') });
+const big = () => $('y-tray').classList.contains('big');
+const tray = split($('y-tray'), { name: () => (big() ? 'tray-big' : 'tray'), css: () => (big() ? '--tray' : '--photos'), edge: 'top', min: 70, max: .7, measure: () => (big() ? $('y-tray') : $('y-photos')) });
+$('y-big').addEventListener('click', tray.restore);
+const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : askText(tr('Elegir carpeta'), { field: tr('Ruta'), ok: tr('Elegir') }));
 const backupNews = setupBackup({ api, pick: pickFolder });
 const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });
 $('l-send').onclick = inLoupe((p) => editors.open([p]));
@@ -641,7 +656,7 @@ $('e-form').onsubmit = editorAction(async () => {
   say(r?.count ? tr`Receta guardada. Coincide con ${r.count} fotos` : tr('Receta guardada'));
 });
 $('e-delete').onclick = editorAction(async () => {
-  if (!confirm(tr`¿Borrar la receta «${$('e-name').value}»?`)) return;
+  if (!await sure(tr`¿Borrar la receta «${$('e-name').value}»?`, tr('Borrar'))) return;
   await api('/api/recipe', { signature: editing, name: '' });
   $('editor').close();
   await load();
@@ -654,25 +669,25 @@ $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
   document.querySelector(`.day-head[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
 });
 $('album-new').onclick = guard(async () => {
-  const name = prompt(tr('Nombre del álbum'));
-  if (!name?.trim()) return;
+  const name = await askText(tr('Nuevo álbum'), { ok: tr('Crear') });
+  if (!name) return;
   await api('/api/albums', { name });
   await load();
 });
 $('album-rename').onclick = guard(async () => {
-  const name = prompt(tr('Nuevo nombre'), state.albums.find((a) => a.id === state.album).name);
-  if (!name?.trim()) return;
+  const name = await askText(tr('Cambiar el nombre del álbum'), { value: state.albums.find((a) => a.id === state.album).name });
+  if (!name) return;
   await api('/api/albums', { id: state.album, name });
   await load();
 });
 $('album-delete').onclick = guard(async () => {
-  if (!confirm(tr`¿Borrar el álbum «${state.albums.find((a) => a.id === state.album).name}»? Las fotos no se borran.`)) return;
+  if (!await sure(tr`¿Borrar el álbum «${state.albums.find((a) => a.id === state.album).name}»?`, tr('Borrar'), tr('Las fotos no se borran.'))) return;
   await api('/api/albums/delete', { id: state.album });
   await load();
 });
 $('save-rule').onclick = guard(async () => {
-  const name = prompt(tr('Nombre del álbum automático'));
-  if (!name?.trim()) return;
+  const name = await askText(tr('Nuevo álbum automático'), { ok: tr('Crear'), note: tr('Tendrá siempre las fotos que cumplan los filtros de ahora.') });
+  if (!name) return;
   const { id } = await api('/api/albums', { name, rule: criteria() });
   clearFilters();
   state.album = id;
@@ -734,7 +749,7 @@ const { native } = about;
 if (native) setupUpdate({ api, about });
 $('m-firewall').hidden = !native;
 // En qué carpeta ha quedado lo exportado.
-for (const b of document.querySelectorAll('[data-open]')) b.onclick = async () => { try { await api('/api/open-folder', { path: $(b.dataset.open).value }); } catch (e) { alert(e.message); } };
+for (const b of document.querySelectorAll('[data-open]')) b.onclick = async () => { try { await api('/api/open-folder', { path: $(b.dataset.open).value }); } catch (e) { warnOf(e.message); } };
 for (const b of document.querySelectorAll('[data-pick]')) {
   b.hidden = !native;
   b.onclick = guard(async () => {
