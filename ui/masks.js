@@ -171,18 +171,40 @@ function sign(s) {
 export function maskKey({ tone, range, strokes, amount, off, ...area }, base, degrees, frame, crop, map) {
   return JSON.stringify([area, strokes?.map(sign), base, degrees, frame, crop, idOf(map)]);
 }
-const ROOM = 48e6; // puntos guardados como mucho: unos 190 MB
+let room = 48e6; // puntos guardados como mucho: unos 190 MB
+/** Reparte ese límite entre los que calculan a la vez. */
+export const shareRoom = (n) => { room = 48e6 / n; };
 const weights = new Map(); // clave → pesos en la vista, de lo más antiguo a lo más reciente
 let held = 0;
 function weigh(m, base, degrees, frame, crop, map) {
   const key = maskKey(m, base, degrees, frame, crop, map), old = weights.get(key);
   if (old) { weights.delete(key); weights.set(key, old); return old; }
-  const v = new Float32Array(crop.w * crop.h), grid = m.strokes && gridOf(m, base.w, base.h, map), f = grid ? null : weigher(m, base.w, base.h, map);
+  const v = new Float32Array(crop.w * crop.h), grid = m.strokes && gridOf(m, base.w, base.h, map), inv = !!m.invert;
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
+  // Lineal: posición a lo largo del degradado. Radial: ejes de la elipse. Las dos salen de A a F.
+  const round = m.type === 'radial', soft = round ? Math.max(m.feather, 0.001) : 1;
+  let A = 0, B = 0, C = 0, D = 0, E = 0, F = 0;
+  if (round) {
+    const t = m.angle * Math.PI / 180, long = Math.max(base.w, base.h), rx = m.rx * long, ry = m.ry * long;
+    A = m.x * base.w; B = m.y * base.h; C = Math.cos(t) / rx; D = Math.sin(t) / rx; E = -Math.sin(t) / ry; F = Math.cos(t) / ry;
+  } else if (!grid) {
+    A = m.x0 * base.w; B = m.y0 * base.h;
+    const dx = m.x1 * base.w - A, dy = m.y1 * base.h - B, len = Math.max(1e-9, dx * dx + dy * dy);
+    C = dx / len; D = dy / len;
+  }
   for (let y = 0, i = 0; y < crop.h; y++) {
     const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy, oy = cos * dy, row = 1 + ky * dy;
-    if (!grid) { for (let x = 0; x < crop.w; x++, i++) { const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx); v[i] = f((cos * dx + ox) * n + mx, (oy - sin * dx) * n * side + my); } continue; }
     // Lo mismo que `weigher`, desplegado: se llama una vez por píxel.
+    if (!grid) {
+      for (let x = 0; x < crop.w; x++, i++) {
+        const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx), px = (cos * dx + ox) * n + mx - A, py = (oy - sin * dx) * n * side + my - B;
+        const p = C * px + D * py, q = E * px + F * py; // en la lineal, `p` va de 0 a 1 y `q` es siempre 0
+        let t = round ? (Math.sqrt(p * p + q * q) - 1 + soft) / soft : p;
+        t = t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
+        v[i] = inv ? 1 - t : t;
+      }
+      continue;
+    }
     const { g, gw, gh, k } = grid;
     for (let x = 0; x < crop.w; x++, i++) {
       const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx);
@@ -190,11 +212,11 @@ function weigh(m, base, degrees, frame, crop, map) {
       u = u < 0 ? 0 : u > gw - 1 ? gw - 1 : u; t = t < 0 ? 0 : t > gh - 1 ? gh - 1 : t;
       const c = u | 0, j = t | 0, p = j * gw + c, q = j < gh - 1 ? p + gw : p, r = c < gw - 1 ? 1 : 0, fu = u - c, fv = t - j;
       const w = (g[p] * (1 - fu) + g[p + r] * fu) * (1 - fv) + (g[q] * (1 - fu) + g[q + r] * fu) * fv;
-      v[i] = m.invert ? 1 - w : w;
+      v[i] = inv ? 1 - w : w;
     }
   }
   weights.set(key, v); held += v.length;
-  for (const [old, w] of weights) { if (held <= ROOM || old === key) break; weights.delete(old); held -= w.length; }
+  for (const [old, w] of weights) { if (held <= room || old === key) break; weights.delete(old); held -= w.length; }
   return v;
 }
 /** Aplica las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */

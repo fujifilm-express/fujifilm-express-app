@@ -18,9 +18,9 @@ export function setupPaint() {
     return sharp.data;
   }
   return {
-    /** `pixels` da los de la foto ya encuadrada, que `key` identifica. `at` es la máscara elegida, o null; `area`, el encuadre final. Lo devuelto solo vale hasta la próxima vez. */
-    draw({ key, pixels, edit, masks, at, place, area, tint = null, maps = {} }) {
-      if (photo.key !== key) { photo = { key, data: pixels(), kept: {} }; sharp = {}; }
+    /** `pixels` da los de la foto ya encuadrada, que `key` identifica. `at` es la máscara elegida, o null; `area`, el encuadre final; `kept`, los desenfoques del detalle si ya están hechos. Lo devuelto solo vale hasta la próxima vez. */
+    draw({ key, pixels, kept = {}, edit, masks, at, place, area, tint = null, maps = {} }) {
+      if (photo.key !== key) { photo = { key, data: pixels(), kept }; sharp = {}; }
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
       const first = at === null ? 0 : Math.min(at, masks.length), head = masks.slice(0, first);
       const mark = first && JSON.stringify([key, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps[m.what]), m.tone, m.range, m.amount, m.off])]);

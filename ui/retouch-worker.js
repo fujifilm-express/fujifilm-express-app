@@ -1,0 +1,28 @@
+// Hace las cuentas de una franja de la foto fuera del hilo de la ventana, con el mismo código que la vista entera.
+import { blurred } from './detail.js';
+import { shareRoom, warp } from './masks.js';
+import { keepMasks } from './retouch-strips.js';
+import { setupPaint } from './retouch-paint.js';
+
+const paint = setupPaint(), masks = keepMasks();
+let source = null, photo = null, kept = {}, key = 0, maps = {};
+const take = (data) => { photo = data; kept = {}; key++; return data; };
+const DO = {
+  ready: (m) => shareRoom(m.count),
+  source: (m) => { source = m.data; },
+  warp: (m) => take(warp(source, ...m.at)).slice(),
+  strip: (m) => { take(m.data); },
+  blur: (m) => blurred(m.luma, m.kind, m.w, m.h, m.long),
+  fine: (m) => { kept.fine = m.data; },
+  wide: (m) => { kept.wide = m.data; },
+  clear: () => { source = photo = null; kept = {}; paint.clear(); },
+  draw(m) {
+    if (m.maps) maps = m.maps;
+    const list = masks.read(m.masks);
+    return paint.draw({ ...m.job, key, pixels: () => photo, kept, masks: list, tint: list[m.tint] ?? null, maps }).slice();
+  },
+};
+onmessage = ({ data: m }) => {
+  const data = DO[m.what](m);
+  if (m.id) postMessage({ id: m.id, data }, data ? [data.buffer] : []);
+};
