@@ -599,7 +599,8 @@ impl App {
             ("GET", "/api/import") => self.importer.state(),
             ("POST", "/api/import/read") => self.importer.read(lib, b)?,
             ("POST", "/api/import/start") => {
-                self.importer.start(lib, &b["days"], b["again"] == true)?
+                self.importer
+                    .start(lib, &b["days"], b["again"] == true, b["gone"] == true)?
             }
             ("POST", "/api/import/cancel") => self.importer.cancel(),
             ("GET", "/api/mobile") => self.mobile.status(lib)?,

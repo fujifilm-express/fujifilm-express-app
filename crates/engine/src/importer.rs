@@ -13,7 +13,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs::{self, File},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
@@ -37,6 +37,8 @@ struct Item {
     key: String,
     /// Ya se importó alguna vez, a este destino o a otro.
     known: bool,
+    /// Completa una foto que ya está en el destino: su JPG o su RAF.
+    pair: bool,
     relative: PathBuf,
     missing: Vec<PathBuf>,
 }
@@ -45,6 +47,18 @@ struct Photo {
     stem: String,
     day: String,
     files: Vec<Item>,
+    /// No está en su carpeta, aunque el día ya se trajo: quizá se descartó. Solo se copia si se pide.
+    gone: bool,
+}
+impl Photo {
+    /// Lo que hay que copiar de ella.
+    fn wanted(&self, again: bool, gone: bool) -> impl Iterator<Item = &Item> {
+        let all = if self.gone { gone } else { again };
+        let none = self.gone && !gone;
+        self.files
+            .iter()
+            .filter(move |f| all || (!none && !f.known))
+    }
 }
 #[derive(Clone)]
 enum Source {
@@ -225,6 +239,7 @@ impl Importer {
                         mtime: m.modified()?,
                         key: String::new(),
                         known: false,
+                        pair: false,
                         relative: PathBuf::new(),
                         missing: vec![],
                     });
@@ -255,6 +270,7 @@ impl Importer {
                 }
                 self.done.fetch_add(1, Relaxed);
                 Ok(Photo {
+                    gone: false,
                     stem: Path::new(stem)
                         .file_name()
                         .unwrap_or_default()
@@ -307,6 +323,7 @@ impl Importer {
                     .map_or_else(SystemTime::now, SystemTime::from);
                 Ok(Photo {
                     stem,
+                    gone: false,
                     day: date.format("%Y-%m-%d").to_string(),
                     files: files
                         .into_iter()
@@ -317,6 +334,7 @@ impl Importer {
                                 .unwrap_or_default(),
                             key: key(&o.name, o.size, &when),
                             known: false,
+                            pair: false,
                             source: o.id.into(),
                             name: o.name,
                             size: o.size,
@@ -357,8 +375,20 @@ impl Importer {
         }
         // Las nuevas eligen nombre antes que las que quizá no se vuelvan a traer.
         photos.sort_by_key(|p| p.files.iter().all(|f| f.known));
+        let mut days_left: HashMap<String, bool> = HashMap::new();
         for p in photos.iter_mut() {
             place(lib, p, &targets, &mut taken)?;
+            let here = p.files.iter().any(|f| f.pair);
+            let new = p.files.iter().any(|f| !f.known);
+            let left_out = match days_left.get(&p.day) {
+                Some(x) => *x,
+                None => {
+                    let x = left_out(lib, &targets[0], &p.day)?;
+                    days_left.insert(p.day.clone(), x);
+                    x
+                }
+            };
+            p.gone = new && !here && (left_out || p.files.iter().any(|f| f.known));
         }
         #[derive(Default)]
         struct Day {
@@ -368,13 +398,23 @@ impl Importer {
             /// Ya importadas que faltan en el destino elegido: solo se copian si se pide.
             again: usize,
             again_bytes: u64,
+            /// De las nuevas, las que completan una foto que ya está en el destino.
+            pairs: usize,
+            gone: usize,
+            gone_bytes: u64,
         }
         let mut days: BTreeMap<String, Day> = BTreeMap::new();
         for p in photos.iter() {
             let d = days.entry(p.day.clone()).or_default();
             let (fresh, again) = (total(&p.files, false), total(&p.files, true));
+            if p.gone {
+                d.gone += 1;
+                d.gone_bytes += fresh + again;
+                continue;
+            }
             if p.files.iter().any(|f| !f.known) {
                 d.fresh += 1;
+                d.pairs += usize::from(p.files.iter().any(|f| f.pair));
                 d.bytes += fresh;
             } else {
                 d.known += 1;
@@ -386,12 +426,10 @@ impl Importer {
         }
         let mut rows = Vec::new();
         for (day, d) in days.iter().rev() {
-            // La carpeta ya estaba y no la creó este importador: lo que falta quizá se borró a propósito.
-            let ours = lib
-                .db()
-                .prepare("SELECT 1 FROM imports WHERE day = ? LIMIT 1")?
-                .exists([day])?;
-            rows.push(json!({ "day": day, "fresh": d.fresh, "known": d.known, "bytes": d.bytes, "again": d.again, "againBytes": d.again_bytes, "doubtful": d.fresh > 0 && !ours && targets[0].join(&day[..4]).join(day).exists() }));
+            rows.push(json!({
+                "day": day, "fresh": d.fresh, "known": d.known, "bytes": d.bytes, "pairs": d.pairs,
+                "again": d.again, "againBytes": d.again_bytes, "gone": d.gone, "goneBytes": d.gone_bytes
+            }));
         }
         *lock(&self.plan) = Some(Plan {
             source,
@@ -407,8 +445,14 @@ impl Importer {
         ))
     }
 
-    /// `again`: también las que ya se importaron y faltan en el destino.
-    pub fn start(self: &Arc<Self>, lib: &Arc<Library>, days: &Value, again: bool) -> Result<Value> {
+    /// `again`: también las que ya se importaron y faltan en el destino. `gone`: también las que quizá se descartaron.
+    pub fn start(
+        self: &Arc<Self>,
+        lib: &Arc<Library>,
+        days: &Value,
+        again: bool,
+        gone: bool,
+    ) -> Result<Value> {
         let days: Vec<&str> = days
             .as_array()
             .ok_or_else(|| Error::new("Datos no válidos"))?
@@ -424,14 +468,11 @@ impl Importer {
             .photos
             .iter()
             .filter(|p| days.contains(&p.day.as_str()))
-            .filter(|p| p.files.iter().any(|f| again || !f.known))
+            .filter(|p| p.wanted(again, gone).next().is_some())
             .collect();
         let files: Vec<(Item, String)> = photos
             .iter()
-            .flat_map(|p| {
-                let wanted = p.files.iter().filter(|f| again || !f.known);
-                wanted.map(|f| (f.clone(), p.day.clone()))
-            })
+            .flat_map(|p| p.wanted(again, gone).map(|f| (f.clone(), p.day.clone())))
             .collect();
         if files.is_empty() {
             return err("No hay nada que importar en esos días");
@@ -441,7 +482,7 @@ impl Importer {
         let left = plan
             .photos
             .iter()
-            .filter(|p| !days.contains(&p.day.as_str()) && p.files.iter().any(|f| !f.known))
+            .filter(|p| !days.contains(&p.day.as_str()) && p.wanted(false, false).next().is_some())
             .count();
         *slot = None;
         drop(slot);
@@ -516,9 +557,9 @@ impl Importer {
                 if let (Some(_), Some((done, _))) = (&device, &first)
                     && let Some(when) = exif::read_tags(done).ok().and_then(|t| t.taken)
                 {
-                    remember(lib, &key(&f.name, f.size, &when), day)?;
+                    remember(lib, &key(&f.name, f.size, &when), day, !f.pair)?;
                 }
-                remember(lib, &f.key, day)
+                remember(lib, &f.key, day, !f.pair)
             };
             match one() {
                 Ok(()) => {
@@ -659,16 +700,33 @@ fn total(files: &[Item], known: bool) -> u64 {
     let files = files.iter().filter(|f| f.known == known);
     files.map(|f| f.size * f.missing.len() as u64).sum()
 }
-fn remember(lib: &Library, key: &str, day: &str) -> Result<()> {
+/// Apunta un archivo como importado. `brought`: lo ha traído la app. Si solo se ha visto en su carpeta, o completa
+/// una foto que ya estaba, va sin fecha: no prueba que el día entero se trajera con ella.
+fn remember(lib: &Library, key: &str, day: &str, brought: bool) -> Result<()> {
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     lib.db().execute(
         "INSERT OR IGNORE INTO imports VALUES (?, ?, ?)",
-        params![
-            key,
-            day,
-            chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-        ],
+        params![key, day, if brought { now } else { String::new() }],
     )?;
     Ok(())
+}
+/// La carpeta del día ya estaba y no la llenó este importador: lo que falta en ella quizá se borró a propósito.
+fn left_out(lib: &Library, target: &Path, day: &str) -> Result<bool> {
+    let ours = lib
+        .db()
+        .prepare_cached("SELECT 1 FROM imports WHERE day = ? AND imported_at <> '' LIMIT 1")?
+        .exists([day])?;
+    if ours {
+        return Ok(false);
+    }
+    // Vacía no cuenta: la deja una copia que se cortó en la primera foto.
+    match fs::read_dir(target.join(&day[..4]).join(day)) {
+        Ok(files) => Ok(files
+            .flatten()
+            .any(|f| is_photo(&extension(&f.file_name().to_string_lossy())))),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
 }
 fn walk(
     dir: &Path,
@@ -742,10 +800,14 @@ fn place(
             taken.insert(paths::show(&f.relative).to_lowercase());
             // Lo que ya está en su sitio también cuenta como importado, por si se borra más adelante.
             if f.missing.is_empty() {
-                remember(lib, &f.key, &photo.day)?;
+                remember(lib, &f.key, &photo.day, false)?;
             }
         }
+        let here = photo.files.iter().any(|f| !f.missing.contains(&targets[0]));
         photo.files.retain(|f| !f.missing.is_empty());
+        for f in &mut photo.files {
+            f.pair = here;
+        }
         break;
     }
     Ok(())
@@ -768,6 +830,7 @@ mod tests {
             mtime: std::time::SystemTime::now(),
             key: String::new(),
             known: false,
+            pair: false,
             relative: PathBuf::new(),
             missing: vec![],
         };

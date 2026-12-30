@@ -57,9 +57,15 @@ fn importer_verifies_skips_and_renames() {
     let folder = Path::new(&day[..4]).join(&day);
     fs::create_dir_all(dest.join(&folder)).unwrap();
     fs::write(dest.join(&folder).join("DSCF1.JPG"), "otra foto").unwrap(); // choque de nombre
-    assert_eq!(read()["days"][0]["doubtful"], true);
+    assert_eq!(read()["days"][0]["gone"], 3);
     assert_eq!(
-        call(&app, "POST", "/api/import/start", json!({ "days": [day] })).0,
+        call(
+            &app,
+            "POST",
+            "/api/import/start",
+            json!({ "days": [day], "gone": true })
+        )
+        .0,
         200
     );
     let s = settle(&app, "/api/import", |v| v["phase"] == "copying");
@@ -125,7 +131,7 @@ fn raf_and_jpeg_share_the_suffix() {
     );
     let s = settle(&app, "/api/import", |v| v["phase"] == "reading");
     assert_eq!(
-        (&s["days"][0]["day"], &s["days"][0]["fresh"]),
+        (&s["days"][0]["day"], &s["days"][0]["gone"]),
         (&json!("2026-11-02"), &json!(2)),
         "el día sale de la fecha de captura"
     );
@@ -134,7 +140,7 @@ fn raf_and_jpeg_share_the_suffix() {
             &app,
             "POST",
             "/api/import/start",
-            json!({ "days": ["2026-11-02"] })
+            json!({ "days": ["2026-11-02"], "gone": true })
         )
         .0,
         200
@@ -318,7 +324,7 @@ fn photos_come_from_the_camera_with_the_same_guarantees() {
         "solo lee una para las fechas"
     );
     importer
-        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .start(&app.lib, &json!(["2026-11-02"]), false, false)
         .unwrap();
     let s = wait(&importer);
     assert_eq!((&s["copied"], &s["errors"]), (&json!(3), &json!([])));
@@ -371,7 +377,7 @@ fn a_loose_cable_never_leaves_half_a_photo() {
     assert_eq!(wait(&importer)["days"][0]["day"], "2026-11-02");
     fake.0.lock().unwrap().cut = Some(100);
     importer
-        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .start(&app.lib, &json!(["2026-11-02"]), false, false)
         .unwrap();
     let s = wait(&importer);
     assert_eq!(
@@ -424,12 +430,12 @@ fn a_photo_is_never_left_half_read_not_even_when_cancelling() {
     let days = json!(["2026-11-02"]);
     importer.read(&app.lib, &b).unwrap();
     assert_eq!(wait(&importer)["days"][0]["fresh"], 4);
-    importer.start(&app.lib, &days, false).unwrap();
+    importer.start(&app.lib, &days, false, false).unwrap();
     importer.cancel();
     assert_eq!(wait(&importer)["cancelled"], true);
     importer.read(&app.lib, &b).unwrap();
     let left = wait(&importer)["days"][0]["fresh"].as_u64().unwrap();
-    importer.start(&app.lib, &days, false).unwrap();
+    importer.start(&app.lib, &days, false, false).unwrap();
     let s = wait(&importer);
     assert_eq!((&s["copied"], &s["errors"]), (&json!(left), &json!([])));
     assert!(!fake.0.lock().unwrap().stuck);
@@ -519,15 +525,15 @@ fn photos_already_imported_can_go_to_another_folder() {
         (&json!(1), &json!(2), &json!(2))
     );
     let days = json!(["2026-11-02"]);
-    importer.start(&app.lib, &days, false).unwrap();
+    importer.start(&app.lib, &days, false, false).unwrap();
     let end = wait(&importer);
     assert_eq!((&end["copied"], &end["left"]), (&json!(1), &json!(0)));
     assert_eq!(end["shots"], json!([format!("{day}/A3")]));
     assert_eq!(names(&other.join(day)), ["A3.JPG"]);
     // Sin pedirlo no se repiten; al pedirlo, sí.
     read(&other);
-    assert!(importer.start(&app.lib, &days, false).is_err());
-    importer.start(&app.lib, &days, true).unwrap();
+    assert!(importer.start(&app.lib, &days, false, false).is_err());
+    importer.start(&app.lib, &days, true, false).unwrap();
     assert_eq!(wait(&importer)["copied"], 2);
     assert_eq!(names(&other.join(day)), ["A1.JPG", "A2.JPG", "A3.JPG"]);
     assert_eq!(read(&other)["again"], 0);
@@ -558,7 +564,7 @@ fn it_tells_what_was_copied_and_what_is_left() {
     // El RAF y el JPG de un disparo son una sola foto.
     read(json!("camara:usb"));
     importer
-        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .start(&app.lib, &json!(["2026-11-02"]), false, false)
         .unwrap();
     let end = wait(&importer);
     assert_eq!((&end["copied"], &end["left"]), (&json!(2), &json!(0)));
@@ -569,7 +575,7 @@ fn it_tells_what_was_copied_and_what_is_left() {
     let days = read(json!(card));
     assert_eq!(days.as_array().unwrap().len(), 2, "{days}");
     importer
-        .start(&app.lib, &json!(["2026-11-02"]), false)
+        .start(&app.lib, &json!(["2026-11-02"]), false, false)
         .unwrap();
     let end = wait(&importer);
     assert_eq!((&end["copied"], &end["left"]), (&json!(1), &json!(2)));
@@ -638,4 +644,66 @@ fn files_left_by_a_mac_are_not_photos() {
         let names: Vec<_> = all.iter().map(|o| o.name.as_str()).collect();
         assert_eq!(names, ["DSCF0177.JPG"]);
     }
+}
+
+/// Quien solo trajo los RAF y borró algunos quiere después los JPG de los que conserva, no los borrados.
+#[test]
+fn completing_a_folder_does_not_bring_back_what_was_deleted() {
+    let (d, app) = setup();
+    let (card, dest) = (d.path().join("sd"), d.path().join("dst"));
+    let day = dest.join("2026/2026-11-02");
+    for n in 1..=3 {
+        let shot = quadrants(Some(&exif(
+            &format!("2026:11:02 10:0{n}:00"),
+            640,
+            1,
+            &vec![],
+        )));
+        put(&card.join(format!("DCIM/100_FUJI/DSCF{n}.JPG")), &shot);
+        put(
+            &card.join(format!("DCIM/100_FUJI/DSCF{n}.RAF")),
+            &raf(&shot),
+        );
+        // La 2 se borró de la carpeta.
+        if n != 2 {
+            put(&day.join(format!("DSCF{n}.RAF")), &raf(&shot));
+        }
+    }
+    let read = || {
+        let body = json!({ "source": card, "dest": dest, "backup": "" });
+        assert_eq!(call(&app, "POST", "/api/import/read", body).0, 200);
+        settle(&app, "/api/import", |v| v["phase"] == "reading")["days"][0].clone()
+    };
+    let start = |gone: bool| {
+        let body = json!({ "days": ["2026-11-02"], "gone": gone });
+        assert_eq!(call(&app, "POST", "/api/import/start", body).0, 200);
+        settle(&app, "/api/import", |v| v["phase"] == "copying")["copied"].clone()
+    };
+    // Buscar dos veces no cambia lo que se propone.
+    for _ in 0..2 {
+        let s = read();
+        assert_eq!(
+            (&s["fresh"], &s["pairs"], &s["gone"]),
+            (&json!(2), &json!(2), &json!(1))
+        );
+    }
+    assert_eq!(start(false), 2);
+    assert!(day.join("DSCF1.JPG").exists() && day.join("DSCF3.JPG").exists());
+    assert!(!day.join("DSCF2.JPG").exists() && !day.join("DSCF2.RAF").exists());
+    let s = read();
+    assert_eq!(
+        (&s["fresh"], &s["gone"]),
+        (&json!(0), &json!(1)),
+        "sigue siendo un descarte"
+    );
+    assert_eq!(start(true), 2);
+    assert!(day.join("DSCF2.JPG").exists() && day.join("DSCF2.RAF").exists());
+    // Una que trajo la app y se borró tampoco vuelve por tener un JPG nuevo.
+    fs::remove_file(day.join("DSCF2.JPG")).unwrap();
+    fs::remove_file(day.join("DSCF2.RAF")).unwrap();
+    let s = read();
+    assert_eq!(
+        (&s["fresh"], &s["gone"], &s["known"]),
+        (&json!(0), &json!(0), &json!(3))
+    );
 }
