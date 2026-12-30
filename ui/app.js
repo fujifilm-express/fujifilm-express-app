@@ -9,6 +9,7 @@ import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
 import { setupLooks } from './looks-view.js';
+import { nearby } from './film-strip.js';
 import { setupXraw, openXraw } from './xraw-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
@@ -415,7 +416,8 @@ const retouch = (p) => openRetouch({
   },
   go: {
     can: (d) => !!beside(p, d),
-    to: (d) => { const next = beside(p, d); state.current = state.shown.indexOf(next); drawLoupe(); retouch(next); },
+    strip: () => nearby(state.shown, state.shown.findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
+    to: (d, id) => { const next = d ? beside(p, d) : state.shown.find((x) => x.id === id); if (!next) return; state.current = state.shown.indexOf(next); drawLoupe(); retouch(next); },
   },
 });
 $('l-retouch').onclick = inLoupe(retouch);

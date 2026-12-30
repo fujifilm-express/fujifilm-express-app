@@ -44,6 +44,17 @@ test('aclara solo su zona y sus tonos, sin tocar la transparencia', () => {
   const lights = run({ ...linear, range: 'lights' });
   assert.ok(lights[0] === 40 && lights[8] > 230);
 });
+test('una capa oculta no hace nada y la intensidad la reparte', () => {
+  const run = (mask) => applyMasks(new Uint8ClampedArray(4 * 4 * 20).fill(100), { w: 4, h: 20 }, 0, { w: 4, h: 20 }, { x: 0, y: 0, w: 4, h: 20 }, [mask])[0];
+  const full = run(linear), half = run({ ...linear, amount: 0.5 });
+  assert.equal(run({ ...linear, off: true }), 100);
+  assert.equal(run({ ...linear, amount: 0 }), 100);
+  near(half - 100, (full - 100) / 2, 1);
+  assert.deepEqual(cleanEdit({ masks: [{ ...linear, off: true, amount: 0.5 }, { ...linear, off: false, amount: 1 }] }).masks, [{ ...linear, off: true, amount: 0.5 }, linear]);
+  assert.throws(() => cleanEdit({ masks: [{ ...linear, amount: 'x' }] }), /Máscara/);
+  const sky = { type: 'auto', what: 'sky', strokes: [], tone: { exposure: 1 } };
+  assert.deepEqual(portable({ masks: [{ ...sky, off: true }] }), {});
+});
 test('se validan y se guardan solo las que cambian algo', () => {
   const e = cleanEdit({ exposure: 0.5, masks: [linear, { ...linear, tone: {} }, { type: 'brush', strokes: [], tone: { contrast: 5 } }] });
   assert.deepEqual(e, { exposure: 0.5, masks: [linear] });

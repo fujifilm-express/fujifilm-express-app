@@ -35,6 +35,8 @@ export function cleanMasks(list) {
       });
     } else throw bad();
     if (m.invert) c.invert = true;
+    if (m.off) c.off = true;
+    if (m.amount != null) { const a = num(m.amount, 0, 1); if (a < 1) c.amount = a; }
     if (m.range != null) { if (!RANGES.includes(m.range)) throw bad(); c.range = m.range; }
     if (!Object.keys(tone).length || (c.type === 'brush' && !c.strokes.length && !c.invert)) continue;
     out.push({ ...c, tone });
@@ -137,7 +139,7 @@ function sign(s) {
   return [s.r, s.soft, !!s.erase, c.n, c.a, c.b];
 }
 /** Todo lo que decide dónde actúa una máscara en la vista, sin su luz ni su color. */
-export function maskKey({ tone, range, strokes, ...area }, base, degrees, frame, crop, map) {
+export function maskKey({ tone, range, strokes, amount, off, ...area }, base, degrees, frame, crop, map) {
   return JSON.stringify([area, strokes?.map(sign), base, degrees, frame, crop, idOf(map)]);
 }
 const ROOM = 48e6; // puntos guardados como mucho: unos 190 MB
@@ -171,15 +173,15 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
   const px = bytes(data);
   for (const m of masks) {
     const tone = m.tone ?? {}, shown = m === tint;
-    if (!Object.keys(tone).length && !shown) continue;
+    if (m.off || (!Object.keys(tone).length && !shown)) continue;
     if (m.what && !maps[m.what]) continue; // no hay cielo o sujeto: invertida cubriría toda la foto
-    const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100;
+    const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, part = m.amount ?? 1;
     const range = m.range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(m.range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
     if (sat === 1 && !shown) {
       // Lo que suma cada tono con la máscara entera: así solo queda multiplicar por el peso.
       const [R, G, B] = [r, g, b].map((t) => t.map((x, i) => x - i));
       for (let n = 0, i = 0; n < v.length; n++, i += 4) {
-        let w = v[n];
+        let w = v[n] * part;
         if (w <= 0) continue;
         const p = px[i], q = px[i + 1], s = px[i + 2];
         if (range) w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0];
@@ -188,7 +190,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
       continue;
     }
     for (let n = 0, i = 0; n < v.length; n++, i += 4) {
-      let w = v[n];
+      let w = v[n] * part;
       if (w <= 0) continue;
       const p = px[i], q = px[i + 1], s = px[i + 2];
       if (range) { w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0]; if (!w && !shown) continue; }

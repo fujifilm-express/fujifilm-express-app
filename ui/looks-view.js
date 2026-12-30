@@ -1,4 +1,5 @@
 // Estilos: retoques guardados con nombre, para una foto en la pantalla de retoque o para muchas desde la galería.
+import { iconButton } from './icons.js';
 import { portable, restyle } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,21 +10,32 @@ export function setupLooks({ api, changed }) {
   const options = () => looks.map((l) => new Option(l.name, l.id));
   const load = async () => { ({ looks } = await api('/api/looks')); changed(); };
 
-  /** El desplegable de la pantalla de retoque, con sus botones. `screen` lee y cambia el retoque que se está haciendo. */
+  /** La lista de la pantalla de retoque. `screen` lee y cambia el retoque que se está haciendo. */
   function bind(screen) {
-    const pick = $('r-look');
-    const fill = (id = '') => { pick.replaceChildren(new Option('Estilo…', ''), ...options()); pick.value = byId(id) ? id : ''; sync(); };
-    const sync = () => { pick.disabled = !looks.length; $('r-look-drop').hidden = !byId(pick.value); };
+    let used = null;
     const guard = (fn) => async () => { try { await fn(); } catch (e) { screen.say(e.message); } };
-    pick.onchange = guard(async () => {
-      sync();
-      const look = byId(pick.value);
-      if (look) await screen.apply(restyle(screen.edit(), look.edit));
-    });
+    const fill = (id = null) => {
+      used = id;
+      $('r-looks').replaceChildren(...looks.map((look) => {
+        const row = Object.assign(document.createElement('div'), { className: `layer look${look.id === used ? ' on' : ''}` });
+        const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: guard(async () => { fill(look.id); await screen.apply(restyle(screen.edit(), look.edit)); }) });
+        pick.append(Object.assign(document.createElement('span'), { textContent: look.name }));
+        const drop = iconButton('trash', `Borrar el estilo «${look.name}»`, guard(async () => {
+          if (!confirm(`¿Borrar el estilo «${look.name}»? Tus fotos no cambian.`)) return;
+          await api('/api/looks/delete', { id: look.id });
+          await load();
+          fill();
+        }));
+        drop.classList.add('tool');
+        row.append(pick, drop);
+        return row;
+      }));
+      if (!looks.length) $('r-looks').append(Object.assign(document.createElement('p'), { className: 'none', textContent: 'Guarda aquí tus ajustes con +' }));
+    };
     $('r-look-save').onclick = guard(async () => {
       const edit = portable(screen.edit());
       if (!Object.keys(edit).length) return screen.say('Cambia antes la luz o el color.');
-      const name = prompt('Nombre del estilo', byId(pick.value)?.name ?? '')?.trim().replace(/\s+/g, ' ');
+      const name = prompt('Nombre del estilo', byId(used)?.name ?? '')?.trim().replace(/\s+/g, ' ');
       if (!name) return;
       const same = looks.find((l) => l.name.toLowerCase() === name.toLowerCase());
       if (same && !confirm(`Ya tienes «${same.name}». ¿Cambiarlo por este?`)) return;
@@ -31,13 +43,6 @@ export function setupLooks({ api, changed }) {
       await load();
       fill(id);
       screen.say(`Estilo «${name}» guardado.`);
-    });
-    $('r-look-drop').onclick = guard(async () => {
-      const look = byId(pick.value);
-      if (!look || !confirm(`¿Borrar el estilo «${look.name}»? Tus fotos no cambian.`)) return;
-      await api('/api/looks/delete', { id: look.id });
-      await load();
-      fill();
     });
     return fill;
   }
