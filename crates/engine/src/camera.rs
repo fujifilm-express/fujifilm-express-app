@@ -16,6 +16,10 @@ pub trait Device {
     /// Todos los archivos de sus tarjetas. `seen` se llama con cada uno y devuelve false para dejarlo.
     fn objects(&self, seen: &mut dyn FnMut() -> bool) -> Result<Vec<Object>>;
     fn open(&self, id: &str) -> Result<Box<dyn Read>>;
+    /// Los primeros bytes, sin traer el archivo entero. `None` si la cámara no sabe hacerlo.
+    fn start(&self, _id: &str, _bytes: u32) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
 }
 pub trait Cameras: Send + Sync {
     /// Nombre e identificador de las que hay conectadas.
@@ -48,6 +52,11 @@ pub fn json(cameras: &dyn Cameras) -> Vec<Value> {
     let entry = |(name, id): (String, String)| serde_json::json!({ "path": format!("{PREFIX}{id}"), "name": name, "camera": true });
     cameras.list().into_iter().map(entry).collect()
 }
+/// El EXIF está al principio y ocupa mucho menos.
+const START: u32 = 128 << 10;
+/// Lo que deja un Mac junto a una foto ocupa siempre menos.
+const MAC_SIZE: u64 = 256 << 10;
+const MAC_START: [u8; 4] = [0, 5, 0x16, 7];
 /// Distingue una cámara de una carpeta en el origen de la importación.
 pub const PREFIX: &str = "camara:";
 
@@ -60,21 +69,46 @@ pub fn ole_date(days: f64) -> Option<NaiveDateTime> {
     }
     zero.checked_add_signed(TimeDelta::seconds((days * 86_400.).round() as i64))
 }
+fn date_in(start: &[u8], o: &Object) -> Option<NaiveDateTime> {
+    let tags = exif::parse_start(start, exif::is_raf(Path::new(&o.name)))?;
+    parse_date(&tags.taken?)
+}
 /// Fecha del EXIF, si la lleva. Falla si la cámara no entrega la foto.
 pub fn taken(o: &Object, device: &dyn Device) -> Result<Option<NaiveDateTime>> {
     // El EXIF está al principio.
     let mut start = Vec::new();
     let head = device.open(&o.id)?.take(512 * 1024);
     { head }.read_to_end(&mut start)?;
-    let tags = exif::parse_start(&start, exif::is_raf(Path::new(&o.name)));
-    Ok(tags.and_then(|t| parse_date(&t.taken?)))
+    Ok(date_in(&start, o))
 }
 pub fn parse_date(t: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(t, "%Y:%m:%d %H:%M:%S").ok()
 }
 
-/// Pone en hora las fechas que da Windows, que según la cámara pueden ir desplazadas: se comparan con el EXIF de una foto.
-/// Si no tienen nada que ver, se lee el EXIF de todas.
+/// Quita lo que un Mac deja en la tarjeta junto a cada foto. En una carpeta se ve por el punto del nombre, pero la cámara
+/// lo cambia por otro: `._DSCF0177.JPG` llega como `_DSC~177.JPG`.
+pub fn drop_mac_files(list: &mut Vec<Object>, device: &dyn Device) -> Result<()> {
+    let mut mac = Vec::new();
+    let odd = |o: &&Object| o.name.contains('~') || o.name.starts_with('.');
+    for o in list.iter().filter(odd).filter(|o| o.size <= MAC_SIZE) {
+        let start = match device.start(&o.id, 4)? {
+            Some(start) => start,
+            None => {
+                let mut all = Vec::new();
+                device.open(&o.id)?.read_to_end(&mut all)?;
+                all
+            }
+        };
+        if start.starts_with(&MAC_START) {
+            mac.push(o.id.clone());
+        }
+    }
+    list.retain(|o| !mac.contains(&o.id));
+    Ok(())
+}
+/// Pone a cada foto la fecha de su EXIF, que es la de la toma: la que da Windows es la de cuando se guardó en la tarjeta.
+/// Si la cámara no sabe dar solo el principio, las de Windows se ponen en hora comparándolas con el EXIF de una foto,
+/// porque pueden ir desplazadas. Si no tienen nada que ver, se lee el EXIF de todas.
 pub fn fix_dates(
     list: &mut [Object],
     device: &dyn Device,
@@ -85,15 +119,31 @@ pub fn fix_dates(
     small.sort_by_key(|o| o.size);
     let mut sample = None;
     for o in small.into_iter().take(5) {
-        sample = taken(o, device)?.zip(o.date).map(|(real, d)| real - d);
+        // Un JPEG revelado en la cámara lleva la fecha de la toma y se guardó otro día: no sirve para comparar.
+        sample = taken(o, device)?
+            .zip(o.date)
+            .map(|(real, d)| real - d)
+            .filter(|d| d.num_hours().abs() <= 14);
         if sample.is_some() {
             break;
         }
     }
-    let shift = sample.filter(|d| d.num_hours().abs() <= 14);
+    let shift = sample;
+    let mut quick = true;
     for o in list {
         if !seen() {
             return crate::error::err("Cancelado");
+        }
+        if quick {
+            match device.start(&o.id, START)? {
+                Some(start) => {
+                    if let Some(d) = date_in(&start, o) {
+                        o.date = Some(d);
+                        continue;
+                    }
+                }
+                None => quick = false,
+            }
         }
         o.date = match (o.date, shift) {
             (Some(d), Some(s)) if s.num_seconds().abs() > 2 => d.checked_add_signed(s),

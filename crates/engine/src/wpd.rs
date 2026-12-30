@@ -1,4 +1,6 @@
 //! Dispositivos portátiles de Windows (WPD): lo que usa el Explorador para enseñar una cámara o un móvil.
+use std::cell::OnceCell;
+
 use crate::{
     camera::{Device, Object, ole_date},
     error::{Error, Result, err},
@@ -101,6 +103,9 @@ struct Camera {
     resources: IPortableDeviceResources,
     keys: IPortableDeviceKeyCollection,
     _device: IPortableDevice,
+    id: String,
+    /// Aparte y solo para `start`; `None` dentro si no se ha podido abrir.
+    direct: OnceCell<Option<Ptp>>,
 }
 pub fn connect(id: &str) -> Result<Box<dyn Device>> {
     if !id.to_lowercase().contains(FUJIFILM) {
@@ -132,6 +137,8 @@ pub fn connect(id: &str) -> Result<Box<dyn Device>> {
                 content,
                 keys,
                 _device: device,
+                id: id.to_owned(),
+                direct: OnceCell::new(),
             })
         }
     };
@@ -223,6 +230,25 @@ impl Device for Camera {
             None => err("La cámara no ha enviado la foto"),
         }
     }
+    /// Con la orden de leer un trozo, que la cámara completa: no es una lectura cortada, que la bloquearía.
+    fn start(&self, id: &str, bytes: u32) -> Result<Option<Vec<u8>>> {
+        // Windows llama «o1A2B» al archivo que la cámara conoce por ese número.
+        let Some(handle) = id
+            .strip_prefix('o')
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+        else {
+            return Ok(None);
+        };
+        // Si no conoce la orden, las fotos se leen como siempre; un cable suelto se verá en la siguiente lectura.
+        let Some(direct) = self.direct.get_or_init(|| direct(&self.id).ok()) else {
+            return Ok(None);
+        };
+        let answer = direct.exchange(GET_PART, &[handle, 0, bytes], None);
+        Ok(match answer {
+            Ok((DONE, data)) if !data.is_empty() => Some(data),
+            _ => None,
+        })
+    }
 }
 struct Stream(IStream);
 impl Read for Stream {
@@ -236,8 +262,11 @@ impl Read for Stream {
     }
 }
 
-/// Órdenes PTP directas, a través de las extensiones MTP de Windows. Solo las usan `presets.rs` y `darkroom.rs`:
-/// es lo único de la app que abre la cámara para escribir.
+/// GetPartialObject y la respuesta «hecho» del protocolo PTP.
+const GET_PART: u16 = 0x101B;
+const DONE: u16 = 0x2001;
+/// Órdenes PTP directas, a través de las extensiones MTP de Windows. Con `link` las usan solo `presets.rs` y `darkroom.rs`:
+/// es lo único de la app que abre la cámara para escribir. La importación, con `start`, solo pide el principio de las fotos.
 struct Ptp(IPortableDevice);
 // `PortableDeviceFTM` se puede usar desde cualquier hilo multihebra, y `create` inicia así cada hilo antes de cada orden.
 unsafe impl Send for Ptp {}
@@ -245,18 +274,19 @@ pub fn link() -> Result<Option<Box<dyn Link>>> {
     let Some((_, id)) = list()?.into_iter().next() else {
         return Ok(None);
     };
-    let open = || -> Win<Ptp> {
-        let device: IPortableDevice = create(&PortableDeviceFTM)?;
-        let client: IPortableDeviceValues = create(&PortableDeviceValues)?;
-        unsafe {
-            client.SetStringValue(&WPD_CLIENT_NAME, &HSTRING::from("Fujifilm Express"))?;
-            let access = GENERIC_READ.0 | GENERIC_WRITE.0;
-            client.SetUnsignedIntegerValue(&WPD_CLIENT_DESIRED_ACCESS, access)?;
-            device.Open(&HSTRING::from(id), &client)?;
-        }
-        Ok(Ptp(device))
-    };
-    Ok(Some(Box::new(open().map_err(cut)?)))
+    Ok(Some(Box::new(direct(&id).map_err(cut)?)))
+}
+/// Windows no deja enviar órdenes, tampoco las que solo leen, sin permiso para escribir.
+fn direct(id: &str) -> Win<Ptp> {
+    let device: IPortableDevice = create(&PortableDeviceFTM)?;
+    let client: IPortableDeviceValues = create(&PortableDeviceValues)?;
+    unsafe {
+        client.SetStringValue(&WPD_CLIENT_NAME, &HSTRING::from("Fujifilm Express"))?;
+        let access = GENERIC_READ.0 | GENERIC_WRITE.0;
+        client.SetUnsignedIntegerValue(&WPD_CLIENT_DESIRED_ACCESS, access)?;
+        device.Open(&HSTRING::from(id), &client)?;
+    }
+    Ok(Ptp(device))
 }
 fn cut(e: windows::core::Error) -> Error {
     Error::new(format!(
