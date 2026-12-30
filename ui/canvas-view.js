@@ -1,7 +1,7 @@
 // Ventana de lienzos: de una a cuatro fotos en cada uno, con los mismos ajustes para toda la tanda.
 import { locale, tr } from './i18n.js';
 import { storyGuide } from './story-guide.js';
-import { FORMATS, LAYOUTS, formatOptions, cells, cover, drag, place } from './canvas.js';
+import { FORMATS, LAYOUTS, formatOptions, extras, swapped, cells, cover, drag, place } from './canvas.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff', layout: 'one', gap: 2 };
@@ -10,6 +10,20 @@ let photos, url, save, action, current, images, loaded, positions, settings, pen
 
 try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('canvas') ?? '{}') }; } catch { settings = { ...DEFAULTS }; }
 
+// Otros formatos en los que se guarda a la vez, solo en el ordenador: en el móvil cada lienzo se descarga suelto.
+let also = [];
+try { if ($('c-also')) also = JSON.parse(localStorage.getItem('canvas-also') ?? '[]').filter((id) => FORMATS.some((f) => f.id === id)); } catch { /* sin otros formatos */ }
+const shownFormat = () => FORMATS.find((f) => f.w === settings.w && f.h === settings.h)?.id;
+function drawAlso() {
+  if (!$('c-also')) return;
+  const now = shownFormat();
+  $('c-also').hidden = !FORMATS.some((f) => f.id === now && !f.print);
+  for (const b of $('c-also').querySelectorAll('button')) {
+    b.hidden = b.value === now;
+    b.setAttribute('aria-pressed', String(also.includes(b.value)));
+  }
+  localStorage.setItem('canvas-also', JSON.stringify(also));
+}
 const each = () => LAYOUTS.find((l) => l.id === settings.layout).cells.length; // fotos por lienzo
 const pages = () => photos.length / each();
 const group = (n = current) => photos.slice(n * each(), (n + 1) * each());
@@ -82,7 +96,9 @@ function sync() {
     $('c-prev').disabled = current === 0;
     $('c-next').disabled = current === total - 1;
   }
-  $('c-save').textContent = total === 1 ? action : tr`Guardar los ${total} JPEG`;
+  drawAlso();
+  const files = total * (1 + extras(shownFormat(), also).length);
+  $('c-save').textContent = files === 1 ? action : tr`Guardar los ${files} JPEG`;
   localStorage.setItem('canvas', JSON.stringify(settings));
   refresh();
 }
@@ -92,9 +108,15 @@ const go = (n) => { if (current + n >= 0 && current + n < pages()) { current += 
 $('c-format').append(...formatOptions());
 $('c-format').onchange = () => {
   const f = FORMATS.find((x) => x.id === $('c-format').value);
-  if (f) change({ w: f.w, h: f.h });
+  if (f) { also = swapped(shownFormat(), f.id, also); change({ w: f.w, h: f.h }); }
   else { $('c-own').hidden = false; $('c-w').focus(); $('c-safe').parentElement.hidden = true; refresh(); }
 };
+if ($('c-also')) $('c-also').append(...FORMATS.filter((f) => !f.print).map((f) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', value: f.id, className: 'compact', textContent: f.label.match(/\d+:\d+/)[0], title: f.label });
+  b.setAttribute('aria-label', f.label);
+  b.onclick = () => { also = also.includes(f.id) ? also.filter((id) => id !== f.id) : [...also, f.id]; say(''); sync(); };
+  return b;
+}));
 $('c-own').oninput = () => {
   const [w, h] = [$('c-w'), $('c-h')].map((i) => Number(i.value));
   if ([w, h].every((n) => Number.isInteger(n) && n >= 320 && n <= 4096)) change({ w, h });
@@ -159,12 +181,13 @@ $('c-form').onsubmit = async (e) => {
   $('c-save').disabled = true;
   // Todo se fija al empezar: lo que se cambie mientras guarda no afecta a la tanda.
   const session = photos, lot = String(Date.now()), fixed = { ...settings }, errors = [];
-  const list = Array.from({ length: pages() }, (_, n) => group(n).map((p) => ({ photo: p, ...spot(p) })));
+  const sizes = [fixed, ...extras(shownFormat(), also).map(({ w, h }) => ({ ...fixed, w, h }))];
+  const list = sizes.flatMap((canvas) => Array.from({ length: pages() }, (_, n) => ({ canvas, items: group(n).map((p) => ({ photo: p, ...spot(p) })) })));
   let done = 0, last;
-  for (const items of list) {
+  for (const { canvas, items } of list) {
     if (photos !== session) break;
     say(tr`Guardando ${done + errors.length + 1} de ${list.length}…`);
-    try { last = await save(items, fixed, $('c-dest')?.value, lot); done++; }
+    try { last = await save(items, canvas, $('c-dest')?.value, lot); done++; }
     catch (err) { errors.push(`${items[0].photo.name}: ${err.message}`); }
   }
   $('c-save').disabled = false;

@@ -838,6 +838,7 @@ export const TEXTS = {
   'Verlas juntas (C)': 'See them side by side (C)',
   'Comparar': 'Compare',
   'Puntuar…': 'Rate…',
+  'También en': 'Also as',
   'Puntuar las seleccionadas': 'Rate the selected photos',
   'Seleccionar todas las que se ven': 'Select every photo shown',
   'Comparar las seleccionadas': 'Compare the selected photos',

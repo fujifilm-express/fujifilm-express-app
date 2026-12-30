@@ -13,6 +13,10 @@ export const FORMATS = [
   { id: 'a4', label: tr('Papel A4'), w: 2480, h: 3508, print: true },
   { id: 'a4h', label: tr('Papel A4 apaisado'), w: 3508, h: 2480, print: true },
 ];
+/** Los demás formatos de redes en los que se guarda lo mismo. En papel o con otra medida, ninguno. */
+export const extras = (id, also) => (FORMATS.some((f) => f.id === id && !f.print) ? FORMATS.filter((f) => !f.print && f.id !== id && also.includes(f.id)) : []);
+/** Al pasar a ver otro de los formatos elegidos, el que se veía sigue elegido. */
+export const swapped = (from, to, also) => (also.includes(to) ? [...also, from].filter((id) => id !== to && FORMATS.some((f) => f.id === id && !f.print)) : also);
 /** Las medidas para un desplegable, por destino. */
 export function formatOptions() {
   const group = (label, print) => {
