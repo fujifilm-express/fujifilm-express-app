@@ -1,0 +1,71 @@
+// Los atajos de teclado y ratón de cada pantalla, con la tecla ? o con el icono del teclado.
+import { tr } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
+const CTRL = 'Ctrl', SHIFT = tr('Mayús'), DEL = tr('Supr'), CLICK = tr('Clic'), DOUBLE = tr('Doble clic'), WHEEL = tr('Rueda'), DRAG = tr('Arrastrar');
+const RATE = [
+  [['1', '–', '5'], tr('Puntuar')], [['0'], tr('Quitar la puntuación')], [['X'], tr('Descartar')],
+];
+
+/** Cada fila: las teclas y lo que hacen. '/' separa dos formas de hacer lo mismo y '–' un intervalo. */
+export const SCREENS = {
+  photos: [[[SHIFT, CLICK], tr('Seleccionar hasta esa foto')], [[DEL], tr('Borrar las seleccionadas')]],
+  loupe: [
+    [['←', '→'], tr('Foto anterior y siguiente')], ...RATE, [['Z', '/', CLICK], tr('Ampliar')],
+    [['C'], tr('Comparar la serie')], [['Q'], tr('Quedarme con esta de la serie')], [[DEL], tr('Borrar')], [[CTRL, 'Z'], tr('Deshacer la puntuación')],
+  ],
+  compare: [
+    [['←', '→'], tr('Elegir foto')], ...RATE, [['Q'], tr('Quedarme con esta')], [['Z', '/', CLICK], tr('Ampliar todas')],
+    [[SHIFT, DRAG], tr('Mover solo una')], [[CTRL, 'Z'], tr('Deshacer')],
+  ],
+  retouch: [
+    [['Z', '/', CLICK], tr('Ampliar')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [['F'], tr('Solo la foto')],
+    [['O'], tr('Ver la zona de la capa')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
+    [[CTRL, 'Z'], tr('Deshacer')], [[CTRL, SHIFT, 'Z'], tr('Rehacer')], [[CTRL, '←', '→'], tr('Guardar y cambiar de foto')],
+  ],
+  layouts: [
+    [[DOUBLE], tr('Encuadrar la foto en su marco')], [[WHEEL], tr('Al encuadrar, acercar y alejar')], [['R'], tr('Retocar la foto')],
+    [['←', '↑', '↓', '→'], tr('Mover el marco')], [[SHIFT, '←', '↑', '↓', '→'], tr('Moverlo más deprisa')],
+    [[CTRL, 'D'], tr('Duplicar')], [[DEL], tr('Quitar')], [[CTRL, 'Z'], tr('Deshacer')], [[CTRL, SHIFT, 'Z'], tr('Rehacer')],
+  ],
+  canvas: [[['←', '→'], tr('Foto anterior y siguiente')], [[DRAG], tr('Mover la foto en su hueco')], [[DOUBLE], tr('Centrarla')]],
+};
+
+/** La pantalla que se ve, o null si no tiene atajos. `open`: diálogos abiertos, el de encima el último. */
+export function screenOf(open, tab, editing) {
+  const top = open.at(-1);
+  if (open.length) return top in SCREENS && top !== 'photos' && top !== 'layouts' ? top : null;
+  return tab === 'photos' ? 'photos' : tab === 'layouts' && editing ? 'layouts' : null;
+}
+
+function current() {
+  // `compare` se abre sobre la foto en grande, y el retoque puede abrirse sobre cualquiera de las dos.
+  const over = ['loupe', 'compare', 'canvas', 'retouch'], rank = (id) => { const n = over.indexOf(id); return n < 0 ? over.length : n; };
+  const open = [...document.querySelectorAll('dialog[open]')].map((d) => d.id).sort((a, b) => rank(a) - rank(b));
+  return screenOf(open, document.body.dataset.tab, !$('y-editor').hidden);
+}
+
+export function setupShortcuts() {
+  const box = $('shortcuts');
+  const show = () => {
+    const rows = SCREENS[current()];
+    if (!rows) return false;
+    $('ks-list').replaceChildren(...rows.flatMap(([keys, what]) => {
+      const dd = el('dd');
+      dd.append(...keys.map((k) => (k === '/' || k === '–' ? el('span', '', k === '/' ? tr('o') : k) : el('kbd', '', k))));
+      return [el('dt', '', what), dd];
+    }));
+    box.showModal();
+    box.focus();
+    return true;
+  };
+  $('ks-close').onclick = () => box.close();
+  // Con la ventana abierta, las teclas no son para la pantalla de debajo.
+  box.onkeydown = (e) => { e.stopPropagation(); if (e.key === '?') box.close(); };
+  for (const b of document.querySelectorAll('[data-shortcuts]')) b.onclick = show;
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '?' || e.ctrlKey || e.metaKey || e.target.matches?.('input:not([type=range]):not([type=checkbox]),select,textarea')) return;
+    if (show()) e.preventDefault();
+  });
+}
