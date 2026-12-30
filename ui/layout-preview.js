@@ -1,18 +1,18 @@
 // Vista previa de un layout: se pasa página a página, como al publicarlo. Un carrusel se desliza; una historia salta.
+import { clamp } from './num.js';
+import { button, el } from './dom.js';
 import { tr } from './i18n.js';
 import { icon } from './icons.js';
 import { paint } from './layouts-view.js';
-
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const button = (cls, text, label, onclick) => { const b = Object.assign(el('button', cls, text), { type: 'button', onclick }); b.setAttribute('aria-label', label); return b; };
+const named = (cls, text, label, onclick) => button(cls, text, onclick, { ariaLabel: label });
 
 /** `closed` recibe la página en la que se ha cerrado. */
 export function setupPreview({ photo, src, kind, closed }) {
   let doc = null, page = 0, width = 1;
   const box = Object.assign(el('dialog'), { id: 'y-show' });
   const count = el('span', 'count'), marks = el('div', 'marks'), view = el('div', 'view'), paper = el('div', 'paper bare'), stops = el('div', 'stops');
-  const back = button('turn', '‹', tr('Página anterior'), () => go(page - 1)), next = button('turn', '›', tr('Página siguiente'), () => go(page + 1));
-  const top = el('div', 'topbar'), left = el('div'), right = el('div'), leave = button('quiet leave', tr('Volver'), tr('Volver al layout'), () => box.close()), middle = el('div', 'middle');
+  const back = named('turn', '‹', tr('Página anterior'), () => go(page - 1)), next = named('turn', '›', tr('Página siguiente'), () => go(page + 1));
+  const top = el('div', 'topbar'), left = el('div'), right = el('div'), leave = named('quiet leave', tr('Volver'), tr('Volver al layout'), () => box.close()), middle = el('div', 'middle');
   count.setAttribute('role', 'status');
   leave.prepend(icon('left'));
   left.append(leave);
@@ -31,7 +31,7 @@ export function setupPreview({ photo, src, kind, closed }) {
     [...marks.children].forEach((m, n) => { m.className = n === page ? 'on' : story() && n < page ? 'past' : ''; });
   }
   function go(to, instant = story()) {
-    page = Math.min(doc.pages - 1, Math.max(0, to));
+    page = clamp(to, 0, doc.pages - 1);
     view.scrollTo({ left: page * width, behavior: instant ? 'instant' : 'smooth' });
     show();
   }

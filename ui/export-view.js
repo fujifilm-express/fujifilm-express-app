@@ -1,10 +1,7 @@
 // Exportar: las fotos elegidas, listas para las redes, para imprimir o tal cual. Un JPEG por foto.
-import { locale, tr } from './i18n.js';
+import { $, el } from './dom.js';
+import { locale, plural, tr } from './i18n.js';
 import { drawChosen } from './chosen.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 /** Las redes reducen lo que les sobra, y lo hacen peor: cada una recibe ya su medida. */
 const NETS = { post: { box: [1080, 1440] }, story: { box: [1080, 1920] }, web: { maxSize: 2048 } };
 const NARROW = 0.74; // Instagram recorta en el muro lo más estrecho que 3:4

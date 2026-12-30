@@ -1,10 +1,12 @@
 // Bordes que se arrastran para dar más o menos sitio a un panel. Cada tamaño se recuerda aparte para las pantallas muy anchas,
 // así un portátil conectado a una de ellas no pierde el suyo.
+import { make } from './dom.js';
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 
 const WIDE = 2200; // px: de aquí en adelante, pantalla muy ancha
 export const slot = (name, width) => `size-${name}${width >= WIDE ? '-wide' : ''}`;
-export const within = (n, min, max) => Math.round(Math.min(Math.max(n, min), max));
+export const within = (n, min, max) => Math.round(clamp(n, min, max));
 
 /**
  * `edge`: el lado de `box` por el que se arrastra. El tamaño va en la variable `css` de `owner`; sin ella, el CSS pone el suyo.
@@ -12,7 +14,7 @@ export const within = (n, min, max) => Math.round(Math.min(Math.max(n, min), max
  */
 export function split(box, { name, css, owner = document.documentElement, edge, min, max, measure = () => box }) {
   const flat = edge === 'top', read = (v) => (typeof v === 'function' ? v() : v);
-  const bar = Object.assign(document.createElement('div'), { className: `split ${flat ? 'y' : 'x'}`, tabIndex: 0, title: tr('Arrastra para cambiar el tamaño. Doble clic: el de siempre') });
+  const bar = make('div', { className: `split ${flat ? 'y' : 'x'}`, tabIndex: 0, title: tr('Arrastra para cambiar el tamaño. Doble clic: el de siempre') });
   bar.dataset.edge = edge;
   bar.setAttribute('role', 'separator');
   bar.setAttribute('aria-orientation', flat ? 'horizontal' : 'vertical');

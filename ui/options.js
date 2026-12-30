@@ -8,8 +8,8 @@ const COLOR_SIMS = [
   [/bleach/i, 'Eterna Bleach Bypass'], [/eterna/i, 'Eterna'],
   [/pro neg.*hi/i, 'Pro Neg. Hi'], [/pro neg.*st/i, 'Pro Neg. Std'],
 ];
-export const colorSimulation = (text) => COLOR_SIMS.find(([re]) => re.test(text))?.[1] ?? null;
-export function monoSimulation(text) {
+const colorSimulation = (text) => COLOR_SIMS.find(([re]) => re.test(text))?.[1] ?? null;
+function monoSimulation(text) {
   const base = /acros/i.test(text) ? 'Acros' : /sepia/i.test(text) ? 'Sepia' : /b&w|monochrome/i.test(text) ? 'Monochrome' : null;
   if (!base || base === 'Sepia') return base;
   const f = text.match(/\b(red|green|yellow)\b/i)?.[1][0].toLowerCase() ?? text.match(/\+\s*(r|g|ye)\b/i)?.[1].toLowerCase()[0];

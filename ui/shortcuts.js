@@ -1,8 +1,6 @@
 // Los atajos de teclado y ratón de cada pantalla, con la tecla ? o con el icono del teclado.
+import { $, el } from './dom.js';
 import { tr } from './i18n.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const CTRL = 'Ctrl', SHIFT = tr('Mayús'), DEL = tr('Supr'), CLICK = tr('Clic'), DOUBLE = tr('Doble clic'), WHEEL = tr('Rueda'), DRAG = tr('Arrastrar');
 const RATE = [
   [['1', '–', '5'], tr('Puntuar')], [['0'], tr('Quitar la puntuación')], [['X'], tr('Descartar')],

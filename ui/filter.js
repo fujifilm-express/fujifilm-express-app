@@ -8,6 +8,9 @@ const format = (options) => { const f = new Intl.DateTimeFormat(locale, options)
 export const shortDay = format({ day: 'numeric', month: 'short', year: 'numeric' });
 export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
 export const dayLabel = format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const stars = (n) => (n > 0 ? '★'.repeat(n) : n < 0 ? '✕' : '');
+/** Qué es una versión de una foto. */
+export const kindOf = (p) => (p.kind === 'developed' ? tr('Revelada') : p.edited ? tr('Editada') : tr('Original'));
 /** «Exportada el 30 dic 2026», o nada si aún no ha salido de la app. */
 export const outLabel = (p) => { if (!p.out) return ''; const d = new Date(p.out), two = (n) => String(n).padStart(2, '0'); return tr`Exportada el ${shortDay(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`)}`; };
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

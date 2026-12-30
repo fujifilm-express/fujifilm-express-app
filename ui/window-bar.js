@@ -1,4 +1,5 @@
 // La barra de la ventana es de la app: la cabecera la mueve y aquí están sus tres botones. En un navegador no hay nada que hacer.
+import { make } from './dom.js';
 import { tr } from './i18n.js';
 import { iconButton, icon } from './icons.js';
 
@@ -8,7 +9,7 @@ export const askWindow = async (what) => {
 };
 const ask = askWindow, start = await ask('state').catch(() => null);
 if (start) {
-  const bar = Object.assign(document.createElement('div'), { id: 'window' }), root = document.documentElement;
+  const bar = make('div', { id: 'window' }), root = document.documentElement;
   const button = (name, label, what) => { const b = iconButton(name, label, () => ask(what)); b.tabIndex = -1; b.setAttribute('aria-label', label); return b; };
   const size = button('window-max', '', 'maximize');
   const show = ({ maximized }) => {

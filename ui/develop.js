@@ -1,3 +1,4 @@
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 import { applyMix, cleanMix } from './color-mix.js';
 import { cleanDouble } from './double.js';
@@ -29,7 +30,6 @@ export const SLIDERS = [
   { key: 'horizontal', label: tr('Horizontal'), min: -100, max: 100, step: 1, group: 'Encuadre' },
 ];
 const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix', 'curve'];
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MIN_CROP = 0.05;
 
 function sliders(input, list) {

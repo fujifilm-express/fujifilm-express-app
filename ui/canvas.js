@@ -1,4 +1,6 @@
 // Cuentas de los lienzos. crates/engine/src/canvas.rs hace las mismas al guardar: si cambia una, cambia la otra.
+import { make } from './dom.js';
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 export const FORMATS = [
   { id: 'post', label: tr('Post vertical 4:5'), w: 1080, h: 1350 },
@@ -20,7 +22,7 @@ export const swapped = (from, to, also) => (also.includes(to) ? [...also, from].
 /** Las medidas para un desplegable, por destino. */
 export function formatOptions() {
   const group = (label, print) => {
-    const g = Object.assign(document.createElement('optgroup'), { label });
+    const g = make('optgroup', { label });
     g.append(...FORMATS.filter((f) => !!f.print === print).map((f) => new Option(print ? f.label : `${f.label} (${f.w} × ${f.h})`, f.id)));
     return g;
   };
@@ -40,7 +42,6 @@ export const LAYOUTS = [
   { id: 'top4', label: tr('Cuatro, la primera arriba en grande'), cols: 3, rows: 3, cells: [[0, 0, 3, 2], [0, 2, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1]] },
   { id: 'left4', label: tr('Cuatro, la primera a la izquierda en grande'), cols: 3, rows: 3, cells: [[0, 0, 2, 3], [2, 0, 1, 1], [2, 1, 1, 1], [2, 2, 1, 1]] },
 ];
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 // Parte de una imagen de w × h que llena por completo un hueco, ampliada `zoom` veces.
 export function cover(w, h, holeW, holeH, x = 0.5, y = 0.5, zoom = 1) {

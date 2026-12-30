@@ -1,11 +1,11 @@
 // Cuentas de los layouts: páginas seguidas con marcos de posición libre. Sin interfaz.
 // crates/engine/src/layout.rs encuadra las fotos igual al exportar: si cambia `part`, cambia allí.
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 import { LAYOUTS, cover, split } from './canvas.js';
 
 export const MAX_PAGES = 20;
-export const MIN = 40; // lado mínimo de un marco
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const MIN = 40; // lado mínimo de un marco
 
 export const frame = (x, y, w, h, photo = null) => ({ photo, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), fx: 0.5, fy: 0.5, zoom: 1 });
 /** Un marco es para una foto o para un texto. */

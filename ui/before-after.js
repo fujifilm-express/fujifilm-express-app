@@ -1,11 +1,13 @@
 // Línea de antes y después: a la izquierda la foto sin retocar y a la derecha el resultado.
 // La original va encima, recortada por la línea, así que moverla no recalcula nada.
+import { make } from './dom.js';
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 
 const HOLD = 220; // ms: menos es un clic, que pone o quita la línea; más enseña la original entera mientras dura
 
 /** Dónde queda la línea, de 0 a 1, con el puntero en `x`. */
-export const along = (x, left, width) => (width > 0 ? Math.min(1, Math.max(0, (x - left) / width)) : 0.5);
+export const along = (x, left, width) => (width > 0 ? clamp((x - left) / width, 0, 1) : 0.5);
 
 /** Lo que se ve de una foto de `ratio` en un hueco de `room` y dónde empieza la foto dentro de eso. `at`: dónde está ampliada, o null si cabe entera con `pad` alrededor. */
 export function visible(room, ratio, pad, at = null) {
@@ -16,10 +18,10 @@ export function visible(room, ratio, pad, at = null) {
 }
 
 /** `box`: lo que ocupa la foto. `free`: si ahora se puede comparar. `whole(sí)`: enseñar la original entera. `old`: dónde va la original, si no basta un lienzo. */
-export function setupBeforeAfter({ box, button, free, whole, refresh, old = document.createElement('canvas') }) {
+export function setupBeforeAfter({ box, button, free, whole, refresh, old = make('canvas') }) {
   Object.assign(old, { className: 'old', hidden: true });
-  const line = Object.assign(document.createElement('div'), { className: 'line-split', tabIndex: 0, hidden: true });
-  const tags = [['antes', tr('Antes')], ['despues', tr('Después')]].map(([side, text]) => Object.assign(document.createElement('span'), { className: `side ${side}`, textContent: text, hidden: true }));
+  const line = make('div', { className: 'line-split', tabIndex: 0, hidden: true });
+  const tags = [['antes', tr('Antes')], ['despues', tr('Después')]].map(([side, text]) => make('span', { className: `side ${side}`, textContent: text, hidden: true }));
   let on = false, at = 0.5, drawn = null, holding = false, timer = 0, held = false;
   line.dataset.h = 'split';
   for (const [k, v] of Object.entries({ role: 'slider', 'aria-label': tr('Antes y después'), 'aria-valuemin': 0, 'aria-valuemax': 100 })) line.setAttribute(k, v);

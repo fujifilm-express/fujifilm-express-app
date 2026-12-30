@@ -1,3 +1,5 @@
+import { clamp } from './num.js';
+import { $, el, make } from './dom.js';
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { needs, placing, readMap, warp } from './masks.js';
@@ -16,11 +18,8 @@ import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill } from './sliders.js';
 import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
-const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = document.createElement('canvas');
+const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
 let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
@@ -274,7 +273,7 @@ $('r-crop').onpointerdown = (down) => {
     const [x, y] = at(e);
     edit.crop = corner
       ? dragCrop(corner.includes('l') ? start.x + start.w : start.x, corner.includes('t') ? start.y + start.h : start.y, x, y, ratio())
-      : { ...start, x: Math.min(1 - start.w, Math.max(0, start.x + x - sx)), y: Math.min(1 - start.h, Math.max(0, start.y + y - sy)) };
+      : { ...start, x: clamp(start.x + x - sx, 0, 1 - start.w), y: clamp(start.y + y - sy, 0, 1 - start.h) };
     refresh();
   };
   $('r-crop').onpointerup = $('r-crop').onpointercancel = () => { $('r-crop').onpointermove = null; settle(); };
@@ -284,7 +283,7 @@ $('r-crop').onkeydown = (e) => {
   if (!d || !edit.crop) return;
   e.preventDefault();
   const c = edit.crop;
-  edit.crop = { ...c, x: Math.min(1 - c.w, Math.max(0, c.x + d[0] / 100)), y: Math.min(1 - c.h, Math.max(0, c.y + d[1] / 100)) };
+  edit.crop = { ...c, x: clamp(c.x + d[0] / 100, 0, 1 - c.w), y: clamp(c.y + d[1] / 100, 0, 1 - c.h) };
   refresh(); settle();
 };
 $('r-crop-toggle').onclick = () => setCropping(true);
@@ -376,7 +375,7 @@ export async function openRetouch({ id, name, url, current, save, find: ask, go:
   if (mine !== turn) return; // ya se ha pasado a otra
   const long = Math.max(img.naturalWidth, img.naturalHeight), sides = [...new Set(SIDES.map((v) => Math.min(v, long)))];
   const copy = (side) => {
-    const z = side / long, c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * z), height: Math.round(img.naturalHeight * z) }), ctx = c.getContext('2d');
+    const z = side / long, c = make('canvas', { width: Math.round(img.naturalWidth * z), height: Math.round(img.naturalHeight * z) }), ctx = c.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, c.width, c.height);
     return c;

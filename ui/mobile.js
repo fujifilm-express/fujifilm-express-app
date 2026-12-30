@@ -1,8 +1,10 @@
+import { request } from './net.js';
+import { $, el, src } from './dom.js';
 import { askText } from './ask.js';
-import { locale, localized, setupLanguage, tr } from './i18n.js';
+import { locale, photoCount, plural, setupLanguage, tr } from './i18n.js';
 import { setupIcons } from './icons.js';
 import { defaults, parseRecipeText } from './options.js';
-import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf, outLabel, formatsOf } from './filter.js';
+import { coverOf, dayLabel, dayOf, formatsOf, matches, outLabel, seriesOf, sortByDate, stars, timeOf } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
@@ -12,26 +14,17 @@ import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
 
 setupIcons();
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupLanguage($('f-lang'));
 const state = { photos: [], recipes: [], slots: [], albums: [], looks: [], shown: [], current: -1, tab: 'photos', slot: null, series: new Map() };
-const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
-const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 
-async function request(url, options, read) {
-  let res, data;
-  try {
-    res = await fetch(url, options);
-    data = await (res.ok ? read(res) : res.json());
-  } catch { throw new Error(tr('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.')); }
-  localized(data);
-  if (res.status === 401) showPair();
-  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
-  return data;
+/** Igual que `request`, contando lo que le pasa a un móvil: sin conexión o sin permiso. */
+async function api(url, body, read) {
+  try { return await request(url, body, read); } catch (e) {
+    if (!e.status) throw new Error(tr('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.'));
+    if (e.status === 401) showPair();
+    throw e;
+  }
 }
-const api = (url, body) => request(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, (r) => r.json());
 
 let hiding;
 /** `undo` enseña además un botón para deshacer mientras dura el aviso. */
@@ -105,7 +98,7 @@ function drawGrid() {
   const active = FILTERS.slice(1).filter((id) => $(id).value).length;
   $('open-filters').textContent = active ? tr`Filtros (${active})` : tr('Filtros');
   $('open-filters').className = active ? 'on' : '';
-  $('count').textContent = state.shown.length === state.photos.length ? plural(state.photos.length, tr('foto'), tr('fotos')) : tr`${state.shown.length} de ${state.photos.length} fotos`;
+  $('count').textContent = state.shown.length === state.photos.length ? photoCount(state.photos.length) : tr`${state.shown.length} de ${state.photos.length} fotos`;
   group();
   // Al volver de una foto sin haber cambiado nada, la galería ya está hecha.
   const now = { photos: state.photos, grouped: state.series.size, list: state.shown.map((p) => p.id + p.rating).join() };
@@ -125,7 +118,7 @@ function drawGrid() {
     fills.set(b, () => {
       b.setAttribute('aria-label', `${pile ? tr`Serie de ${pile.length}, ` : ''}${p.name}${p.rating > 0 ? `, ${plural(p.rating, tr('estrella'), tr('estrellas'))}` : p.rating < 0 ? tr(', descartada') : ''}`);
       b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
-      if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
+      if (p.rating) b.append(el('span', '', stars(p.rating)));
       if (pile) b.append(el('b', '', String(pile.length)));
     });
     near.observe(b);
@@ -150,7 +143,7 @@ function drawPicked() {
     if (n < 0) delete c.dataset.pick; else c.dataset.pick = n + 1;
     if (picked) c.setAttribute('aria-pressed', n >= 0); else c.removeAttribute('aria-pressed');
   }
-  $('pick-count').textContent = picked?.length ? plural(picked.length, tr('foto'), tr('fotos')) : tr('Toca las fotos');
+  $('pick-count').textContent = picked?.length ? photoCount(picked.length) : tr('Toca las fotos');
   $('pick-go').disabled = !picked?.length || picked.length > CANVAS;
   $('pick-layout').disabled = !picked?.length;
 }
@@ -419,7 +412,7 @@ $('v-tag').onsubmit = guard(async (e) => {
 async function makeCanvas(items, canvas) {
   const make = { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), canvas };
   const url = `/canvas?v=${items.map((i) => i.photo.version).join()}&make=${encodeURIComponent(JSON.stringify(make))}`;
-  await request(url, undefined, (r) => r.blob());
+  await api(url, undefined, (r) => r.blob());
   load().catch(() => {}); // ya constan como exportadas
   if (!$('canvas').open) return { message: '' };
   $('k-img').src = $('k-download').href = url; // la dirección real, no un blob: así funciona «Guardar en Fotos»
@@ -463,7 +456,7 @@ async function makePages({ id, name, doc, photo }) {
   const job = making = {}, stamp = Date.now(), total = doc.pages; // el sello evita ver un JPEG anterior de la misma página
   const empty = doc.items.filter(isHole).length, gone = doc.items.filter((i) => i.photo && (!photo(i.photo) || photo(i.photo).missing)).length;
   $('g-title').textContent = name;
-  $('g-warn').textContent = [empty && tr`${plural(empty, tr('marco vacío'), tr('marcos vacíos'))}: en el JPEG se verá el fondo.`, gone && tr`El ordenador no encuentra ${plural(gone, tr('foto'), tr('fotos'))}.`].filter(Boolean).join(' ');
+  $('g-warn').textContent = [empty && tr`${plural(empty, tr('marco vacío'), tr('marcos vacíos'))}: en el JPEG se verá el fondo.`, gone && tr`El ordenador no encuentra ${photoCount(gone)}.`].filter(Boolean).join(' ');
   $('g-pages').replaceChildren();
   $('ready').showModal();
   let made = 0;
@@ -472,7 +465,7 @@ async function makePages({ id, name, doc, photo }) {
     if (making !== job) return;
     $('g-status').textContent = tr`Creando la página ${page + 1} de ${total}…`;
     const url = `/layout?id=${id}&page=${page}&v=${stamp}`;
-    try { await request(url, undefined, (r) => r.blob()); } catch (e) { failed.push(tr`Página ${page + 1}: ${e.message}`); continue; }
+    try { await api(url, undefined, (r) => r.blob()); } catch (e) { failed.push(tr`Página ${page + 1}: ${e.message}`); continue; }
     if (making !== job) return;
     const box = el('figure'), number = String(page + 1).padStart(2, '0');
     box.append(Object.assign(new Image(), { src: url, alt: tr`Página ${page + 1}` }), Object.assign(el('a', 'main', total > 1 ? tr`Descargar la página ${page + 1}` : tr('Descargar JPEG')), { href: url, download: `${name.replace(/[\\/:*?"<>|]/g, '-')}${total > 1 ? `_${number}` : ''}.jpg` }));
@@ -503,12 +496,12 @@ function drawSlots() {
 function drawRecipes() {
   $('recipes').replaceChildren(...state.recipes.map((r) => {
     const b = el('button', 'row');
-    b.append(el('span', '', versionName(state.families, r)), el('span', '', r.count ? plural(r.count, tr('foto'), tr('fotos')) : tr('sin fotos')));
+    b.append(el('span', '', versionName(state.families, r)), el('span', '', r.count ? photoCount(r.count) : tr('sin fotos')));
     b.onclick = () => {
       $('r-name').textContent = r.name;
       drawSettings($('r-settings'), r.settings);
       $('r-photos').hidden = !r.count;
-      $('r-photos').textContent = tr`Ver ${plural(r.count, tr('foto'), tr('fotos'))}`;
+      $('r-photos').textContent = tr`Ver ${photoCount(r.count)}`;
       $('r-photos').onclick = () => { clearFilters(); $('f-recipe').value = r.id; $('recipe').close(); drawGrid(); showTab('photos'); };
       $('r-base').onclick = () => { $('recipe').close(); openEditor(r.settings); };
       $('recipe').showModal();

@@ -1,12 +1,11 @@
 // Máscaras del retoque: dónde se aplica cada ajuste. crates/engine/src/masks.rs hace las mismas cuentas al exportar.
 // Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
+import { clamp, smooth } from './num.js';
 import { tr } from './i18n.js';
 import { applyTone, bytes, cleanTone, lively, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_ZONES = 8, MAX_POINTS = 8000;
 const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
 const bad = () => new Error(tr('Máscara no válida'));
 const num = (v, min, max) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(); return Number(clamp(v, min, max).toFixed(4)) || 0; };
 /** Lo que la app encuentra sola en la foto. */
@@ -129,7 +128,7 @@ const zonesOf = (m, maps) => (m.zones ?? []).filter((z) => !z.what || maps[z.wha
 /** Peso de 0 a 1 de una máscara en un punto de la foto de w × h píxeles, sin contar el tono. `maps`, lo encontrado para las automáticas. */
 export function weigher(m, w, h, maps = {}) {
   const own = zonesOf(m, maps).map((z) => [z.less, weigher(z, w, h, maps)]), map = maps[m.what];
-  const long = Math.max(w, h), ax = w / long, ay = h / long;
+  const long = Math.max(w, h);
   let f;
   if (m.type === 'linear') {
     const x0 = m.x0 * w, y0 = m.y0 * h, dx = m.x1 * w - x0, dy = m.y1 * h - y0, len = Math.max(1e-9, dx * dx + dy * dy);

@@ -1,4 +1,5 @@
 // Comparar las fotos de una serie, o las elegidas en la Biblioteca, una al lado de otra y ampliadas en el mismo punto.
+import { $, button, el } from './dom.js';
 import { tr } from './i18n.js';
 import { setupZoom } from './loupe-zoom.js';
 import { iconButton } from './icons.js';
@@ -27,7 +28,7 @@ export function columns(ratios, w, h) {
 
 /** `rate(foto, puntuación)`, `keep(foto)` y `undo()` guardan; `closed(foto)` recibe la que estaba elegida. */
 export function setupCompare({ src, stars, rate, keep, undo, closed }) {
-  const $ = (id) => document.getElementById(id), box = $('compare'), grid = $('vs-grid');
+  const box = $('compare'), grid = $('vs-grid');
   let photos = [], rejected = new Set(), active = null, cells = new Map(), settled = false, view = { on: false, at: [0.5, 0.5] };
 
   // Las descartadas salen de la comparación; deshacer las devuelve. `rejected` son las que ya lo estaban y se miran igual.
@@ -35,12 +36,9 @@ export function setupCompare({ src, stars, rate, keep, undo, closed }) {
   const others = (cell) => [...cells.values()].filter((c) => c !== cell);
 
   function cell(p) {
-    const root = document.createElement('div'), stage = document.createElement('div'), img = document.createElement('img'), foot = document.createElement('div');
-    const name = document.createElement('span'), mark = document.createElement('span'), best = document.createElement('button');
-    root.className = 'vs-cell'; stage.className = 'stage'; img.className = 'zoomable'; foot.className = 'vs-foot'; mark.className = 'stars';
-    root.dataset.id = p.id; img.alt = name.textContent = p.name;
-    best.type = 'button'; best.className = 'keep'; best.textContent = tr('Quedarme con esta'); best.title = tr('Descarta las demás sin estrellas (Q)');
-    best.onclick = () => keep(p);
+    const root = el('div', 'vs-cell'), stage = el('div', 'stage'), img = el('img', 'zoomable'), foot = el('div', 'vs-foot'), mark = el('span', 'stars'), name = el('span', '', p.name);
+    const best = button('keep', tr('Quedarme con esta'), () => keep(p), { title: tr('Descarta las demás sin estrellas (Q)') });
+    root.dataset.id = p.id; img.alt = p.name;
     foot.append(name, mark, best, iconButton('close', tr('Descartar (X)'), () => reject(p)));
     stage.append(img); root.append(stage, foot);
     root.onpointerdown = () => choose(p);

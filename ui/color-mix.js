@@ -1,4 +1,5 @@
 // Ajuste por color: tono, saturación y luz de cada familia. crates/engine/src/mix.rs hace las mismas cuentas al exportar.
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 /** Cada color, dónde está su centro en la rueda (de 0 a 6) y cómo se enseña. */
 export const COLORS = [
@@ -7,7 +8,6 @@ export const COLORS = [
 ];
 const RAIL = [-100, -50, 0, 50, 100];
 const STEPS = 1536; // tonos distintos: 256 en cada sexto de la rueda
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** Valida los ajustes: por color, [tono, saturación, luz] de −100 a 100. Null si no cambia nada. */
 export function cleanMix(input) {
@@ -50,7 +50,7 @@ export function applyMix(px, channels, mix) {
     const n = Math.min(STEPS - 1, h * 256 | 0), T = turn[n], S = sat[n], G = light[n];
     if (!T && !S && !G) continue;
     const k = Math.min(1, 4 * c / mx) * Math.min(1, c / 16);
-    let L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     if (T) {
       h += T * k; if (h < 0) h += 6; else if (h >= 6) h -= 6;
       const j = h | 0, f = h - j, up = mn + c * f, down = mx - c * f;

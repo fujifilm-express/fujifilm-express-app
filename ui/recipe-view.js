@@ -1,8 +1,7 @@
 // Cómo se enseña y se edita una receta. Lo comparten el ordenador y el móvil.
+import { el } from './dom.js';
 import { tr } from './i18n.js';
 import { FIELDS, applies } from './options.js';
-
-const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 export const signed = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
 const WORDS = { Off: tr('No'), Weak: tr('Débil'), Strong: tr('Fuerte'), Small: tr('Pequeño'), Large: tr('Grande') };
 const show = (v) => (v === null || v === undefined ? null : typeof v === 'number' ? signed(v) : v);

@@ -1,4 +1,5 @@
 // Doble exposición: una segunda foto sobre la primera, antes de la luz, el color y el encuadre. crates/engine/src/double.rs hace lo mismo al exportar.
+import { clamp } from './num.js';
 import { tr } from './i18n.js';
 // Los modos de la exposición múltiple de la cámara y con qué mezcla del lienzo se consigue cada uno.
 export const MODES = {
@@ -8,7 +9,7 @@ export const MODES = {
   average: { label: tr('Media'), blend: 'source-over', most: 0.5 },
 };
 export const MIN_SIZE = 0.2, MAX_SIZE = 5;
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), round = (v, n) => Number(v.toFixed(n)) || 0;
+const round = (v, n) => Number(v.toFixed(n)) || 0;
 
 /** Validada, o null: qué foto, modo, intensidad (0 a 100), centro respecto al de la primera, tamaño (1 la cubre), cuartos de vuelta y espejo. */
 export function cleanDouble(d) {

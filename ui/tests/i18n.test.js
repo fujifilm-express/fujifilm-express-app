@@ -78,6 +78,19 @@ test('los mensajes del motor tienen inglés', () => {
 test('cada traducción usa los mismos huecos', () => {
   for (const [es, en] of Object.entries({ ...TEXTS, ...SERVER })) assert.equal(holes(en), holes(es), es);
 });
+test('ningún texto se traduce dos veces', () => {
+  const lines = read(new URL('en.js', ui)).split(/^export const /m).slice(1).map((part) => [...part.matchAll(/^  (['"`].*?['"`]): /gm)].map((m) => m[1]));
+  assert.ok(lines.flat().length > 900);
+  for (const all of lines) assert.deepEqual(all.filter((k, i) => all.indexOf(k) !== i), []);
+});
+
+test('no quedan traducciones que nadie usa', () => {
+  const sources = [...scripts.map((f) => new URL(f, ui)), new URL('index.html', ui), new URL('mobile.html', ui), ...readdirSync(engine, { recursive: true }).filter((f) => f.endsWith('.rs')).map((f) => new URL(f, engine))];
+  const all = sources.map(read).join('\n').replace(/\\\n\s*/g, '').replace(/\\n/g, '\n').replace(/\\(['"`])/g, '$1').replace(/\s+/g, ' ');
+  const said = (key) => key.split(/\{\d+\}/).every((part) => all.includes(part.replace(/\s+/g, ' ')));
+  assert.deepEqual(Object.keys(TEXTS).filter((k) => !said(k)), []); // en SERVER hay nombres que el motor monta por piezas
+});
+
 test('en las pruebas la interfaz habla español', () => {
   assert.equal(lang, 'es');
   assert.equal(tr`Quedan ${3} de ${'{0}'}`, 'Quedan 3 de {0}');

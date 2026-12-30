@@ -1,9 +1,7 @@
 // Exportación de un layout en el ordenador: un JPEG numerado por página, en la carpeta elegida.
-import { tr } from './i18n.js';
+import { $ } from './dom.js';
+import { plural, tr } from './i18n.js';
 import { isHole } from './layout.js';
-
-const $ = (id) => document.getElementById(id);
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export function setupLayoutExport({ api, state, exportFolder, done: after }) {
   let exporting = null;

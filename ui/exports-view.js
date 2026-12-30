@@ -1,9 +1,7 @@
 // Exportadas en el móvil: los JPEG que se han guardado en el ordenador, para llevarlos a las fotos del teléfono y publicarlos.
+import { $, el } from './dom.js';
 import { locale, tr } from './i18n.js';
 import { dayLabel } from './filter.js';
-
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const url = (x, small) => `/export?id=${x.id}&v=${x.version}${small ? '&small=1' : ''}`;
 const day = (at) => { const d = new Date(at), two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 

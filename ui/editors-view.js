@@ -1,7 +1,6 @@
 // Puente con Lightroom y Capture One: enviarles fotos y recoger lo que exportan.
-import { tr } from './i18n.js';
-const $ = (id) => document.getElementById(id);
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+import { $, guarded } from './dom.js';
+import { photoCount, plural, tr } from './i18n.js';
 const EDITOR = 'editor', SAVE = 'sendXmp', EVERY = 10000;
 
 export function setupEditors({ api, state, pick, reload, say }) {
@@ -39,7 +38,7 @@ export function setupEditors({ api, state, pick, reload, say }) {
   };
 
   const folder = async (path) => { await api('/api/edited', { path }); state.edited = path; await check(); await reload(); await suggest(); };
-  const action = (fn) => async () => { $('ed-error').textContent = ''; try { await fn(); } catch (e) { $('ed-error').textContent = e.message; } };
+  const action = guarded((t) => { $('ed-error').textContent = t; }, true);
   $('ed-use').onclick = action(() => folder($('ed-use').value));
   $('ed-pick').onclick = action(async () => { const p = await pick(); if (p) await folder(p); });
   $('ed-clear').onclick = action(() => folder(''));
@@ -75,7 +74,7 @@ export function setupEditors({ api, state, pick, reload, say }) {
 /** Lo que cambia en la barra lateral con cada carga. */
 export function drawEdited(state) {
   const n = state.photos.filter((p) => p.kind === 'edited').length;
-  $('ed-info').textContent = state.edited ? `${state.edited.split(/[\\/]/).filter(Boolean).at(-1)} · ${plural(n, tr('foto'), tr('fotos'))}` : tr('Los JPEG que exporta tu editor.');
+  $('ed-info').textContent = state.edited ? `${state.edited.split(/[\\/]/).filter(Boolean).at(-1)} · ${photoCount(n)}` : tr('Los JPEG que exporta tu editor.');
   $('ed-info').title = state.edited || '';
   $('ed-pick').textContent = state.edited ? tr('Cambiar') : tr('Elegir…');
   $('ed-clear').hidden = !state.edited;

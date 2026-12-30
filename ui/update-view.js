@@ -1,6 +1,6 @@
 // Aviso de versión nueva y su instalación. Solo existe en la app de escritorio.
+import { $ } from './dom.js';
 import { tr } from './i18n.js';
-const $ = (id) => document.getElementById(id);
 const AUTO = 'checkUpdates';
 let api, about, ready, latest;
 

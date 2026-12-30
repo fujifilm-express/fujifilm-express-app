@@ -1,5 +1,7 @@
 // Ampliación en la pantalla de retoque: solo se calcula la parte que se ve, así que ampliar no la hace más lenta.
 
+import { follow } from './dom.js';
+
 /** Parte de `crop` que cabe en `room` a `scale` píxeles de pantalla por píxel, con `at` (0 a 1) en el centro si se puede. */
 export function windowOf(crop, room, scale, at) {
   const w = Math.min(crop.w, Math.ceil(room.w / scale)), h = Math.min(crop.h, Math.ceil(room.h / scale));
@@ -43,11 +45,9 @@ export function setupRetouchZoom({ stage, box, button, percent, refresh, free, p
       moved = true;
       if (k > 1) { at = [start[0] - d[0] / (scale * crop.w), start[1] - d[1] / (scale * crop.h)]; refresh(); }
     };
-    const end = (e) => {
-      removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    follow(move, (e) => {
       if (e.type === 'pointerup' && !moved && !grab && picks() && box.contains(down.target)) toggle(e);
-    };
-    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    });
   }, true);
   const hold = (on) => { space = on; stage.classList.toggle('grab', on); };
   return {

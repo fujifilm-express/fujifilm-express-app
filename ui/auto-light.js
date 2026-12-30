@@ -1,8 +1,8 @@
 // Ajuste automático de la luz y cuentagotas de blancos. Solo mueven los controles: lo que hacen se ve y se puede corregir.
+import { clamp } from './num.js';
 import { toneTables } from './develop.js';
 import { lumaOf } from './detail.js';
 
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
 /** Propone una luz para los píxeles RGBA de la foto entera, sin retocar. Se queda corta a propósito: la cámara ya ha hecho su parte. */

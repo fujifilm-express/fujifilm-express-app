@@ -1,12 +1,12 @@
 // Detalle (claridad, nitidez y ruido) y efectos (viñeta y grano). crates/engine/src/detail.rs hace las mismas cuentas al exportar.
 // Los tamaños van en partes del lado largo de la foto entera: así la vista previa y el JPEG se parecen a cualquier tamaño.
+import { clamp, smooth } from './num.js';
+
 const FINE = 0.0004, WIDE = 0.012, GRAINS = 2000;
 /** Los desenfoques en color: los niveles del control, cada uno el doble del anterior, y el resplandor de la neblina. */
 export const LEVELS = ['soft0', 'soft1', 'soft2', 'soft3', 'soft4'], GLOW = 'glow';
 const SIGMA = { fine: FINE, wide: WIDE, soft0: 0.001, soft1: 0.002, soft2: 0.004, soft3: 0.008, soft4: 0.016, glow: 0.03 };
 export const inColor = (kind) => kind === GLOW || LEVELS.includes(kind);
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-export const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
 
 export const hasDetail = (e) => !!(e.clarity || e.sharpen || e.denoise);
 export const hasEffects = (e) => !!(e.vignette || e.grain);
