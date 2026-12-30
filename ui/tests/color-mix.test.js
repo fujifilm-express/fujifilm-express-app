@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { applyMix, cleanMix } from '../color-mix.js';
+import { applyTone, cleanEdit, geometryOnly, portable } from '../develop.js';
+
+const one = (rgb, mix) => { const px = Uint8Array.from(rgb); applyMix(px, 3, mix); return [...px]; };
+const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+test('solo cambia el color elegido, y los grises nunca', () => {
+  const mix = { green: [0, -100, 0] };
+  assert.deepEqual([one([200, 40, 40], mix), one([90, 90, 90], mix), one([40, 60, 220], mix)], [[200, 40, 40], [90, 90, 90], [40, 60, 220]]);
+  const [r, g, b] = one([40, 180, 40], mix);
+  assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 1, 'verde sin saturación: gris');
+});
+test('girar el tono conserva la luz y aclarar la sube', () => {
+  const sky = [70, 120, 200], turned = one(sky, { blue: [-100, 0, 0] });
+  assert.ok(turned[1] > sky[1] && Math.abs(luma(turned) - luma(sky)) < 1.5, `${turned}`);
+  assert.ok(luma(one(sky, { blue: [0, 0, 60] })) > luma(sky) * 1.2 && luma(one(sky, { blue: [0, 0, -60] })) < luma(sky) * 0.8);
+});
+test('entre tonos vecinos no hay saltos', () => {
+  const mix = { red: [100, -60, 50], orange: [-100, 80, -50], blue: [50, 100, -100], magenta: [-80, -100, 90] };
+  let last;
+  for (let h = 0; h <= 6.001; h += 0.01) {
+    const f = (n) => { const k = (n + h) % 6; return Math.round(200 - 140 * Math.max(0, Math.min(k, 4 - k, 1))); }, now = one([f(5), f(3), f(1)], mix);
+    if (last) assert.ok(now.every((v, i) => Math.abs(v - last[i]) <= 12), `${h}: ${last} → ${now}`);
+    last = now;
+  }
+});
+test('se valida, viaja con la luz y el color, y se aplica después de ellos', () => {
+  assert.deepEqual(cleanMix({ red: [0, 0, 0], blue: [900, -0.2, 3.6], otro: 1 }), { blue: [100, 0, 4] });
+  for (const bad of [3, [], { red: 5 }, { red: [1, 2] }, { blue: [1, 'a', 0] }]) assert.throws(() => cleanMix(bad));
+  const e = cleanEdit({ turns: 1, mix: { green: [10, 0, 0] } });
+  assert.deepEqual([portable(e), geometryOnly(e)], [{ mix: { green: [10, 0, 0] } }, { turns: 1 }]);
+  const a = applyTone(Uint8Array.from([40, 160, 60]), 3, { exposure: 0.5, mix: { green: [30, -40, 20] } });
+  assert.deepEqual([...a], one(applyTone(Uint8Array.from([40, 160, 60]), 3, { exposure: 0.5 }), { green: [30, -40, 20] }));
+});
+// El motor en Rust comprueba estos mismos valores.
+test('los colores son los que usa la exportación', () => {
+  for (const { mix, colors } of JSON.parse(readFileSync(new URL('fixtures/mix.json', import.meta.url)))) for (const [from, to] of colors) assert.deepEqual(one(from, mix), to);
+});

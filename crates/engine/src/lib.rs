@@ -10,6 +10,7 @@ pub mod importer;
 pub mod layout;
 pub mod library;
 mod masks;
+mod mix;
 pub mod mobile;
 pub mod paths;
 pub mod presets;

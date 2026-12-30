@@ -1,4 +1,5 @@
 import { placing, readMap } from './masks.js';
+import { setupMix } from './mix-view.js';
 import { setupMasks } from './masks-view.js';
 import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
@@ -17,6 +18,7 @@ async function find(what) {
   if (answer) own[what] = readMap(answer);
   refresh();
 }
+const mix = setupMix({ edit: () => edit, refresh: () => refresh(), settle: () => settle() });
 /** Lo que mueven los controles de luz y color: la foto o la máscara elegida. */
 const target = (s) => (s.group === 'Encuadre' ? edit : masks.current()?.tone ?? edit);
 
@@ -40,7 +42,8 @@ for (const group of ['Luz', 'Color', 'Encuadre']) {
 function sync() {
   for (const s of SLIDERS) { $(`r-${s.key}`).value = target(s)[s.key] ?? 0; $(`rv-${s.key}`).textContent = show(s); }
   masks.sync();
-  $('r-frame').hidden = !!masks.current();
+  mix.sync();
+  $('r-frame').hidden = $('r-by-color').hidden = !!masks.current();
   refresh();
 }
 /** Apunta el último cambio para poder deshacerlo. */
