@@ -119,14 +119,18 @@ export function toneTables(edit) {
 /** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. */
 export function applyTone(data, channels, edit) {
   if (!Object.keys(toneOnly(edit)).length) return data;
-  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100;
-  for (let i = 0; i < data.length; i += channels) {
-    let R = r[data[i]], G = g[data[i + 1]], B = b[data[i + 2]];
-    if (sat !== 1) {
-      const L = 0.2126 * R + 0.7152 * G + 0.0722 * B;
-      R = L + (R - L) * sat; G = L + (G - L) * sat; B = L + (B - L) * sat;
-    }
-    data[i] = R < 0 ? 0 : R > 255 ? 255 : R + 0.5; data[i + 1] = G < 0 ? 0 : G > 255 ? 255 : G + 0.5; data[i + 2] = B < 0 ? 0 : B > 255 ? 255 : B + 0.5;
+  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100, px = bytes(data);
+  if (sat === 1) {
+    const [R, G, B] = [r, g, b].map((t) => Uint8Array.from(t, (v) => v + 0.5));
+    for (let i = 0; i < px.length; i += channels) { px[i] = R[px[i]]; px[i + 1] = G[px[i + 1]]; px[i + 2] = B[px[i + 2]]; }
+    return data;
+  }
+  for (let i = 0; i < px.length; i += channels) {
+    const x = r[px[i]], y = g[px[i + 1]], z = b[px[i + 2]], L = (0.2126 * x + 0.7152 * y + 0.0722 * z) * (1 - sat) + 0.5;
+    const R = L + x * sat, G = L + y * sat, B = L + z * sat;
+    px[i] = R < 0 ? 0 : R > 255 ? 255 : R | 0; px[i + 1] = G < 0 ? 0 : G > 255 ? 255 : G | 0; px[i + 2] = B < 0 ? 0 : B > 255 ? 255 : B | 0;
   }
   return data;
 }
+/** Los mismos píxeles sin el redondeo de Uint8ClampedArray, que aclararía medio nivel lo ya redondeado. */
+export const bytes = (data) => new Uint8Array(data.buffer, data.byteOffset, data.length);

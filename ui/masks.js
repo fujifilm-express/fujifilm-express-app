@@ -1,6 +1,6 @@
 // Máscaras del retoque: dónde se aplica cada ajuste. crates/engine/src/masks.rs hace las mismas cuentas al exportar.
 // Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
-import { cleanTone, toneTables } from './develop.js';
+import { bytes, cleanTone, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_POINTS = 8000;
 const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
@@ -44,21 +44,47 @@ export function cleanMasks(list) {
   return out;
 }
 
-const covers = new WeakMap(); // trazo → lo que cubre, para no repetirlo mientras se sigue pintando
+const covers = new WeakMap(); // trazo → lo que cubre y su zona, para no repetirlo mientras se sigue pintando
 function cover(s, gw, gh, ax, ay, size) {
   let c = covers.get(s);
-  if (!c || c.gw !== gw || c.gh !== gh) covers.set(s, c = { gw, gh, done: 0, v: new Float32Array(gw * gh) });
+  if (!c || c.gw !== gw || c.gh !== gh) covers.set(s, c = { gw, gh, done: 0, v: new Float32Array(gw * gh), x0: gw, y0: gh, x1: -1, y1: -1 });
   const r = s.r * size, inner = r * (1 - s.soft), at = (n) => [s.p[2 * n] * ax * size, s.p[2 * n + 1] * ay * size];
   for (const count = s.p.length / 2; c.done < count; c.done++) {
     const [bx, by] = at(c.done), [x0, y0] = c.done ? at(c.done - 1) : [bx, by], dx = bx - x0, dy = by - y0, len = dx * dx + dy * dy;
     const left = Math.max(0, Math.floor(Math.min(x0, bx) - r)), right = Math.min(gw - 1, Math.ceil(Math.max(x0, bx) + r));
-    for (let y = Math.max(0, Math.floor(Math.min(y0, by) - r)), end = Math.min(gh - 1, Math.ceil(Math.max(y0, by) + r)); y <= end; y++) for (let x = left; x <= right; x++) {
+    const top = Math.max(0, Math.floor(Math.min(y0, by) - r)), end = Math.min(gh - 1, Math.ceil(Math.max(y0, by) + r));
+    c.x0 = Math.min(c.x0, left); c.x1 = Math.max(c.x1, right); c.y0 = Math.min(c.y0, top); c.y1 = Math.max(c.y1, end);
+    for (let y = top; y <= end; y++) for (let x = left; x <= right; x++) {
       const px = x + 0.5 - x0, py = y + 0.5 - y0, t = len ? clamp((px * dx + py * dy) / len, 0, 1) : 0;
-      const d = Math.hypot(px - t * dx, py - t * dy), w = d >= r ? 0 : d <= inner ? 1 : 1 - smooth((d - inner) / (r - inner));
+      const qx = px - t * dx, qy = py - t * dy, d = Math.sqrt(qx * qx + qy * qy), w = d >= r ? 0 : d <= inner ? 1 : 1 - smooth((d - inner) / (r - inner));
       if (w > c.v[y * gw + x]) c.v[y * gw + x] = w;
     }
   }
-  return c.v;
+  return c;
+}
+/** Añade un trazo a la rejilla, tocando solo su zona. */
+function lay(g, s, c) {
+  for (let y = c.y0; y <= c.y1; y++) for (let i = y * c.gw + c.x0, end = y * c.gw + c.x1; i <= end; i++) {
+    const v = c.v[i];
+    if (v) g[i] = s.erase ? g[i] * (1 - v) : g[i] > v ? g[i] : v;
+  }
+}
+const grids = new WeakMap(); // máscara → rejilla con los trazos ya terminados
+/** Rejilla de una máscara de pincel o automática: lo encontrado y, encima, los trazos. */
+function gridOf(m, w, h, map) {
+  const long = Math.max(w, h), ax = w / long, ay = h / long, size = map ? Math.max(map.w, map.h) : GRID;
+  const gw = map?.w ?? Math.max(1, Math.round(ax * GRID)), gh = map?.h ?? Math.max(1, Math.round(ay * GRID)), n = Math.max(0, m.strokes.length - 1);
+  let k = grids.get(m);
+  if (!k || k.map !== map || k.gw !== gw || k.gh !== gh || k.laid.length > n || k.laid.some((s, i) => s !== m.strokes[i])) {
+    k = { map, gw, gh, laid: [], done: new Float32Array(gw * gh), g: new Float32Array(gw * gh) };
+    if (map) for (let i = 0; i < k.done.length; i++) k.done[i] = map.v[i] / 255;
+    grids.set(m, k);
+  }
+  while (k.laid.length < n) { const s = m.strokes[k.laid.length]; lay(k.done, s, cover(s, gw, gh, ax, ay, size)); covers.delete(s); k.laid.push(s); }
+  k.g.set(k.done);
+  const last = m.strokes[n];
+  if (last) lay(k.g, last, cover(last, gw, gh, ax, ay, size));
+  return { g: k.g, gw, gh, k: size / long };
 }
 
 /** Lo que manda el motor: ancho y alto, en dos bytes cada uno, y cuánto entra cada punto, de 0 a 255. */
@@ -77,13 +103,7 @@ export function weigher(m, w, h, map) {
     const a = m.angle * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), cx = m.x * w, cy = m.y * h, rx = m.rx * long, ry = m.ry * long, soft = Math.max(m.feather, 0.001);
     f = (x, y) => { const dx = x - cx, dy = y - cy; return 1 - smooth((Math.hypot((cos * dx + sin * dy) / rx, (cos * dy - sin * dx) / ry) - 1 + soft) / soft); };
   } else {
-    const size = map ? Math.max(map.w, map.h) : GRID, gw = map?.w ?? Math.max(1, Math.round(ax * GRID)), gh = map?.h ?? Math.max(1, Math.round(ay * GRID));
-    const g = map ? Float32Array.from(map.v, (v) => v / 255) : new Float32Array(gw * gh);
-    for (const s of m.strokes) {
-      const c = cover(s, gw, gh, ax, ay, size);
-      for (let i = 0; i < g.length; i++) if (c[i]) g[i] = s.erase ? g[i] * (1 - c[i]) : Math.max(g[i], c[i]);
-    }
-    const k = size / long;
+    const { g, gw, gh, k } = gridOf(m, w, h, map);
     f = (x, y) => {
       const u = clamp(x * k - 0.5, 0, gw - 1), v = clamp(y * k - 0.5, 0, gh - 1), i = Math.floor(u), j = Math.floor(v), i1 = Math.min(i + 1, gw - 1), j1 = Math.min(j + 1, gh - 1), a = u - i, b = v - j;
       return (g[j * gw + i] * (1 - a) + g[j * gw + i1] * a) * (1 - b) + (g[j1 * gw + i] * (1 - a) + g[j1 * gw + i1] * a) * b;
@@ -106,37 +126,77 @@ export function placing(base, degrees, frame, crop) {
     toView: (x, y) => { const dx = x - base.w / 2, dy = y - base.h / 2; return [cos * dx - sin * dy + frame.w / 2 - crop.x, sin * dx + cos * dy + frame.h / 2 - crop.y]; },
   };
 }
-const weights = new WeakMap(); // máscara → sus pesos en la vista, que no cambian al mover un control de luz o color
+const ids = new WeakMap(); // mapa → número, para distinguir los de cada foto
+let maps = 0;
+const idOf = (map) => { if (!map) return 0; if (!ids.has(map)) ids.set(map, ++maps); return ids.get(map); };
+const signs = new WeakMap(); // trazo → resumen de sus puntos, que solo crece por el final
+function sign(s) {
+  let c = signs.get(s);
+  if (!c || c.n > s.p.length) signs.set(s, c = { n: 0, a: 7, b: 11 });
+  for (; c.n < s.p.length; c.n++) { const v = Math.round(s.p[c.n] * 10000); c.a = Math.imul(c.a ^ v, 16777619); c.b = Math.imul(c.b + v, 1597334677) ^ (c.b >>> 13); }
+  return [s.r, s.soft, !!s.erase, c.n, c.a, c.b];
+}
+/** Todo lo que decide dónde actúa una máscara en la vista, sin su luz ni su color. */
+export function maskKey({ tone, range, strokes, ...area }, base, degrees, frame, crop, map) {
+  return JSON.stringify([area, strokes?.map(sign), base, degrees, frame, crop, idOf(map)]);
+}
+const ROOM = 48e6; // puntos guardados como mucho: unos 190 MB
+const weights = new Map(); // clave → pesos en la vista, de lo más antiguo a lo más reciente
+let held = 0;
 function weigh(m, base, degrees, frame, crop, map) {
-  const { tone, range, ...area } = m, key = JSON.stringify([area, base, degrees, frame, crop, !!map]), old = weights.get(m);
-  if (old?.key === key) return old.v;
-  const v = old?.v.length === crop.w * crop.h ? old.v : new Float32Array(crop.w * crop.h), f = weigher(m, base.w, base.h, map);
+  const key = maskKey(m, base, degrees, frame, crop, map), old = weights.get(key);
+  if (old) { weights.delete(key); weights.set(key, old); return old; }
+  const v = new Float32Array(crop.w * crop.h), grid = m.strokes && gridOf(m, base.w, base.h, map), f = grid ? null : weigher(m, base.w, base.h, map);
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
   for (let y = 0, i = 0; y < crop.h; y++) {
-    const dy = y + 0.5 + crop.y - frame.h / 2;
-    for (let x = 0; x < crop.w; x++, i++) { const dx = x + 0.5 + crop.x - frame.w / 2; v[i] = f(cos * dx + sin * dy + base.w / 2, cos * dy - sin * dx + base.h / 2); }
+    const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy + base.w / 2, oy = cos * dy + base.h / 2;
+    if (!grid) { for (let x = 0; x < crop.w; x++, i++) { const dx = x + 0.5 + crop.x - frame.w / 2; v[i] = f(cos * dx + ox, oy - sin * dx); } continue; }
+    // Lo mismo que `weigher`, desplegado: se llama una vez por píxel.
+    const { g, gw, gh, k } = grid;
+    for (let x = 0; x < crop.w; x++, i++) {
+      const dx = x + 0.5 + crop.x - frame.w / 2;
+      let u = (cos * dx + ox) * k - 0.5, t = (oy - sin * dx) * k - 0.5;
+      u = u < 0 ? 0 : u > gw - 1 ? gw - 1 : u; t = t < 0 ? 0 : t > gh - 1 ? gh - 1 : t;
+      const c = u | 0, j = t | 0, p = j * gw + c, q = j < gh - 1 ? p + gw : p, r = c < gw - 1 ? 1 : 0, fu = u - c, fv = t - j;
+      const w = (g[p] * (1 - fu) + g[p + r] * fu) * (1 - fv) + (g[q] * (1 - fu) + g[q + r] * fu) * fv;
+      v[i] = m.invert ? 1 - w : w;
+    }
   }
-  weights.set(m, { key, v });
+  weights.set(key, v); held += v.length;
+  for (const [old, w] of weights) { if (held <= ROOM || old === key) break; weights.delete(old); held -= w.length; }
   return v;
 }
 /** Aplica las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
 export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}) {
+  const px = bytes(data);
   for (const m of masks) {
     const tone = m.tone ?? {}, shown = m === tint;
     if (!Object.keys(tone).length && !shown) continue;
     if (m.what && !maps[m.what]) continue; // no hay cielo o sujeto: invertida cubriría toda la foto
     const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100;
     const range = m.range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(m.range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
+    if (sat === 1 && !shown) {
+      // Lo que suma cada tono con la máscara entera: así solo queda multiplicar por el peso.
+      const [R, G, B] = [r, g, b].map((t) => t.map((x, i) => x - i));
+      for (let n = 0, i = 0; n < v.length; n++, i += 4) {
+        let w = v[n];
+        if (w <= 0) continue;
+        const p = px[i], q = px[i + 1], s = px[i + 2];
+        if (range) w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0];
+        px[i] = p + R[p] * w + 0.5 | 0; px[i + 1] = q + G[q] * w + 0.5 | 0; px[i + 2] = s + B[s] * w + 0.5 | 0;
+      }
+      continue;
+    }
     for (let n = 0, i = 0; n < v.length; n++, i += 4) {
       let w = v[n];
       if (w <= 0) continue;
-      const p = data[i], q = data[i + 1], s = data[i + 2];
+      const p = px[i], q = px[i + 1], s = px[i + 2];
       if (range) { w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0]; if (!w && !shown) continue; }
       let R = r[p], G = g[q], B = b[s];
       if (sat !== 1) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B; R = L + (R - L) * sat; G = L + (G - L) * sat; B = L + (B - L) * sat; }
       R = p + ((R < 0 ? 0 : R > 255 ? 255 : R) - p) * w; G = q + ((G < 0 ? 0 : G > 255 ? 255 : G) - q) * w; B = s + ((B < 0 ? 0 : B > 255 ? 255 : B) - s) * w;
       if (shown) { const k = w * 0.55; R += (235 - R) * k; G += (30 - G) * k; B += (45 - B) * k; }
-      data[i] = R + 0.5 | 0; data[i + 1] = G + 0.5 | 0; data[i + 2] = B + 0.5 | 0;
+      px[i] = R + 0.5 | 0; px[i + 1] = G + 0.5 | 0; px[i + 2] = B + 0.5 | 0;
     }
   }
   return data;

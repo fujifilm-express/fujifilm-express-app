@@ -51,15 +51,15 @@ export function setupRetouchZoom({ stage, box, button, refresh, free, picks }) {
   }, true);
   const hold = (on) => { space = on; stage.classList.toggle('grab', on); };
   return {
-    /** Dice qué parte de la foto hay que calcular y a qué escala. `crop` es el de la copia pequeña y `large`, el de la grande. */
-    place(crop, large) {
-      const wide = large && k * fit(crop) * devicePixelRatio > 1.1, used = wide ? large : crop, scale = k * fit(used);
+    /** Qué copia usar, qué parte de ella hay que calcular y a qué escala. `crops` va de la copia mayor a la menor; `whole` es la que basta sin ampliar y `drop`, cuántas bajar. */
+    place(crops, whole, drop) {
+      const n = Math.min(crops.length - 1, (k * fit(crops[whole]) * devicePixelRatio > 1.1 ? 0 : whole) + drop), used = crops[n], scale = k * fit(used);
       const r = room(), win = windowOf(used, k > 1 ? r : { w: Infinity, h: Infinity }, scale, at);
       at = win.at;
-      last = { crop: used, win, scale, whole: fit(large ?? crop) };
+      last = { crop: used, win, scale, whole: fit(crops[0]) };
       button.setAttribute('aria-pressed', k > 1);
       stage.classList.toggle('zoom', k > 1);
-      return { wide: !!wide, win, scale };
+      return { n, win, scale };
     },
     toggle, reset() { k = 1; at = [0.5, 0.5]; hold(false); },
     /** Barra espaciadora. Con el puntero sobre la foto mueve lo ampliado y no pulsa el botón que tenga el foco. */
