@@ -20,6 +20,8 @@ use windows::{
     core::{GUID, HSTRING, Interface, PWSTR},
 };
 
+/// Un RAF y su JPEG viajan por trozos.
+const CHUNK: usize = 1 << 20;
 const FUJIFILM: &str = "vid_04cb";
 
 type Win<T> = windows::core::Result<T>;
@@ -229,9 +231,11 @@ impl Read for Stream {
     }
 }
 
-/// Órdenes PTP directas, a través de las extensiones MTP de Windows. Solo las usa `presets.rs`: es lo único de la app
-/// que abre la cámara para escribir.
+/// Órdenes PTP directas, a través de las extensiones MTP de Windows. Solo las usan `presets.rs` y `darkroom.rs`:
+/// es lo único de la app que abre la cámara para escribir.
 struct Ptp(IPortableDevice);
+// `PortableDeviceFTM` se puede usar desde cualquier hilo multihebra, y `create` inicia así cada hilo antes de cada orden.
+unsafe impl Send for Ptp {}
 pub fn link() -> Result<Option<Box<dyn Link>>> {
     let Some((_, id)) = list()?.into_iter().next() else {
         return Ok(None);
@@ -272,11 +276,11 @@ impl Ptp {
             Ok(out)
         }
     }
-    fn exchange(&self, op: u16, param: Option<u32>, data: Option<&[u8]>) -> Win<(u16, Vec<u8>)> {
-        let params: IPortableDevicePropVariantCollection =
+    fn exchange(&self, op: u16, params: &[u32], data: Option<&[u8]>) -> Win<(u16, Vec<u8>)> {
+        let list: IPortableDevicePropVariantCollection =
             create(&PortableDevicePropVariantCollection)?;
-        if let Some(p) = param {
-            unsafe { params.Add(&PROPVARIANT::from(p))? };
+        for p in params {
+            unsafe { list.Add(&PROPVARIANT::from(*p))? };
         }
         let start = match data {
             Some(_) => &WPD_COMMAND_MTP_EXT_EXECUTE_COMMAND_WITH_DATA_TO_WRITE,
@@ -286,7 +290,7 @@ impl Ptp {
             v.SetUnsignedIntegerValue(&WPD_PROPERTY_MTP_EXT_OPERATION_CODE, op.into())?;
             v.SetIPortableDevicePropVariantCollectionValue(
                 &WPD_PROPERTY_MTP_EXT_OPERATION_PARAMS,
-                &params,
+                &list,
             )?;
             if let Some(d) = data {
                 v.SetUnsignedLargeIntegerValue(
@@ -300,7 +304,10 @@ impl Ptp {
             unsafe { begun.GetStringValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_CONTEXT) }.map(take)?,
         );
         let moved = match data {
-            Some(d) => self.upload(&context, d).map(|()| Vec::new()),
+            Some(d) => d
+                .chunks(CHUNK)
+                .try_for_each(|part| self.upload(&context, part))
+                .map(|()| Vec::new()),
             None => {
                 let k = &WPD_PROPERTY_MTP_EXT_TRANSFER_TOTAL_DATA_SIZE;
                 let size = unsafe {
@@ -331,11 +338,11 @@ impl Ptp {
         .map(|_| ())
     }
     fn download(&self, context: &HSTRING, size: u64) -> Win<Vec<u8>> {
-        // Aquí solo se piden ajustes sueltos y la ficha de la cámara: nada llega a 64 KB.
-        let size = size.min(65_536) as usize;
+        // Lo más grande que se pide es un JPEG entero.
+        let size = size.min(256 << 20) as usize;
         let mut out = Vec::new();
         while out.len() < size {
-            let room = vec![0; size - out.len()];
+            let room = vec![0; (size - out.len()).min(CHUNK)];
             let got = self.send(&WPD_COMMAND_MTP_EXT_READ_DATA, |v| unsafe {
                 v.SetStringValue(&WPD_PROPERTY_MTP_EXT_TRANSFER_CONTEXT, context)?;
                 v.SetUnsignedIntegerValue(
@@ -362,13 +369,8 @@ impl Ptp {
     }
 }
 impl Link for Ptp {
-    fn command(
-        &mut self,
-        op: u16,
-        param: Option<u32>,
-        data: Option<&[u8]>,
-    ) -> Result<(u16, Vec<u8>)> {
-        self.exchange(op, param, data).map_err(cut)
+    fn command(&mut self, op: u16, params: &[u32], data: Option<&[u8]>) -> Result<(u16, Vec<u8>)> {
+        self.exchange(op, params, data).map_err(cut)
     }
 }
 

@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     canvas::Canvas,
+    darkroom::{self, Darkroom},
     develop::{self, Edit, Rgb},
     editors,
     error::{Error, Result, err},
@@ -297,6 +298,19 @@ impl Library {
         )?;
         let name = write_new(&folder, &stem_of(&file), &data)?;
         Ok(json!({ "name": name, "width": img.w, "height": img.h }))
+    }
+    /// Guarda la foto revelada por la cámara, con la conversión definitiva. No lleva el retoque de la app.
+    pub fn save_developed(&self, room: &Darkroom, b: &Value) -> Result<Value> {
+        let id = b["id"].as_str().unwrap_or("");
+        let file = self.raf(id)?;
+        let folder = export_folder(b)?;
+        room.render(id, b, true, |sim, jpeg| {
+            Ok(json!(write_new(
+                &folder,
+                &darkroom::stem(&file, sim),
+                jpeg
+            )?))
+        })
     }
     /// Guarda un lienzo para redes con una o varias fotos.
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {

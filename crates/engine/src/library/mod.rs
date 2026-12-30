@@ -153,6 +153,17 @@ impl Library {
             .map(PathBuf::from)
             .ok_or_else(|| Error::new("Foto desconocida"))
     }
+    /// El RAF de una foto, aunque también tenga JPEG.
+    pub fn raf(&self, id: &str) -> Result<PathBuf> {
+        self.db()
+            .query_row("SELECT raf FROM photos WHERE id = ?", [id], |r| {
+                r.get::<_, Option<String>>(0)
+            })
+            .optional()?
+            .flatten()
+            .map(PathBuf::from)
+            .ok_or_else(|| Error::new("Para revelarla en la cámara hace falta el RAF"))
+    }
 }
 
 /// Crea lo que falte. Abre también bibliotecas de versiones anteriores.
