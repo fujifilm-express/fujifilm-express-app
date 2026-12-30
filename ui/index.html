@@ -137,7 +137,7 @@
     <div id="y-grid"></div>
   </div>
   <div id="y-editor" hidden>
-    <div id="y-bar"><button id="y-back" class="quiet" data-icon="left">Layouts</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><button id="y-undo" data-icon="undo" aria-label="Deshacer"></button><button id="y-redo" data-icon="redo" aria-label="Rehacer"></button><span id="y-status" role="status"></span><button id="y-fit" aria-pressed="false" data-icon="pages" aria-label="Ver todas las páginas"></button><button id="y-play" data-icon="play" aria-label="Vista previa"></button><button id="y-out" class="main">Exportar</button></div>
+    <div id="y-bar" class="topbar"><div><button type="button" id="y-back" class="quiet leave" data-icon="left">Volver</button><button id="y-undo" data-icon="undo" aria-label="Deshacer"></button><button id="y-redo" data-icon="redo" aria-label="Rehacer"></button><span id="y-status" role="status"></span></div><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><div><button id="y-fit" aria-pressed="false" data-icon="pages" aria-label="Ver todas las páginas"></button><button id="y-play" data-icon="play" aria-label="Vista previa"></button><button id="y-out" class="main">Exportar</button></div></div>
     <div id="y-work">
       <div id="y-stage"><div id="y-row"><div><div id="y-strip"><div id="y-paper" class="paper"></div><div id="y-over"></div></div><div id="y-pages"></div></div><button id="y-add">+ Página</button></div></div>
       <div class="panel" id="y-panel">
@@ -180,9 +180,12 @@
   </form>
 </dialog>
 <dialog id="loupe">
-  <div class="stage"><img id="big" class="zoomable" alt=""></div>
+  <div class="topbar"><div><button type="button" id="close" class="quiet leave" data-icon="left">Volver</button></div>
+    <div><button id="l-before" data-icon="left" aria-label="Foto anterior" title="Foto anterior (←)"></button><h2 id="l-name"></h2><button id="l-after" data-icon="right" aria-label="Foto siguiente" title="Foto siguiente (→)"></button></div>
+    <div><span id="l-count" class="dim"></span></div></div>
+  <div class="work"><div class="stage"><img id="big" class="zoomable" alt=""></div>
   <div class="panel">
-    <div class="bar"><h2 id="l-name"></h2><button id="close" aria-label="Cerrar" data-icon="close"></button></div><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
+    <p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
@@ -193,16 +196,16 @@
     <div id="l-add"><select id="l-album" aria-label="Añadir a un álbum"></select><form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Etiqueta…"></form></div>
     <form id="l-form"><label>Receta<input id="l-recipe" list="recipe-names" maxlength="80"></label><button>Guardar nombre</button><p id="l-version" class="dim"></p></form>
     <dl id="l-settings"></dl>
-    <details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta de la serie · <kbd>C</kbd> comparar la serie · <kbd>Z</kbd> o clic, ampliar · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer · <kbd>Esc</kbd> salir</p></details>
-  </div>
+    <details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta de la serie · <kbd>C</kbd> comparar la serie · <kbd>Z</kbd> o clic, ampliar · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer · <kbd>Esc</kbd> volver</p></details>
+  </div></div>
 </dialog>
 <dialog id="compare">
-  <header><strong id="vs-count"></strong><span id="vs-message" role="status"></span><details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> elegir · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta · <kbd>Z</kbd> o clic, ampliar · <kbd>Mayús</kbd> y arrastrar, mover solo una · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer</p></details><button id="vs-close" aria-label="Cerrar" data-icon="close"></button></header>
+  <div class="topbar"><div><button type="button" id="vs-close" class="quiet leave" data-icon="left">Volver</button></div><h2 id="vs-count"></h2><div><span id="vs-message" class="dim" role="status"></span><details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> elegir · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta · <kbd>Z</kbd> o clic, ampliar · <kbd>Mayús</kbd> y arrastrar, mover solo una · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer</p></details></div></div>
   <div id="vs-grid" tabindex="-1" autofocus></div>
 </dialog>
 <dialog id="retouch">
-  <div id="r-top">
-    <div><button id="r-close" data-icon="close" aria-label="Cerrar"></button><button id="r-undo" data-icon="undo" aria-label="Deshacer" title="Deshacer (Ctrl Z)"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer" title="Rehacer (Ctrl Mayús Z)"></button></div>
+  <div id="r-top" class="topbar">
+    <div><button type="button" id="r-close" class="quiet leave" data-icon="left">Volver</button><button id="r-undo" data-icon="undo" aria-label="Deshacer" title="Deshacer (Ctrl Z)"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer" title="Rehacer (Ctrl Mayús Z)"></button></div>
     <div id="r-photo"><button id="r-prev" data-icon="left" aria-label="Foto anterior" title="Guardar y anterior (Ctrl ←)"></button><h2 id="r-title"></h2><button id="r-next" data-icon="right" aria-label="Foto siguiente" title="Guardar y siguiente (Ctrl →)"></button></div>
     <div><button id="r-before" class="quiet" data-icon="split" title="Mantén pulsado para ver la foto sin retocar">Antes</button><button id="r-zoom" class="quiet" data-icon="zoom" title="Clic en la foto o Z. La rueda acerca; con espacio se mueve"><span id="r-percent">100 %</span></button><button id="r-clean" data-icon="fill" aria-pressed="false" aria-label="Solo la foto" title="Solo la foto (F)"></button><button id="r-save" class="main">Guardar</button></div>
   </div>
@@ -251,9 +254,10 @@
   <div id="r-strip" role="group" aria-label="Fotos"></div>
 </dialog>
 <dialog id="canvas">
-  <div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>
+  <div class="topbar"><div><button type="button" id="c-close" class="quiet leave" data-icon="left">Volver</button></div>
+    <div><button type="button" id="c-prev" data-icon="left" aria-label="Anterior"></button><h2 id="c-title"></h2><button type="button" id="c-next" data-icon="right" aria-label="Siguiente"></button></div><div></div></div>
+  <div class="work"><div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>
   <form id="c-form" class="panel">
-    <div class="bar"><h2 id="c-title"></h2><button type="button" id="c-prev" data-icon="left" aria-label="Anterior"></button><button type="button" id="c-next" data-icon="right" aria-label="Siguiente"></button><button type="button" id="c-close" aria-label="Cerrar" data-icon="close"></button></div>
     <label>Formato<select id="c-format"></select></label>
     <div id="c-own" class="two" hidden><label>Ancho<input id="c-w" type="number" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" min="320" max="4096"></label></div>
     <label class="check"><input type="checkbox" id="c-safe" checked> Zonas que tapa Instagram</label>
@@ -266,7 +270,7 @@
     <p class="dim"><span id="c-hint"></span> <button type="button" id="c-center">Centrar</button></p>
     <div class="with"><label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir…</button></div>
     <div class="foot"><p id="c-status" role="status"></p><button id="c-save" class="main"></button></div>
-  </form>
+  </form></div>
 </dialog>
 <dialog id="exporter" class="modal">
   <form id="x-form">
@@ -314,7 +318,7 @@
   </form>
 </dialog>
 <dialog id="calendar">
-  <div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar" data-icon="close"></button></div>
+  <div class="topbar"><div><button type="button" id="cal-close" class="quiet leave" data-icon="left">Volver</button></div><h2>Calendario</h2><div></div></div>
   <div id="c-months"></div>
 </dialog>
 <dialog id="backups" class="modal">

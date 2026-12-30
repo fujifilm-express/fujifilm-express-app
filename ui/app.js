@@ -248,6 +248,9 @@ function drawLoupe() {
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], zoom.on ? 'full' : 'large');
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
   $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? ', editada' : ''})`;
+  $('l-count').textContent = `${state.current + 1} de ${state.shown.length}`;
+  $('l-before').disabled = !state.shown[state.current - 1];
+  $('l-after').disabled = !state.shown[state.current + 1];
   $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
   $('l-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('l-warn').textContent = [...p.warnings, p.reducedRange && `Hecha en ${p.reducedRange}: con ISO ${p.iso} la cámara no llega a ${r.settings.dynamicRange}`].filter(Boolean).join(' · ');
@@ -634,11 +637,14 @@ $('loupe').onclose = () => {
   render(); // reaplica filtros tras puntuar
   cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };
+const step = (n) => { if (state.shown[state.current + n]) { state.current += n; drawLoupe(); } };
+$('l-before').onclick = () => step(-1);
+$('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
   if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-  if (move) { if (state.shown[state.current + move]) { state.current += move; drawLoupe(); } }
+  if (move) step(move);
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));
   else if (e.key.toLowerCase() === 'x') rate(-1);
   else if (e.key.toLowerCase() === 'q') keepThis();

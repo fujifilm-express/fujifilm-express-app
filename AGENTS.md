@@ -43,7 +43,8 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 - **Botones:** `.main` para la acción principal (una por pantalla o diálogo), `.quiet` para las secundarias, `data-icon` con `aria-label` para los de icono y `.compact` en sitios estrechos. Lo elegido va en `aria-pressed`.
 - **Campos:** `label` con el texto encima; `.check` para casillas, `.slider` para controles, `.with` para un campo con botón y `.two` para dos en una fila.
 - **Pantallas:** `.page` con su `.bar` (título a la izquierda, acciones a la derecha) y `.block` para agrupar.
-- **Diálogos:** `.modal` (`.wide` o `.table` si necesita más ancho), con `.bar` arriba y `.foot` abajo. Sin `.modal` ocupan toda la ventana.
+- **Diálogos:** `.modal` (`.wide` o `.table` si necesita más ancho), con `.bar` arriba, su ✕ a la derecha y `.foot` abajo.
+- **Pantallas completas:** `.topbar` arriba, con `.leave` («Volver») como primer botón. La salida está siempre en el mismo punto y vuelve un solo paso. En el móvil, todos los diálogos llevan `.leave` a la izquierda.
 
 ## Comprobaciones
 

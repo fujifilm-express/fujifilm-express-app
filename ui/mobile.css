@@ -7,7 +7,10 @@ input:not([type=checkbox],[type=range],[type=color]),select{width:100%;padding:0
 input[type=range]{height:28px}input[type=range]::-webkit-slider-thumb{width:20px;height:20px;margin-top:-9px}
 .chip{padding-left:14px}.chip button{width:var(--control);min-height:var(--control)}
 dl{grid-template-columns:auto auto;gap:0;margin:var(--s3) 0}dt,dd{padding:9px 0;border-bottom:1px solid var(--line)}
-dialog{padding:calc(12px + env(safe-area-inset-top)) var(--s4) calc(16px + env(safe-area-inset-bottom));background:var(--bg);overflow:auto}
+/* La salida, siempre en el mismo punto y a la vista aunque la pantalla se desplace. */
+.leave{flex:none;width:var(--control);padding:0}#y-show .leave{width:auto;padding:0 var(--s3) 0 var(--s1)}#y-show .topbar{padding:calc(6px + env(safe-area-inset-top)) 10px 6px}
+dialog .bar:has(>.leave){position:sticky;top:calc(-6px - env(safe-area-inset-top));z-index:2;margin:calc(-6px - env(safe-area-inset-top)) -16px var(--s2);padding:calc(6px + env(safe-area-inset-top)) 10px 6px;background:var(--bg)}
+dialog{padding:calc(6px + env(safe-area-inset-top)) var(--s4) calc(16px + env(safe-area-inset-bottom));background:var(--bg);overflow:auto}
 .foot>.main{flex:1}
 #pair{padding:20vh var(--s5) var(--s5);max-width:440px;margin:auto}#pair-code{height:60px;font-size:var(--f6);letter-spacing:4px;text-align:center}#pair .main{width:100%}
 #pair h1{display:grid;justify-items:center}.logo{width:min(300px,80vw)}
@@ -18,7 +21,7 @@ dialog{padding:calc(12px + env(safe-area-inset-top)) var(--s4) calc(16px + env(s
 #nav button{flex:1;min-width:0;height:100%;padding:0;border:0;border-radius:0;background:none;font-size:var(--f1);color:var(--dim)}#nav button[aria-current]{color:var(--accent);font-weight:600}
 
 /* Fotos */
-#search{position:sticky;top:0;z-index:2;display:flex;gap:var(--s2);padding:10px var(--s3);background:var(--bg)}#search input{flex:1;min-width:0}#open-filters.on{border-color:var(--accent);background:var(--tint)}
+#search{position:sticky;top:calc(-6px - env(safe-area-inset-top));z-index:2;display:flex;gap:var(--s2);padding:10px var(--s3);background:var(--bg)}#search input{flex:1;min-width:0}#open-filters.on{border-color:var(--accent);background:var(--tint)}
 #tools{display:flex;align-items:center;justify-content:space-between;padding:0 var(--s3)}#count{margin:0;color:var(--dim);font-size:var(--f2)}
 #picking{position:fixed;z-index:2;inset:auto 0 var(--nav);display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);background:var(--panel);border-top:1px solid var(--line)}#picking span{flex:1}.picking{padding-bottom:62px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:3px}
@@ -56,7 +59,7 @@ a.main{display:block;padding:var(--s3);border-radius:var(--r1);text-align:center
 /* Layouts */
 #y-grid{margin-top:var(--s4)}.layout{margin-bottom:14px;padding:var(--s3);background:var(--panel);border:1px solid var(--line);border-radius:var(--r3)}.layout>.row{margin-bottom:0}.layout>.row button{min-height:var(--small);font-size:var(--f2)}
 #y-editor{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;background:var(--bg);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-#y-bar{display:flex;gap:4px;padding:6px var(--s2)}#y-bar button{flex:none;padding:0 var(--s3)}#y-bar .icon{width:40px;padding:0}#y-bar #y-name{flex:1;width:0;min-width:0;padding:0 var(--s2);border-color:transparent;background:none;font-weight:600;text-overflow:ellipsis}
+#y-bar{display:flex;gap:4px;padding:6px 10px}#y-bar button{flex:none;padding:0 var(--s3)}#y-bar .icon{width:40px;padding:0}#y-bar #y-name{flex:1;width:0;min-width:0;padding:0 var(--s2);border-color:transparent;background:none;font-weight:600;text-overflow:ellipsis}
 #y-stage{flex:none;height:44vh;height:44dvh;overflow:auto hidden;display:flex;background:var(--well);overscroll-behavior:contain}#y-row{display:flex;align-items:center;gap:14px;margin:auto;padding:14px 20px}
 #y-pages{display:flex;margin-top:4px}#y-pages div{display:flex;justify-content:center;min-width:0}#y-pages button{min-height:var(--small);padding:0 10px;font-size:var(--f2);color:var(--dim);background:none;border:0;white-space:nowrap}#y-pages button[aria-pressed=true]{color:var(--accent)}#y-add{flex:none;height:90px}
 #y-info{margin:0;padding:6px 14px;min-height:54px;font-size:var(--f2);color:var(--dim)}

@@ -1,6 +1,7 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
 import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { dayOf, matches, shortDay, sortByDate, timeOf } from './filter.js';
+import { iconButton } from './icons.js';
 import { openCalendar } from './collection-view.js';
 import { paint } from './layouts-view.js';
 import { loadFonts, newText, setupText } from './layout-text.js';
@@ -399,7 +400,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && !typing && (key === 'z' || key === 'y')) (key === 'y' || e.shiftKey ? goForward : goBack)();
     else if (typing || e.altKey) return;
-    else if (e.key === 'Escape') { if (inside) inside = false; else sel = null; draw(); }
+    else if (e.key === 'Escape') { if (inside) inside = false; else if (sel !== null) sel = null; else { if (!document.querySelector(':popover-open')) $('y-back').click(); return; } draw(); }
     else if (sel === null) return;
     else if (ctrl && key === 'd') duplicate();
     else if (ctrl) return;
@@ -499,10 +500,9 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       return box;
     }));
   }
-  const keep = Object.assign(el('dialog', 'small'), { id: 'y-keep-as' }), form = el('form'), called = Object.assign(el('input'), { maxLength: 80, required: true }), told = el('p', 'warn');
+  const keep = Object.assign(el('dialog', 'modal'), { id: 'y-keep-as' }), form = el('form'), called = Object.assign(el('input'), { maxLength: 80, required: true }), told = el('p', 'warn');
   {
-    const bar = el('div', 'bar'), label = el('label', '', 'Nombre'), shut = Object.assign(el('button', '', '✕'), { type: 'button', onclick: () => keep.close() });
-    shut.setAttribute('aria-label', 'Cerrar');
+    const bar = el('div', 'bar'), label = el('label', '', 'Nombre'), shut = iconButton('close', 'Cerrar', () => keep.close());
     told.setAttribute('role', 'alert');
     bar.append(el('h2', '', 'Guardar como plantilla'), shut);
     label.append(called);
