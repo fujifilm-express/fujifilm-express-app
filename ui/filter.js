@@ -1,10 +1,11 @@
+import { locale } from './i18n.js';
 import { sameRecipe } from './recipe-groups.js';
 
 // Filtros y agrupación de la galería, sin interfaz. Los álbumes automáticos guardan estos mismos criterios.
 export const dayOf = (p) => p.taken?.match(/^(\d{4}):(\d\d):(\d\d)/)?.slice(1).join('-') ?? null;
-export const shortDay = (d) => new Date(`${d}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+export const shortDay = (d) => new Date(`${d}T12:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
-export const dayLabel = (d) => new Date(`${d}T12:00`).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const dayLabel = (d) => new Date(`${d}T12:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const texts = new WeakMap(); // las fotos son objetos nuevos en cada carga, así que nunca queda anticuado

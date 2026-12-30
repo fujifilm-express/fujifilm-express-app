@@ -1,3 +1,4 @@
+import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { icon, setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
 import { defaults, parseRecipeText } from './options.js';
@@ -29,11 +30,12 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupIcons();
 setupMenus();
+setupLanguage($('u-lang'));
 const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1, series: new Map(), unfolded: new Set() };
 
 async function api(url, body) {
   const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
+  const data = localized(await res.json());
   if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
   return data;
 }
@@ -55,12 +57,12 @@ async function openFolder(path) {
   do {
     await new Promise((r) => setTimeout(r, 400));
     s = await api('/api/status');
-    say(s.total ? `Leyendo ${s.done} de ${s.total}` : 'Buscando fotos…');
+    say(s.total ? tr`Leyendo ${s.done} de ${s.total}` : tr('Buscando fotos…'));
     if (Date.now() - lastLoad > 4000 && !$('loupe').open) { await load(); lastLoad = Date.now(); }
   } while (s.running);
   state.scanning = false;
   await load();
-  if (s.errors.length) say(`${s.errors.length} con error. ${s.errors[0]}`);
+  if (s.errors.length) say(tr`${s.errors.length} con error. ${s.errors[0]}`);
   await editors.suggest();
 }
 
@@ -80,8 +82,8 @@ async function load() {
 
 function options(id, values) {
   const keep = $(id).value;
-  $(id).replaceChildren(new Option('Todas', ''), ...[...new Set(values.filter(Boolean))].sort().map((v) => new Option(v, v)));
-  if (id === 'f-lens') $(id).options[0].text = 'Todos';
+  $(id).replaceChildren(new Option(tr('Todas'), ''), ...[...new Set(values.filter(Boolean))].sort().map((v) => new Option(v, v)));
+  if (id === 'f-lens') $(id).options[0].text = tr('Todos');
   $(id).value = keep;
   if ($(id).selectedIndex < 0) $(id).value = '';
 }
@@ -105,9 +107,9 @@ function render() {
   for (const id of state.selected) if (!visible.has(id)) state.selected.delete(id); // nunca actuar sobre fotos ocultas
 
   sideList($('albums'), state.albums.map((a) => ({ name: a.name, auto: !!a.rule, active: state.album === a.id, onclick: toggle('album', a.id),
-    count: state.photos.filter((p) => matches(p, { album: a.id }, ctx)).length })), 'Ninguno todavía.');
+    count: state.photos.filter((p) => matches(p, { album: a.id }, ctx)).length })), tr('Ninguno todavía.'));
   $('album-tools').hidden = !state.album;
-  const names = [...tags].sort(([a], [b]) => a.localeCompare(b, 'es'));
+  const names = [...tags].sort(([a], [b]) => a.localeCompare(b, locale));
   sideList($('tags'), names.map(([name, count]) => ({ name, count, active: state.tag === name, onclick: toggle('tag', name) })), '');
   $('s-tags').hidden = !names.length;
   $('tag-names').replaceChildren(...names.map(([name]) => new Option(name)));
@@ -132,8 +134,8 @@ function render() {
   });
   $('grid').replaceChildren(...cells);
   if (!state.shown.length) {
-    const none = el('div', 'empty', state.photos.length ? 'Ninguna foto coincide.' : state.root ? 'Aquí no hay RAF ni JPEG.' : 'Los originales no se modifican.');
-    if (!state.root) none.prepend(Object.assign(el('button', 'main', 'Abrir carpeta'), { type: 'button', onclick: () => $('folder').click() }));
+    const none = el('div', 'empty', state.photos.length ? tr('Ninguna foto coincide.') : state.root ? tr('Aquí no hay RAF ni JPEG.') : tr('Los originales no se modifican.'));
+    if (!state.root) none.prepend(Object.assign(el('button', 'main', tr('Abrir carpeta')), { type: 'button', onclick: () => $('folder').click() }));
     $('grid').append(none);
   }
   $('grid').scrollTop = scroll;
@@ -145,9 +147,9 @@ function dayHeader(day, photos) {
   const h = el('div', 'day-head');
   if (day) h.dataset.day = day;
   const all = photos.every((p) => state.selected.has(p.id));
-  const pick = el('button', '', all ? 'Quitar' : 'Seleccionar');
+  const pick = el('button', '', all ? tr('Quitar') : tr('Seleccionar'));
   pick.onclick = () => { for (const p of photos) state.selected[all ? 'delete' : 'add'](p.id); render(); };
-  h.append(el('h2', '', day ? dayLabel(day) : 'Sin fecha'), el('span', '', `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`), pick);
+  h.append(el('h2', '', day ? dayLabel(day) : tr('Sin fecha')), el('span', '', `${photos.length} ${photos.length === 1 ? tr('foto') : tr('fotos')}`), pick);
   return h;
 }
 
@@ -170,12 +172,12 @@ function card(p, i) {
   if (p.edit) c.classList.add('edited');
   if (p.edited) c.classList.add('finished');
   top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
-  const look = el('div', 'look', recipeOf(p)?.name ?? 'Sin datos de receta');
+  const look = el('div', 'look', recipeOf(p)?.name ?? tr('Sin datos de receta'));
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
   open.append(img, top, look);
   open.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
   const box = Object.assign(el('input'), { type: 'checkbox', checked: count === mine.length, indeterminate: picked && count < mine.length });
-  box.setAttribute('aria-label', pile ? `Seleccionar las ${pile.length} de la serie` : `Seleccionar ${p.name}`);
+  box.setAttribute('aria-label', pile ? tr`Seleccionar las ${pile.length} de la serie` : tr`Seleccionar ${p.name}`);
   box.onclick = (e) => {
     // Con Mayús se marca todo el tramo desde la última foto pulsada.
     const from = e.shiftKey && state.anchor ? state.shown.findIndex((x) => x.id === state.anchor) : i;
@@ -187,7 +189,7 @@ function card(p, i) {
   c.append(open, box);
   if (series && (pile || series[0] === p)) {
     const n = el('button', 'fold', String(series.length));
-    n.title = pile ? `Ver las ${series.length} de la serie` : 'Recoger la serie';
+    n.title = pile ? tr`Ver las ${series.length} de la serie` : tr('Recoger la serie');
     n.setAttribute('aria-label', n.title);
     n.setAttribute('aria-expanded', String(!pile));
     n.prepend(icon('stack'));
@@ -203,17 +205,17 @@ function card(p, i) {
 
 const NEW = 'new';
 function albumOptions(select, label, skip = []) {
-  select.replaceChildren(new Option(label, ''), ...state.albums.filter((a) => !a.rule && !skip.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option('Nuevo álbum…', NEW));
+  select.replaceChildren(new Option(label, ''), ...state.albums.filter((a) => !a.rule && !skip.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option(tr('Nuevo álbum…'), NEW));
 }
 
 function drawSelection() {
   const n = state.selected.size;
   $('selection').hidden = !n;
   if (!n) return;
-  $('sel-count').textContent = `${n} ${n === 1 ? 'seleccionada' : 'seleccionadas'}`;
-  albumOptions($('sel-album'), 'Álbum…');
+  $('sel-count').textContent = `${n} ${n === 1 ? tr('seleccionada') : tr('seleccionadas')}`;
+  albumOptions($('sel-album'), tr('Álbum…'));
   $('sel-look').hidden = !state.tone && !looks.any;
-  $('sel-look').replaceChildren(new Option('Retoque…', ''), ...(state.tone ? [new Option('Pegar el copiado', 'copied')] : []), ...looks.options());
+  $('sel-look').replaceChildren(new Option(tr('Retoque…'), ''), ...(state.tone ? [new Option(tr('Pegar el copiado'), 'copied')] : []), ...looks.options());
   $('sel-undo').hidden = !state.pasted;
   $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
 }
@@ -224,21 +226,21 @@ async function addToAlbum(select, photos) {
   select.value = '';
   if (!id) return;
   if (id === NEW) {
-    const name = prompt('Nombre del álbum');
+    const name = prompt(tr('Nombre del álbum'));
     if (!name?.trim()) return;
     ({ id } = await api('/api/albums', { name }));
   }
   const { changed } = await api('/api/albums/photos', { id: Number(id), photos, add: true });
   await load();
-  say(`${changed} ${changed === 1 ? 'foto añadida' : 'fotos añadidas'} a ${state.albums.find((a) => a.id === Number(id)).name}`);
+  say(tr`${changed} ${changed === 1 ? tr('foto añadida') : tr('fotos añadidas')} a ${state.albums.find((a) => a.id === Number(id)).name}`);
 }
 
 function summary() {
   if (!state.root) return;
-  if (!state.scanning && document.body.dataset.tab === 'photos') say(state.shown.length === state.photos.length ? `${state.photos.length} fotos` : `${state.shown.length} de ${state.photos.length} fotos`);
+  if (!state.scanning && document.body.dataset.tab === 'photos') say(state.shown.length === state.photos.length ? tr`${state.photos.length} fotos` : tr`${state.shown.length} de ${state.photos.length} fotos`);
   const n = state.photos.filter((p) => p.pending).length;
   $('export').hidden = !n;
-  $('export').textContent = `Guardar XMP (${n})`;
+  $('export').textContent = tr`Guardar XMP (${n})`;
 }
 
 function drawLoupe() {
@@ -248,31 +250,31 @@ function drawLoupe() {
   zoom.show({ large: src(p, 'large'), full: src(p, 'full') }); $('big').alt = p.name;
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], zoom.on ? 'full' : 'large');
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
-  $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? ', editada' : ''})`;
-  $('l-count').textContent = `${state.current + 1} de ${state.shown.length}`;
+  $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? tr(', editada') : ''})`;
+  $('l-count').textContent = tr`${state.current + 1} de ${state.shown.length}`;
   $('l-before').disabled = !state.shown[state.current - 1];
   $('l-after').disabled = !state.shown[state.current + 1];
-  $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
+  $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : tr('Sin fecha');
   $('l-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
-  $('l-warn').textContent = [...p.warnings, p.reducedRange && `Hecha en ${p.reducedRange}: con ISO ${p.iso} la cámara no llega a ${r.settings.dynamicRange}`].filter(Boolean).join(' · ');
+  $('l-warn').textContent = [...p.warnings, p.reducedRange && tr`Hecha en ${p.reducedRange}: con ISO ${p.iso} la cámara no llega a ${r.settings.dynamicRange}`].filter(Boolean).join(' · ');
   $('l-stars').replaceChildren(...[1, 2, 3, 4, 5, -1].map((n) => {
     const b = el('button', (n > 0 ? p.rating >= n : p.rating === -1) ? 'on' : '', n > 0 ? '★' : '✕');
-    b.setAttribute('aria-label', n > 0 ? `${n} estrellas` : 'Descartar');
+    b.setAttribute('aria-label', n > 0 ? tr`${n} estrellas` : tr('Descartar'));
     b.onclick = () => rate(p.rating === n ? 0 : n);
     return b;
   }));
   const series = state.series.get(p.id);
   $('l-series').hidden = !series;
-  if (series) $('l-series').firstChild.textContent = `Serie: ${series.indexOf(p) + 1} de ${series.length}`;
+  if (series) $('l-series').firstChild.textContent = tr`Serie: ${series.indexOf(p) + 1} de ${series.length}`;
   $('l-dark').hidden = $('l-camera').hidden = !p.formats.includes('RAF');
   $('l-copy').hidden = !Object.keys(portable(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
-  chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
-  albumOptions($('l-album'), 'Álbum…', p.albums);
-  chips($('l-tags'), p.tags, 'la etiqueta', guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
+  chips($('l-albums'), mine.map((a) => a.name), tr('del álbum'), guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
+  albumOptions($('l-album'), tr('Álbum…'), p.albums);
+  chips($('l-tags'), p.tags, tr('la etiqueta'), guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
   $('l-form').hidden = $('l-base').hidden = !r;
   const family = r && familyOf(state.families, r.id), main = family?.versions[0];
-  $('l-version').textContent = !family || family.versions.length < 2 ? '' : r.id === main.id ? 'Versión actual' : `Versión anterior: ${describe(r, main)}`;
+  $('l-version').textContent = !family || family.versions.length < 2 ? '' : r.id === main.id ? tr('Versión actual') : tr`Versión anterior: ${describe(r, main)}`;
   $('l-recipe').value = r?.named ? r.name : '';
   $('l-recipe').placeholder = r?.name ?? '';
   drawSettings($('l-settings'), r?.settings);
@@ -298,7 +300,7 @@ function apply(changes) {
   for (const [p, rating] of changes) {
     saving = saving.then(() => api('/api/rate', { id: p.id, rating })).catch((e) => {
       show([[p, before.get(p)]]);
-      tell(`${p.name} se queda como estaba: ${e.message}`);
+      tell(tr`${p.name} se queda como estaba: ${e.message}`);
     });
   }
   return saving;
@@ -322,7 +324,7 @@ function keepThis(p = state.shown[state.current]) {
   const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
   const saved = apply(changes);
   drawLoupe();
-  $('l-message').textContent = `${p.name}: ${n} ${n === 1 ? 'descartada' : 'descartadas'}${stay ? `, ${stay} con estrellas ${stay === 1 ? 'se queda' : 'se quedan'}` : ''}`;
+  $('l-message').textContent = `${p.name}: ${n} ${n === 1 ? tr('descartada') : tr('descartadas')}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`;
   return saved;
 }
 async function undoRating() {
@@ -331,7 +333,7 @@ async function undoRating() {
   const [p, rating] = back[0], i = state.shown.indexOf(p);
   if (i >= 0) state.current = i;
   const saved = apply(back);
-  tell(`Deshecho: ${back.length > 1 ? `serie de ${p.name}` : `${p.name}, ${stars(rating) || 'sin puntuar'}`}`);
+  tell(tr`Deshecho: ${back.length > 1 ? tr`serie de ${p.name}` : `${p.name}, ${stars(rating) || tr('sin puntuar')}`}`);
   await saved;
 }
 const compare = setupCompare({
@@ -357,7 +359,7 @@ $('open').onsubmit = guard(async (e) => { e.preventDefault(); await openFolder($
 $('export').onclick = guard(async () => {
   const r = await api('/api/export', { root: state.root });
   await load();
-  say(r.errors.length ? `${r.errors.length} con error. ${r.errors[0]}` : `${r.written} archivos XMP guardados`);
+  say(r.errors.length ? tr`${r.errors.length} con error. ${r.errors[0]}` : tr`${r.written} archivos XMP guardados`);
 });
 $('l-form').onsubmit = guard(async (e) => {
   e.preventDefault();
@@ -375,8 +377,8 @@ function drawPlanner(slots) {
   head.append(el('th', '', ''), ...at.map((s, i) => {
     const th = el('th', '', `C${i + 1}`);
     const pick = el('select');
-    pick.setAttribute('aria-label', `Receta para C${i + 1}`);
-    pick.append(new Option('Vacía', ''), ...state.recipes.map((r) => new Option(`${versionName(state.families, r)} (${r.count || 'sin fotos'})`, r.signature)));
+    pick.setAttribute('aria-label', tr`Receta para C${i + 1}`);
+    pick.append(new Option(tr('Vacía'), ''), ...state.recipes.map((r) => new Option(`${versionName(state.families, r)} (${r.count || tr('sin fotos')})`, r.signature)));
     for (const x of slots) if (!state.recipes.some((r) => r.signature === x.signature)) pick.append(new Option(x.name, x.signature));
     pick.value = s?.signature ?? '';
     pick.onchange = plannerAction(async () => {
@@ -391,11 +393,11 @@ function drawPlanner(slots) {
   const body = el('tbody');
   for (const [i, [label]] of (filled[0] ?? []).entries()) {
     if (filled.every((c) => c[i][1] === null)) continue; // p. ej. ajustes de blanco y negro si no hay ninguna
-    const tr = el('tr');
+    const tableRow = el('tr');
     const th = el('th', '', label);
     th.scope = 'row';
-    tr.append(th, ...columns.map((c) => el('td', '', c ? c[i][1] ?? '–' : '')));
-    body.append(tr);
+    tableRow.append(th, ...columns.map((c) => el('td', '', c ? c[i][1] ?? '–' : '')));
+    body.append(tableRow);
   }
   const thead = el('thead');
   thead.append(head);
@@ -403,7 +405,7 @@ function drawPlanner(slots) {
   $('p-notes').replaceChildren(...slots.filter((s) => s.similar).map((s) => el('li', '', `C${s.slot}. ${s.similar}`)));
   $('p-fill').disabled = !state.recipes.length || slots.length === 7;
   $('p-copy').disabled = $('p-print').disabled = !slots.length;
-  $('p-status').textContent = state.recipes.length || slots.length ? '' : 'Abre primero una carpeta para ver tus recetas.';
+  $('p-status').textContent = state.recipes.length || slots.length ? '' : tr('Abre primero una carpeta para ver tus recetas.');
 }
 const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p-status').textContent = e.message; } };
 
@@ -415,7 +417,7 @@ const retouch = (p) => openRetouch({
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); },
   find: async (what) => {
     const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);
-    if (!r.ok) throw new Error((await r.json()).error);
+    if (!r.ok) throw new Error(localized(await r.json()).error);
     return r.arrayBuffer();
   },
   go: {
@@ -430,7 +432,7 @@ setupXraw({ api, state });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
 $('from-camera').onclick = () => showTab('camera', 'camera');
 setupPhone({ api });
-const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt('Carpeta'));
+const pickFolder = async () => (native ? (await api('/api/pick-folder', {})).path : prompt(tr('Carpeta')));
 const backupNews = setupBackup({ api, pick: pickFolder });
 const editors = setupEditors({ api, state, pick: pickFolder, reload: load, say: (t) => { say(t); $('l-message').textContent = t; } });
 $('l-send').onclick = inLoupe((p) => editors.open([p]));
@@ -441,11 +443,11 @@ const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
-const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: () => { $('l-message').textContent = 'Revelada y guardada'; } });
+const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: () => { $('l-message').textContent = tr('Revelada y guardada'); } });
 $('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
-$('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = 'Copiado. Selecciona fotos en la galería y elige «Retoque…».'; });
+$('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = tr('Copiado. Selecciona fotos en la galería y elige «Retoque…».'); });
 $('sel-look').onchange = guard(async () => {
   const pick = $('sel-look').value, edit = pick === 'copied' ? state.tone : looks.byId(pick)?.edit;
   $('sel-look').value = '';
@@ -453,26 +455,26 @@ $('sel-look').onchange = guard(async () => {
   const { changed, before } = await api('/api/edit/paste', { photos: [...state.selected], edit });
   state.pasted = before;
   await load();
-  say(`Retoque aplicado a ${changed} ${changed === 1 ? 'foto' : 'fotos'}`);
+  say(tr`Retoque aplicado a ${changed} ${changed === 1 ? tr('foto') : tr('fotos')}`);
 });
 $('sel-undo').onclick = guard(async () => {
   const back = state.pasted;
   try { while (back.length) { await api('/api/edit', back.at(-1)); back.pop(); } } finally { if (!back.length) state.pasted = null; await load(); }
-  say('Retoque deshecho');
+  say(tr('Retoque deshecho'));
 });
 
 let exporting = null; // fotos por exportar mientras el diálogo está abierto
 function openExport(photos) {
   exporting = photos;
   $('x-dest').value = exportFolder();
-  $('x-title').textContent = photos.length === 1 ? `Exportar ${photos[0].name}` : `Exportar ${photos.length} fotos`;
+  $('x-title').textContent = photos.length === 1 ? tr`Exportar ${photos[0].name}` : tr`Exportar ${photos.length} fotos`;
   $('x-status').textContent = '';
   $('x-start').disabled = false;
   $('exporter').showModal();
 }
 $('l-export').onclick = inLoupe((p) => openExport([p]));
 $('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
-const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, 'Exportadas');
+const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas }) });
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
@@ -520,20 +522,20 @@ $('x-form').onsubmit = async (e) => {
   $('x-start').disabled = true;
   let done = 0, last;
   for (const p of list) {
-    if (exporting !== list) return say(`Exportación detenida: ${done} de ${list.length}`);
-    $('x-status').textContent = `Exportando ${done + errors.length + 1} de ${list.length}…`;
+    if (exporting !== list) return say(tr`Exportación detenida: ${done} de ${list.length}`);
+    $('x-status').textContent = tr`Exportando ${done + errors.length + 1} de ${list.length}…`;
     try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, quality: Number($('x-quality').value), maxSize: Number($('x-size').value) || null }); done++; }
     catch (err) { errors.push(`${p.name}: ${err.message}`); if (!done) break; }
   }
   $('x-start').disabled = false;
-  $('x-status').textContent = errors.length ? `${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? `Guardada como ${last.name} (${last.width} × ${last.height})` : `${done} fotos exportadas`;
+  $('x-status').textContent = errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
 };
 const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }) });
 $('p-fill').onclick = plannerAction(async () => drawPlanner(await api('/api/slots/fill', { root: state.root })));
 $('p-copy').onclick = plannerAction(async () => {
   await navigator.clipboard.writeText(state.slots.map((s) => [`C${s.slot} · ${slotName(s)}`,
     ...settingRows(s.settings).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`)].join('\n')).join('\n\n'));
-  $('p-status').textContent = 'Copiado';
+  $('p-status').textContent = tr('Copiado');
 });
 $('p-print').onclick = () => window.print();
 $('p-camera').onclick = () => showTab('camera', 'camera');
@@ -542,7 +544,7 @@ let editing = null; // firma de la receta sin fotos que se modifica, o null si e
 /** Con `change` modifica esa receta, que aún no tiene fotos; si no, parte de sus ajustes para crear otra. */
 function openEditor(recipe, name = '', change = false) {
   editing = change ? recipe.signature : null;
-  $('e-title').textContent = editing ? 'Editar receta' : name ? `Nueva versión de ${name}` : 'Nueva receta';
+  $('e-title').textContent = editing ? tr('Editar receta') : name ? tr`Nueva versión de ${name}` : tr('Nueva receta');
   $('e-name').value = name;
   $('e-text').value = '';
   $('e-import').open = false;
@@ -560,19 +562,19 @@ $('e-fields').onchange = () => syncForm($('e-fields'));
 $('e-close').onclick = () => $('editor').close();
 $('e-parse').onclick = () => {
   const { settings, recognized, missing } = parseRecipeText($('e-text').value);
-  if (!recognized) { $('e-status').textContent = 'No reconozco ningún ajuste en ese texto.'; return; }
+  if (!recognized) { $('e-status').textContent = tr('No reconozco ningún ajuste en ese texto.'); return; }
   fillForm($('e-fields'), settings);
-  $('e-status').textContent = missing.length ? `Revisa lo que no venía en el texto: ${missing.join(', ')}` : 'Todo reconocido. Revísalo y ponle nombre.';
+  $('e-status').textContent = missing.length ? tr`Revisa lo que no venía en el texto: ${missing.join(', ')}` : tr('Todo reconocido. Revísalo y ponle nombre.');
 };
 $('e-form').onsubmit = editorAction(async () => {
   const { signature } = await api('/api/recipes', { name: $('e-name').value, settings: readForm($('e-fields')), replaces: editing });
   $('editor').close();
   await load();
   const r = state.recipes.find((x) => x.signature === signature);
-  say(r?.count ? `Receta guardada. Coincide con ${r.count} fotos` : 'Receta guardada');
+  say(r?.count ? tr`Receta guardada. Coincide con ${r.count} fotos` : tr('Receta guardada'));
 });
 $('e-delete').onclick = editorAction(async () => {
-  if (!confirm(`¿Borrar la receta «${$('e-name').value}»?`)) return;
+  if (!confirm(tr`¿Borrar la receta «${$('e-name').value}»?`)) return;
   await api('/api/recipe', { signature: editing, name: '' });
   $('editor').close();
   await load();
@@ -585,24 +587,24 @@ $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
   document.querySelector(`.day-head[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
 });
 $('album-new').onclick = guard(async () => {
-  const name = prompt('Nombre del álbum');
+  const name = prompt(tr('Nombre del álbum'));
   if (!name?.trim()) return;
   await api('/api/albums', { name });
   await load();
 });
 $('album-rename').onclick = guard(async () => {
-  const name = prompt('Nuevo nombre', state.albums.find((a) => a.id === state.album).name);
+  const name = prompt(tr('Nuevo nombre'), state.albums.find((a) => a.id === state.album).name);
   if (!name?.trim()) return;
   await api('/api/albums', { id: state.album, name });
   await load();
 });
 $('album-delete').onclick = guard(async () => {
-  if (!confirm(`¿Borrar el álbum «${state.albums.find((a) => a.id === state.album).name}»? Las fotos no se borran.`)) return;
+  if (!confirm(tr`¿Borrar el álbum «${state.albums.find((a) => a.id === state.album).name}»? Las fotos no se borran.`)) return;
   await api('/api/albums/delete', { id: state.album });
   await load();
 });
 $('save-rule').onclick = guard(async () => {
-  const name = prompt('Nombre del álbum automático');
+  const name = prompt(tr('Nombre del álbum automático'));
   if (!name?.trim()) return;
   const { id } = await api('/api/albums', { name, rule: criteria() });
   clearFilters();
@@ -615,7 +617,7 @@ $('sel-tag').onsubmit = guard(async (e) => {
   const { changed } = await api('/api/tags', { photos: [...state.selected], tag: $('sel-tag-name').value, add: true });
   $('sel-tag-name').value = '';
   await load();
-  say(`${changed} ${changed === 1 ? 'foto etiquetada' : 'fotos etiquetadas'}`);
+  say(`${changed} ${changed === 1 ? tr('foto etiquetada') : tr('fotos etiquetadas')}`);
 });
 $('sel-remove').onclick = guard(async () => { await api('/api/albums/photos', { id: state.album, photos: [...state.selected], add: false }); await load(); });
 $('sel-clear').onclick = () => { state.pasted = null; state.selected.clear(); render(); };

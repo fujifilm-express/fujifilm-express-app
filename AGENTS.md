@@ -35,6 +35,16 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 13. Hasta la 0.6 la app se llamaba Fuji Companion. Conservan ese nombre, y no se pueden cambiar sin más, el `identifier` de Tauri (de él cuelgan las preferencias de la interfaz) y el comentario de la firma, el único que aceptan las versiones hasta la 0.31.0. Las 0.4 a 0.6 ya no se actualizan solas: hay que instalar a mano.
 14. En la cámara solo escriben `presets.rs` y `darkroom.rs`. `presets.rs` cambia C1–C7, con el modelo y el firmware de su lista, después de guardar una copia y releyendo cada posición. Un firmware nuevo se añade cuando alguien lo haya comprobado con una cámara real. Los códigos salen de FujiKit (MIT); no se copia código de proyectos con otra licencia. `darkroom.rs` revela un RAF en su memoria: solo cambia ajustes de un perfil que coincide con la foto, borra únicamente el resultado que ha creado y, si algo no cuadra, para y lo cuenta.
 
+## Idiomas
+
+La app habla español e inglés. El texto en español es la clave, y el inglés está en `ui/en.js`:
+
+- **En JavaScript**, todo texto para el usuario va en `tr('Guardar')` o ``tr`Quedan ${n} fotos` ``, y los números y fechas usan `locale`.
+- **En el HTML** se escribe en español; `i18n.js` lo cambia al abrir la página.
+- **Los mensajes del motor** se escriben en español y los traduce la interfaz, con `SERVER`, si llegan en un campo de `SPOKEN` (`i18n.js`).
+- **Los datos no se traducen:** los valores de una receta, los identificadores y lo que se guarda son iguales en los dos idiomas.
+- `ui/tests/i18n.test.js` falla si falta una traducción.
+
 ## Estilos
 
 `ui/base.css` es la base del ordenador y del móvil; cada pantalla solo coloca sus piezas. Para una función nueva:

@@ -1,4 +1,5 @@
 // Revelar una foto en la cámara, por USB, con otra simulación u otra receta. El color lo pone la cámara; aquí se elige y se compara.
+import { tr } from './i18n.js';
 import { FIELDS, isMono } from './options.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
     const done = chosen && looks.get(key(chosen)), before = $('dk-before').getAttribute('aria-pressed') === 'true';
     $('dk-image').src = done && !before ? done.url : original();
     $('dk-stage').classList.toggle('loading', busy);
-    $('dk-tag').textContent = done && !before ? done.title : shot ? `Original: ${shot.simulation}` : 'Original';
+    $('dk-tag').textContent = done && !before ? done.title : shot ? tr`Original: ${shot.simulation}` : tr('Original');
     $('dk-choose').hidden = !shot;
     $('dk-start').hidden = !!shot;
     $('dk-before').disabled = !done;
@@ -32,20 +33,20 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
     const { report, loaded } = await api('/api/darkroom/report').catch(() => ({ report: '', loaded: false }));
     if (!loaded) shot = null;
     $('dk-report').hidden = !report || !!shot;
-    $('dk-report').onclick = async () => { await navigator.clipboard.writeText(report); $('dk-status').textContent = 'Informe copiado'; };
+    $('dk-report').onclick = async () => { await navigator.clipboard.writeText(report); $('dk-status').textContent = tr('Informe copiado'); };
   };
 
   async function send() {
     const mine = photo;
     busy = true; shot = null;
     $('dk-report').hidden = true;
-    say('Enviando el RAF a la cámara…');
+    say(tr('Enviando el RAF a la cámara…'));
     draw();
     try {
       const { settings } = await api('/api/darkroom/load', { id: mine.id });
       if (photo !== mine) return;
       shot = settings;
-      say('Elige una simulación');
+      say(tr('Elige una simulación'));
     } catch (e) {
       if (photo !== mine) return;
       await fail(e);
@@ -65,7 +66,7 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
       const known = looks.get(key(job.choice));
       if (known) { say('', known.notes); continue; }
       busy = true;
-      say(`Revelando en ${job.title}…`);
+      say(tr`Revelando en ${job.title}…`);
       draw();
       try {
         const { notes } = await api('/api/darkroom/render', { id: mine.id, ...job.choice });
@@ -86,7 +87,7 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
   $('dk-sims').append(...[false, true].map((mono) => {
     const box = Object.assign(document.createElement('div'), { className: 'sims' });
     box.append(...SIMS.filter((s) => isMono(s) === mono).map((s) => Object.assign(document.createElement('button'), {
-      type: 'button', className: 'compact', value: s, textContent: s.replace('Eterna Bleach', 'Bleach'), onclick: () => show({ simulation: s }, s),
+      type: 'button', className: 'compact', value: s, textContent: s.replace(tr('Eterna Bleach'), tr('Bleach')), onclick: () => show({ simulation: s }, s),
     })));
     return box;
   }));
@@ -101,12 +102,12 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
     const mine = photo, dest = $('dk-dest').value;
     if (busy || !chosen) return;
     busy = true;
-    say('Revelando a tamaño completo…');
+    say(tr('Revelando a tamaño completo…'));
     draw();
     try {
       const r = await api('/api/darkroom/save', { id: mine.id, ...chosen, dest, root: state.root });
       localStorage.setItem('export-dest', dest);
-      if (photo === mine) say(`Guardada: ${r.saved}`, sentence(r.notes));
+      if (photo === mine) say(tr`Guardada: ${r.saved}`, sentence(r.notes));
       saved();
     } catch (x) { if (photo === mine) await fail(x); }
     if (photo === mine) { busy = false; draw(); }
@@ -127,7 +128,7 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
       $('dk-dest').value = folder();
       $('dk-before').setAttribute('aria-pressed', 'false');
       const known = state.recipes.filter((r) => r.settings).sort((a, b) => a.name.localeCompare(b.name));
-      $('dk-recipe').replaceChildren(new Option('Elegir…', ''), ...known.map((r) => new Option(r.name, r.id)));
+      $('dk-recipe').replaceChildren(new Option(tr('Elegir…'), ''), ...known.map((r) => new Option(r.name, r.id)));
       $('darkroom').showModal();
       return send();
     },

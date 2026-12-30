@@ -1,3 +1,4 @@
+import { locale, tr } from './i18n.js';
 import { placing, readMap, warp } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
 import { setupHeal } from './heal-view.js';
@@ -33,7 +34,7 @@ const target = (s) => (!['Luz', 'Color'].includes(s.group) ? edit : masks.curren
 
 const same = (a, b) => JSON.stringify(cleanEdit(a)) === JSON.stringify(cleanEdit(b));
 const refresh = () => { pending ??= requestAnimationFrame(() => { pending = null; draw(false); }); };
-const show = (s) => { const v = target(s)[s.key] ?? 0; return `${v > 0 ? '+' : ''}${v.toLocaleString('es', { maximumFractionDigits: 2 })}`.replace('-', '−'); };
+const show = (s) => { const v = target(s)[s.key] ?? 0; return `${v > 0 ? '+' : ''}${v.toLocaleString(locale, { maximumFractionDigits: 2 })}`.replace('-', '−'); };
 
 for (const group of ['Luz', 'Color', 'Detalle', 'Efectos', 'Encuadre']) {
   const box = $(`r-${group.toLowerCase()}`);
@@ -50,8 +51,8 @@ for (const group of ['Luz', 'Color', 'Detalle', 'Efectos', 'Encuadre']) {
 
 /** Botones propios de una sección. */
 const MORE = {
-  Luz: () => Object.assign(el('button', '', 'Auto'), {
-    type: 'button', id: 'r-auto', title: 'Ajusta la luz a esta foto',
+  Luz: () => Object.assign(el('button', '', tr('Auto')), {
+    type: 'button', id: 'r-auto', title: tr('Ajusta la luz a esta foto'),
     onclick: (e) => {
       e.preventDefault();
       const c = copies.at(-1);
@@ -62,7 +63,7 @@ const MORE = {
     },
   }),
   Color: () => {
-    const b = iconButton('dropper', 'Cuentagotas: pulsa algo gris o blanco', (e) => { e.preventDefault(); picking(!dropping); });
+    const b = iconButton('dropper', tr('Cuentagotas: pulsa algo gris o blanco'), (e) => { e.preventDefault(); picking(!dropping); });
     b.id = 'r-pick';
     return b;
   },
@@ -83,7 +84,7 @@ addEventListener('pointerdown', (e) => {
   let n = 0;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { n++; for (let c = 0; c < 3; c++) sum[c] += d[i + c]; }
   const found = n && neutral(sum.map((v) => v / n));
-  $('r-status').textContent = found ? '' : 'Prueba en un sitio menos claro y menos oscuro.';
+  $('r-status').textContent = found ? '' : tr('Prueba en un sitio menos claro y menos oscuro.');
   if (!found) return;
   for (const k in found) if (found[k]) edit[k] = found[k]; else delete edit[k];
   picking(false); sync(); settle();
@@ -91,9 +92,9 @@ addEventListener('pointerdown', (e) => {
 /** Cada sección, lo que mueve y su botón para dejarla como estaba. Se recuerda cuáles están abiertas. */
 const OPEN = 'retoque-secciones', kept = JSON.parse(localStorage.getItem(OPEN) ?? '{}');
 const SECTIONS = [...document.querySelectorAll('#r-adjust details')].map((box) => {
-  const summary = box.querySelector('summary'), name = summary.textContent;
+  const summary = box.querySelector('summary'), name = box.dataset.name;
   const keys = { 'Por color': ['mix'], Curva: ['curve'] }[name] ?? SLIDERS.filter((s) => s.group === name).map((s) => s.key), on = () => (['Luz', 'Color'].includes(name) ? masks.current()?.tone ?? edit : edit);
-  const button = iconButton('undo', `Restablecer ${name}`, (e) => { e.preventDefault(); for (const k of keys) delete on()[k]; sync(); settle(); });
+  const button = iconButton('undo', tr`Restablecer ${summary.textContent}`, (e) => { e.preventDefault(); for (const k of keys) delete on()[k]; sync(); settle(); });
   const extra = Object.assign(el('span', 'extra')), more = MORE[name]?.();
   extra.append(button, ...(more ? [more] : []));
   summary.append(extra);
@@ -264,7 +265,7 @@ async function go(d, id) {
 }
 $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
-const leave = () => { if (same(edit, saved) || confirm('¿Salir sin guardar el retoque?')) $('retouch').close(); };
+const leave = () => { if (same(edit, saved) || confirm(tr('¿Salir sin guardar el retoque?'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
 $('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); spots.clear(); turn++; };
@@ -273,7 +274,7 @@ addEventListener('resize', refresh);
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
 async function findAll() {
   const photo = copies[0], wanted = [...new Set((edit.masks ?? []).filter((m) => m.what && !maps[m.what]).map((m) => m.what))];
-  $('r-status').textContent = wanted.length ? 'Cargando las capas…' : '';
+  $('r-status').textContent = wanted.length ? tr('Cargando las capas…') : '';
   if (!wanted.length) return;
   const answers = await Promise.allSettled(wanted.map(find));
   if (copies[0] === photo) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
@@ -296,7 +297,7 @@ export async function openRetouch({ name, url, current, save, find: ask, go: aro
   base = shape = null; copies = []; clearTimeout(idle);
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
-  $('r-status').textContent = 'Cargando…';
+  $('r-status').textContent = tr('Cargando…');
   $('r-ratio').value = '';
   if (!$('retouch').open) { zoom.reset(); $('retouch').showModal(); }
   masks.select(null);
@@ -304,7 +305,7 @@ export async function openRetouch({ name, url, current, save, find: ask, go: aro
   fillLooks(); history();
   drawStrip($('r-strip'), around?.strip() ?? [], around?.id, (id) => go(0, id));
   const img = Object.assign(new Image(), { src: url });
-  try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = 'No puedo cargar esta foto.'; return; }
+  try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = tr('No puedo cargar esta foto.'); return; }
   if (mine !== turn) return; // ya se ha pasado a otra
   const long = Math.max(img.naturalWidth, img.naturalHeight), sides = [...new Set(SIDES.map((v) => Math.min(v, long)))];
   const copy = (side) => {

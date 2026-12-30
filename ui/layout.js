@@ -1,5 +1,6 @@
 // Cuentas de los layouts: páginas seguidas con marcos de posición libre. Sin interfaz.
 // crates/engine/src/layout.rs encuadra las fotos igual al exportar: si cambia `part`, cambia allí.
+import { tr } from './i18n.js';
 import { LAYOUTS, cover, split } from './canvas.js';
 
 export const MAX_PAGES = 20;
@@ -38,17 +39,17 @@ export const pageOf = (d, i) => clamp(Math.floor((i.x + i.w / 2) / d.w), 0, d.pa
 
 /** Collages que siguen de una página a otra: siempre hay alguna foto en la unión. */
 const SPREADS = [
-  { id: 'wide', label: 'Una foto en dos páginas', pages: 2, cols: 1, rows: 1, cells: [[0, 0, 1, 1]] },
-  { id: 'columns', label: 'Tres columnas en dos páginas', pages: 2, cols: 3, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1]] },
-  { id: 'big-left', label: 'Una grande y dos a la derecha', pages: 2, cols: 3, rows: 2, cells: [[0, 0, 2, 2], [2, 0, 1, 1], [2, 1, 1, 1]] },
-  { id: 'big-right', label: 'Dos a la izquierda y una grande', pages: 2, cols: 3, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 2, 2]] },
-  { id: 'big-middle', label: 'Una grande en el centro y dos a cada lado', pages: 2, cols: 4, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 2, 2], [3, 0, 1, 1], [3, 1, 1, 1]] },
-  { id: 'album', label: 'Seis: dos verticales, una grande y tres debajo', pages: 2, cols: 8, rows: 5, cells: [[0, 0, 2, 3], [2, 0, 4, 3], [6, 0, 2, 3], [0, 3, 3, 2], [3, 3, 2, 2], [5, 3, 3, 2]] },
-  { id: 'wall', label: 'Seis en dos filas desiguales', pages: 2, cols: 12, rows: 2, cells: [[0, 0, 4, 1], [4, 0, 4, 1], [8, 0, 4, 1], [0, 1, 3, 1], [3, 1, 6, 1], [9, 1, 3, 1]] },
-  { id: 'steps', label: 'Seis en tres columnas desiguales', pages: 2, cols: 3, rows: 5, cells: [[0, 0, 1, 3], [0, 3, 1, 2], [1, 0, 1, 2], [1, 2, 1, 3], [2, 0, 1, 3], [2, 3, 1, 2]] },
-  { id: 'mosaic', label: 'Mosaico de nueve', pages: 2, cols: 8, rows: 3, cells: [[0, 0, 3, 1], [3, 0, 3, 1], [6, 0, 2, 1], [0, 1, 2, 1], [2, 1, 4, 1], [6, 1, 2, 1], [0, 2, 3, 1], [3, 2, 3, 1], [6, 2, 2, 1]] },
-  { id: 'trio', label: 'Dos grandes y cuatro pequeñas en tres páginas', pages: 3, cols: 12, rows: 2, cells: [[0, 0, 2, 1], [0, 1, 2, 1], [2, 0, 4, 2], [6, 0, 4, 2], [10, 0, 2, 1], [10, 1, 2, 1]] },
-  { id: 'ribbon', label: 'Ocho en dos filas y tres páginas', pages: 3, cols: 12, rows: 5, cells: [[0, 0, 2, 3], [2, 0, 4, 3], [6, 0, 4, 3], [10, 0, 2, 3], [0, 3, 3, 2], [3, 3, 3, 2], [6, 3, 3, 2], [9, 3, 3, 2]] },
+  { id: 'wide', label: tr('Una foto en dos páginas'), pages: 2, cols: 1, rows: 1, cells: [[0, 0, 1, 1]] },
+  { id: 'columns', label: tr('Tres columnas en dos páginas'), pages: 2, cols: 3, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1]] },
+  { id: 'big-left', label: tr('Una grande y dos a la derecha'), pages: 2, cols: 3, rows: 2, cells: [[0, 0, 2, 2], [2, 0, 1, 1], [2, 1, 1, 1]] },
+  { id: 'big-right', label: tr('Dos a la izquierda y una grande'), pages: 2, cols: 3, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 2, 2]] },
+  { id: 'big-middle', label: tr('Una grande en el centro y dos a cada lado'), pages: 2, cols: 4, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 2, 2], [3, 0, 1, 1], [3, 1, 1, 1]] },
+  { id: 'album', label: tr('Seis: dos verticales, una grande y tres debajo'), pages: 2, cols: 8, rows: 5, cells: [[0, 0, 2, 3], [2, 0, 4, 3], [6, 0, 2, 3], [0, 3, 3, 2], [3, 3, 2, 2], [5, 3, 3, 2]] },
+  { id: 'wall', label: tr('Seis en dos filas desiguales'), pages: 2, cols: 12, rows: 2, cells: [[0, 0, 4, 1], [4, 0, 4, 1], [8, 0, 4, 1], [0, 1, 3, 1], [3, 1, 6, 1], [9, 1, 3, 1]] },
+  { id: 'steps', label: tr('Seis en tres columnas desiguales'), pages: 2, cols: 3, rows: 5, cells: [[0, 0, 1, 3], [0, 3, 1, 2], [1, 0, 1, 2], [1, 2, 1, 3], [2, 0, 1, 3], [2, 3, 1, 2]] },
+  { id: 'mosaic', label: tr('Mosaico de nueve'), pages: 2, cols: 8, rows: 3, cells: [[0, 0, 3, 1], [3, 0, 3, 1], [6, 0, 2, 1], [0, 1, 2, 1], [2, 1, 4, 1], [6, 1, 2, 1], [0, 2, 3, 1], [3, 2, 3, 1], [6, 2, 2, 1]] },
+  { id: 'trio', label: tr('Dos grandes y cuatro pequeñas en tres páginas'), pages: 3, cols: 12, rows: 2, cells: [[0, 0, 2, 1], [0, 1, 2, 1], [2, 0, 4, 2], [6, 0, 4, 2], [10, 0, 2, 1], [10, 1, 2, 1]] },
+  { id: 'ribbon', label: tr('Ocho en dos filas y tres páginas'), pages: 3, cols: 12, rows: 5, cells: [[0, 0, 2, 3], [2, 0, 4, 3], [6, 0, 4, 3], [10, 0, 2, 3], [0, 3, 3, 2], [3, 3, 3, 2], [6, 3, 3, 2], [9, 3, 3, 2]] },
 ];
 export const TEMPLATES = [...LAYOUTS.map((l) => ({ ...l, pages: 1 })), ...SPREADS];
 /**
@@ -59,7 +60,7 @@ export function applyTemplate(doc, page, id, margin, gap) {
   const d = structuredClone(doc), t = TEMPLATES.find((x) => x.id === id);
   // Sobre un collage que ya sigue en otra página, se empieza donde empieza él.
   const list = blocks(d), first = t.pages > 1 ? list[blockAt(list, page)][0] : page;
-  if (first + t.pages > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
+  if (first + t.pages > MAX_PAGES) throw new Error(tr`Un layout tiene como mucho ${MAX_PAGES} páginas`);
   d.pages = Math.max(d.pages, first + t.pages);
   const from = first * d.w, to = from + t.pages * d.w, here = d.items.filter((i) => { const p = pageOf(d, i); return p >= first && p < first + t.pages; });
   const words = here.filter(isText), photos = here.filter((i) => i.photo).map((i) => i.photo);
@@ -83,7 +84,7 @@ const chance = (...n) => { const x = Math.sin(n.reduce((a, b) => a * 31.7 + b + 
  * página anterior. Con `collage` prefiere las que siguen de una página a otra. Cada `variant` da otro reparto.
  */
 export function arrange(photos, { w, h, margin, gap }, variant = 0, collage = false) {
-  if (!photos.length || photos.length > MAX_PHOTOS) throw new Error(`Elige entre 1 y ${MAX_PHOTOS} fotos`);
+  if (!photos.length || photos.length > MAX_PHOTOS) throw new Error(tr`Elige entre 1 y ${MAX_PHOTOS} fotos`);
   const page = { ...blank(w, h), margin, gap };
   const kinds = [...TEMPLATES.map((t) => t.id), 'whole'].map((id) => {
     const { pages, items } = applyTemplate(page, 0, id === 'whole' ? 'one' : id, margin, gap).doc;
@@ -187,13 +188,13 @@ export const space = (doc, margin, gap) => reshape(doc, { margin, gap });
 export function toTemplate(doc, page) {
   const list = blocks(doc), [first, pages] = list[blockAt(list, page)];
   const items = doc.items.filter((i) => { const p = pageOf(doc, i); return p >= first && p < first + pages; });
-  if (!items.length) throw new Error('Esta página no tiene marcos que guardar');
+  if (!items.length) throw new Error(tr('Esta página no tiene marcos que guardar'));
   return { w: doc.w, h: doc.h, pages, background: doc.background, margin: doc.margin, gap: doc.gap, items: items.map((i) => (isText(i) ? { ...i, x: i.x - first * doc.w } : frame(i.x - first * doc.w, i.y, i.w, i.h))) };
 }
 /** Pone una plantilla propia desde una página, adaptada a la medida del layout. Si no hay nada más, trae también su margen, separación y fondo. */
 export function applyOwn(doc, page, own) {
   const d = structuredClone(doc), here = d.items.filter((i) => { const p = pageOf(d, i); return p >= page && p < page + own.pages; }), words = here.filter(isText), mine = here.filter((i) => !isText(i));
-  if (page + own.pages > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
+  if (page + own.pages > MAX_PAGES) throw new Error(tr`Un layout tiene como mucho ${MAX_PAGES} páginas`);
   const photos = mine.filter((i) => i.photo).map((i) => i.photo);
   d.pages = Math.max(d.pages, page + own.pages);
   d.items = d.items.filter((i) => !here.includes(i));
@@ -276,7 +277,7 @@ export function movePage(doc, page, by) {
 /** Repite una página a continuación, con las que comparten foto con ella. */
 export function copyPage(doc, page) {
   const d = structuredClone(doc), list = blocks(doc), [first, count] = list[blockAt(list, page)];
-  if (d.pages + count > MAX_PAGES) throw new Error(`Un layout tiene como mucho ${MAX_PAGES} páginas`);
+  if (d.pages + count > MAX_PAGES) throw new Error(tr`Un layout tiene como mucho ${MAX_PAGES} páginas`);
   const copies = [];
   doc.items.forEach((i, n) => {
     const p = pageOf(doc, i);

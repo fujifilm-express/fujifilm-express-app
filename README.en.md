@@ -1,0 +1,36 @@
+<img src="assets/app-icon/logo.svg" width="380" alt="">
+
+# Fujifilm Express
+
+[Español](README.md)
+
+A Windows app for photographers who shoot with a Fujifilm X-T4. It reads the recipe of every photo, organizes the collection and helps you pick, without ever changing the originals. It complements Lightroom and Capture One: the quick way for light work.
+
+This is an independent project, not affiliated with Fujifilm.
+
+## Install
+
+Download `fujifilm-express-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/fujifilm-express/fujifilm-express-app/releases/latest) and run it. It doesn't ask for administrator rights and installs over the previous version. There is also a portable `.zip`.
+
+The app tells you about new versions and updates itself when you ask it to. When it opens it asks GitHub, sending only its name and version; you can turn this off in the version button, top right. The portable copy tells you, but you download it by hand.
+
+The executable has no Windows signature: if Windows warns about an “unknown publisher”, choose **More info → Run anyway**.
+
+The app is in English and Spanish. It follows the Windows language, and you can change it in the version button; on the phone, in **Filters**.
+
+Your library (stars, albums, tags, recipes and edits) lives in `%LOCALAPPDATA%\Fujifilm Express`. Uninstalling doesn't delete it. The app backs it up once a day; photos are not part of these backups.
+
+## What it does
+
+- **Library:** albums, tags, calendar, search, ratings from the keyboard, bursts grouped together and compared side by side at 100%.
+- **Recipes:** groups photos by their in-camera settings. Create recipes by hand or paste them from a website; versions of the same recipe stay together.
+- **Editing:** light, color, curve, crop, perspective, healing, saved styles, and layers with brush, gradients, and automatic subject and sky selection. It works on the JPEG inside the RAF and always exports a separate copy.
+- **Camera:** imports by cable or from a card, verifying every copy; plans C1–C7 and reads or writes them over USB; and develops a RAF in the camera itself with another film simulation. Writing C1–C7 is only enabled for the X-T4 with firmware 2.12.
+- **Layouts:** carousels and stories of up to 20 pages, with templates, collages across pages and text.
+- **Phone:** browse, rate and make posts from your phone's browser on your own Wi-Fi. It's off by default and each phone is paired with a code. The connection is not encrypted: trusted networks only.
+
+The [Spanish README](README.md) goes into more detail and covers development.
+
+## Credits
+
+This program is based in part on the work of the Independent JPEG Group. Fonts, models and their licenses are listed in the [Spanish README](README.md) and in `assets/models`.

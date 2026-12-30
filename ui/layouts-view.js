@@ -1,4 +1,5 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
+import { locale, tr } from './i18n.js';
 import { FORMATS } from './canvas.js';
 import { MAX_PAGES, MAX_PHOTOS, arrange, blank, cardScale, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
@@ -19,7 +20,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
     if (isText(item)) {
       if (!box.classList.contains('words')) box.replaceChildren();
       box.className = `frame words${item.text ? '' : ' vacant'}`;
-      box.dataset.text = item.text ? '' : 'Texto';
+      box.dataset.text = item.text ? '' : tr('Texto');
       Object.assign(box.style, { font: `${item.size * scale}px/${LINE} ${family(item.font)}`, color: item.color, textAlign: item.align, textShadow: shadow(item, scale) });
       if (box.textContent !== item.text) box.textContent = item.text;
       return;
@@ -27,7 +28,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
     if (box.classList.contains('words')) { box.classList.remove('words'); box.replaceChildren(); }
     const p = item.photo && photo(item.photo);
     box.classList.toggle('vacant', !p);
-    box.dataset.text = item.photo && !p ? 'Foto no disponible' : '';
+    box.dataset.text = item.photo && !p ? tr('Foto no disponible') : '';
     if (!p) return box.replaceChildren();
     const img = box.firstChild ?? box.appendChild(Object.assign(new Image(), { draggable: false }));
     const url = src(p, kind);
@@ -46,7 +47,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
     img.src = src(p, 'thumb');
     const good = new Image();
     good.onload = () => { if (img.dataset.url === url) { delete img.dataset.wait; img.src = url; } };
-    good.onerror = () => { if (img.dataset.url !== url) return; img.remove(); box.classList.add('vacant'); box.dataset.text = `No puedo leer ${p.name}`; };
+    good.onerror = () => { if (img.dataset.url !== url) return; img.remove(); box.classList.add('vacant'); box.dataset.text = tr`No puedo leer ${p.name}`; };
     good.src = url;
   });
 }
@@ -75,12 +76,12 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
       for (let p = 1; p < l.doc.pages; p++) strip.append(Object.assign(el('i'), { style: `left:${p * l.doc.w * k}px` }));
       view.append(strip);
       const used = l.doc.items.filter((i) => i.photo).length, empty = l.doc.items.filter(isHole).length;
-      open.append(view, el('strong', '', l.name), el('span', 'dim', [sizeName(l.doc), plural(l.doc.pages, 'página', 'páginas'), plural(used, 'foto', 'fotos'), empty && plural(empty, 'hueco', 'huecos')].filter(Boolean).join(' · ')));
+      open.append(view, el('strong', '', l.name), el('span', 'dim', [sizeName(l.doc), plural(l.doc.pages, tr('página'), tr('páginas')), plural(used, tr('foto'), tr('fotos')), empty && plural(empty, tr('hueco'), tr('huecos'))].filter(Boolean).join(' · ')));
       open.onclick = () => show(l);
       const tools = el('div', 'row');
       const tool = (text, fn) => { const b = Object.assign(el('button', '', text), { onclick: guard(fn) }); b.setAttribute('aria-label', `${text} ${l.name}`); tools.append(b); };
-      tool('Duplicar', async () => { await api('/api/layouts', { name: `${l.name.slice(0, 74)} copia`, doc: l.doc }); await list(); });
-      tool('Borrar', async () => { if (confirm(`¿Borrar el layout «${l.name}»? Las fotos y los JPEG exportados no se borran.`)) { await api('/api/layouts/delete', { id: l.id }); await list(); } });
+      tool(tr('Duplicar'), async () => { await api('/api/layouts', { name: tr`${l.name.slice(0, 74)} copia`, doc: l.doc }); await list(); });
+      tool(tr('Borrar'), async () => { if (confirm(tr`¿Borrar el layout «${l.name}»? Las fotos y los JPEG exportados no se borran.`)) { await api('/api/layouts/delete', { id: l.id }); await list(); } });
       c.append(open, tools);
       return c;
     }));
@@ -92,7 +93,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     editor.open(l);
   }
 
-  $('n-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option('Otra medida…', 'own'));
+  $('n-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option(tr('Otra medida…'), 'own'));
   $('n-format').onchange = () => { $('n-own').hidden = $('n-format').value !== 'own'; plan(); };
   $('n-w').onchange = $('n-h').onchange = () => plan();
   const page = () => {
@@ -114,7 +115,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     const auto = starting.length > 1 && $('n-mode').value !== 'one', f = page();
     ready = auto ? arrange(starting.map((p, n) => ({ id: p.id, w: sizes[n][0], h: sizes[n][1] })), f, variant, $('n-mode').value === 'collage') : single(f);
     $('n-again').hidden = !auto;
-    $('n-photos').textContent = `${plural(starting.length, 'foto', 'fotos')} en ${plural(ready.pages, 'página', 'páginas')}`;
+    $('n-photos').textContent = tr`${plural(starting.length, tr('foto'), tr('fotos'))} en ${plural(ready.pages, tr('página'), tr('páginas'))}`;
     $('n-view').hidden = false;
     const k = 150 / ready.h, view = $('n-view');
     paint(view.firstElementChild, ready, k, (id) => starting.find((p) => p.id === id), src, 'thumb');
@@ -131,7 +132,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
   };
   /** Con fotos elegidas, las reparte sola o pone una por página. */
   function create(photos = []) {
-    if (photos.length > MAX_PHOTOS) return say(`Elige como mucho ${MAX_PHOTOS} fotos; puedes añadir más después`);
+    if (photos.length > MAX_PHOTOS) return say(tr`Elige como mucho ${MAX_PHOTOS} fotos; puedes añadir más después`);
     starting = photos; sizes = []; variant = 0;
     const many = photos.length > MAX_PAGES, turn = ++asked;
     $('n-mode').value = localStorage.getItem('layout-mode') ?? 'auto';
@@ -139,7 +140,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     if (many && $('n-mode').value === 'one') $('n-mode').value = 'auto';
     $('n-mode').parentElement.hidden = photos.length < 2;
     $('n-again').hidden = true;
-    $('n-name').value = `Layout ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'long' })}`;
+    $('n-name').value = tr`Layout ${new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long' })}`;
     $('n-format').value = localStorage.getItem('layout-format') ?? 'post';
     if ($('n-format').selectedIndex < 0) $('n-format').value = 'post';
     $('n-format').onchange();
@@ -150,7 +151,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     $('n-name').select();
     reading = Promise.all(photos.map(natural)).then((all) => { if (turn === asked) { sizes = all; plan(); } }, (e) => { if (turn === asked) $('n-status').textContent = e.message; });
   }
-  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(`No puedo leer ${p.name}`)); i.src = src(p, 'thumb'); });
+  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(tr`No puedo leer ${p.name}`)); i.src = src(p, 'thumb'); });
   $('n-form').onsubmit = async (e) => {
     e.preventDefault();
     if ($('n-save').disabled) return;
@@ -177,8 +178,8 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     await read();
     const now = editor.current(), l = layouts.find((x) => x.id === now.id);
     if (!now.idle) return;
-    if (!l) { await list(); say('El layout abierto se ha borrado en otro dispositivo'); }
-    else if (l.rev > now.rev) { editor.open(l); editor.say('Actualizado con los cambios del otro dispositivo'); }
+    if (!l) { await list(); say(tr('El layout abierto se ha borrado en otro dispositivo')); }
+    else if (l.rev > now.rev) { editor.open(l); editor.say(tr('Actualizado con los cambios del otro dispositivo')); }
     else editor.refresh();
   }
   return {

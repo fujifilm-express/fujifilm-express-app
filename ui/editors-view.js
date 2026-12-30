@@ -1,4 +1,5 @@
 // Puente con Lightroom y Capture One: enviarles fotos y recoger lo que exportan.
+import { tr } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const EDITOR = 'editor', SAVE = 'sendXmp', EVERY = 10000;
@@ -9,7 +10,7 @@ export function setupEditors({ api, state, pick, reload, say }) {
   const open = (photos) => {
     sending = photos;
     const raws = photos.filter((p) => p.formats.includes('RAF')).length;
-    $('d-title').textContent = photos.length === 1 ? `Enviar ${photos[0].name}` : `Enviar ${photos.length} fotos`;
+    $('d-title').textContent = photos.length === 1 ? tr`Enviar ${photos[0].name}` : tr`Enviar ${photos.length} fotos`;
     $('d-editor').replaceChildren(...editors.map((e) => new Option(e.name, e.id)));
     const last = localStorage.getItem(EDITOR);
     if (editors.some((e) => e.id === last)) $('d-editor').value = last;
@@ -31,8 +32,8 @@ export function setupEditors({ api, state, pick, reload, say }) {
     try {
       const r = await api('/api/send', { root: state.root, photos: sending.map((p) => p.id), editor: $('d-editor').value, xmp: $('d-xmp').checked });
       if (r.written) await reload();
-      if (r.errors.length) $('d-status').textContent = `No he enviado nada: ${plural(r.errors.length, 'XMP no se ha podido', 'XMP no se han podido')} guardar. ${r.errors[0]}`;
-      else { $('sender').close(); say(`${plural(r.sent, 'foto enviada', 'fotos enviadas')} a ${name}`); }
+      if (r.errors.length) $('d-status').textContent = tr`No he enviado nada: ${plural(r.errors.length, tr('XMP no se ha podido'), tr('XMP no se han podido'))} guardar. ${r.errors[0]}`;
+      else { $('sender').close(); say(tr`${plural(r.sent, tr('foto enviada'), tr('fotos enviadas'))} a ${name}`); }
     } catch (err) { $('d-status').textContent = err.message; }
     $('d-send').disabled = false;
   };
@@ -51,7 +52,7 @@ export function setupEditors({ api, state, pick, reload, say }) {
       waiting = (await api('/api/edited/check', {})).changed || waiting;
       failed = '';
     } catch (e) {
-      if (e.message !== failed) say(`Carpeta de fotos editadas: ${e.message}`); // una vez, no cada diez segundos
+      if (e.message !== failed) say(tr`Carpeta de fotos editadas: ${e.message}`); // una vez, no cada diez segundos
       failed = e.message;
     }
     if (waiting && !state.scanning && !document.querySelector('dialog[open]')) { waiting = false; await reload(); }
@@ -72,9 +73,9 @@ export function setupEditors({ api, state, pick, reload, say }) {
 /** Lo que cambia en la barra lateral con cada carga. */
 export function drawEdited(state) {
   const n = state.photos.filter((p) => p.edited).length;
-  $('ed-info').textContent = state.edited ? `${state.edited.split(/[\\/]/).filter(Boolean).at(-1)} · ${plural(n, 'foto', 'fotos')}` : 'Los JPEG que exporta tu editor.';
+  $('ed-info').textContent = state.edited ? `${state.edited.split(/[\\/]/).filter(Boolean).at(-1)} · ${plural(n, tr('foto'), tr('fotos'))}` : tr('Los JPEG que exporta tu editor.');
   $('ed-info').title = state.edited || '';
-  $('ed-pick').textContent = state.edited ? 'Cambiar' : 'Elegir…';
+  $('ed-pick').textContent = state.edited ? tr('Cambiar') : tr('Elegir…');
   $('ed-clear').hidden = !state.edited;
   $('f-edited').parentElement.hidden = !state.edited;
 }

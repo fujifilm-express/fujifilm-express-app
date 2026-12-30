@@ -1,8 +1,9 @@
 // Ajuste por color: tono, saturación y luz de cada familia. crates/engine/src/mix.rs hace las mismas cuentas al exportar.
+import { tr } from './i18n.js';
 /** Cada color, dónde está su centro en la rueda (de 0 a 6) y cómo se enseña. */
 export const COLORS = [
-  ['red', 0, 'Rojos', '#e0383e'], ['orange', 0.5, 'Naranjas', '#e8893a'], ['yellow', 1, 'Amarillos', '#e3cf3f'], ['green', 2, 'Verdes', '#4fae4a'],
-  ['aqua', 3, 'Turquesas', '#3fb8b4'], ['blue', 3.9, 'Azules', '#3f74dd'], ['purple', 4.6, 'Morados', '#8a55d6'], ['magenta', 5.3, 'Magentas', '#d64fb0'],
+  ['red', 0, tr('Rojos'), '#e0383e'], ['orange', 0.5, tr('Naranjas'), '#e8893a'], ['yellow', 1, tr('Amarillos'), '#e3cf3f'], ['green', 2, tr('Verdes'), '#4fae4a'],
+  ['aqua', 3, tr('Turquesas'), '#3fb8b4'], ['blue', 3.9, tr('Azules'), '#3f74dd'], ['purple', 4.6, tr('Morados'), '#8a55d6'], ['magenta', 5.3, tr('Magentas'), '#d64fb0'],
 ];
 const STEPS = 1536; // tonos distintos: 256 en cada sexto de la rueda
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -10,7 +11,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /** Valida los ajustes: por color, [tono, saturación, luz] de −100 a 100. Null si no cambia nada. */
 export function cleanMix(input) {
   if (input === undefined || input === null) return null;
-  const bad = () => new Error('Retoque no válido'), out = {};
+  const bad = () => new Error(tr('Retoque no válido')), out = {};
   if (typeof input !== 'object' || Array.isArray(input)) throw bad();
   for (const [key] of COLORS) {
     const v = input[key];

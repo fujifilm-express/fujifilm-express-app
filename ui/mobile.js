@@ -1,3 +1,4 @@
+import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { setupIcons } from './icons.js';
 import { defaults, parseRecipeText } from './options.js';
 import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf } from './filter.js';
@@ -12,16 +13,18 @@ setupIcons();
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
+setupLanguage($('f-lang'));
 const state = { photos: [], recipes: [], slots: [], albums: [], shown: [], current: -1, tab: 'photos', slot: null, series: new Map() };
 const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
-const plural = (n, one, many) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 
 async function request(url, options, read) {
   let res, data;
   try {
     res = await fetch(url, options);
     data = await (res.ok ? read(res) : res.json());
-  } catch { throw new Error('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.'); }
+  } catch { throw new Error(tr('No llego al ordenador. Comprueba que la app sigue abierta y que estás en la misma wifi.')); }
+  localized(data);
   if (res.status === 401) showPair();
   if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
   return data;
@@ -60,10 +63,10 @@ async function load() {
   Object.assign(state, await api('/api/photos'));
   state.families = families(state.recipes, state.photos);
   $('app').hidden = $('nav').hidden = false;
-  choices('f-album', 'Todos', state.albums.map((a) => [a.name, a.id]));
-  const tags = [...new Set(state.photos.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, 'es'));
-  choices('f-tag', 'Todas', tags.map((t) => [t, t]));
-  choices('f-recipe', 'Todas', state.families.filter((f) => f.count).map((f) => [f.name, f.versions[0].id]));
+  choices('f-album', tr('Todos'), state.albums.map((a) => [a.name, a.id]));
+  const tags = [...new Set(state.photos.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, locale));
+  choices('f-tag', tr('Todas'), tags.map((t) => [t, t]));
+  choices('f-recipe', tr('Todas'), state.families.filter((f) => f.count).map((f) => [f.name, f.versions[0].id]));
   $('tag-names').replaceChildren(...tags.map((t) => new Option(t)));
   drawSlots();
   drawRecipes();
@@ -93,9 +96,9 @@ function drawGrid() {
   const ctx = { recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) };
   state.shown = sortByDate(state.photos.filter((p) => matches(p, c, ctx)), $('sort').value === 'old');
   const active = FILTERS.slice(1).filter((id) => $(id).value).length;
-  $('open-filters').textContent = active ? `Filtros (${active})` : 'Filtros';
+  $('open-filters').textContent = active ? tr`Filtros (${active})` : tr('Filtros');
   $('open-filters').className = active ? 'on' : '';
-  $('count').textContent = state.shown.length === state.photos.length ? plural(state.photos.length, 'foto', 'fotos') : `${state.shown.length} de ${state.photos.length} fotos`;
+  $('count').textContent = state.shown.length === state.photos.length ? plural(state.photos.length, tr('foto'), tr('fotos')) : tr`${state.shown.length} de ${state.photos.length} fotos`;
   group();
   const cells = [];
   let last;
@@ -103,18 +106,18 @@ function drawGrid() {
     const pile = state.series.get(p.id);
     if (pile && pile[0] !== p) return;
     const day = dayOf(p);
-    if (day !== last || !i) { const h = el('h2', 'day', day ? dayLabel(day) : 'Sin fecha'); if (day) h.dataset.day = day; cells.push(h); last = day; }
+    if (day !== last || !i) { const h = el('h2', 'day', day ? dayLabel(day) : tr('Sin fecha')); if (day) h.dataset.day = day; cells.push(h); last = day; }
     if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
     const b = el('button', 'cell' + (p.rating < 0 ? ' rejected' : ''));
     b.dataset.id = pile ? pile[0].id : p.id;
-    b.setAttribute('aria-label', `${pile ? `Serie de ${pile.length}, ` : ''}${p.name}${p.rating > 0 ? `, ${plural(p.rating, 'estrella', 'estrellas')}` : p.rating < 0 ? ', descartada' : ''}`);
+    b.setAttribute('aria-label', `${pile ? tr`Serie de ${pile.length}, ` : ''}${p.name}${p.rating > 0 ? `, ${plural(p.rating, tr('estrella'), tr('estrellas'))}` : p.rating < 0 ? tr(', descartada') : ''}`);
     b.append(Object.assign(el('img'), { loading: 'lazy', alt: '', src: src(p, 'thumb') }));
     if (p.rating) b.append(el('span', '', p.rating > 0 ? '★'.repeat(p.rating) : '✕'));
     if (pile) b.append(el('b', '', String(pile.length)));
     b.onclick = () => (picked ? pick(p.id) : openViewer(i));
     cells.push(b);
   });
-  if (!cells.length) cells.push(el('p', 'empty', !state.open ? 'Abre una carpeta de fotos en el ordenador y vuelve a esta pantalla.' : state.photos.length ? 'Ninguna foto coincide con los filtros.' : 'La carpeta abierta en el ordenador no tiene fotos.'));
+  if (!cells.length) cells.push(el('p', 'empty', !state.open ? tr('Abre una carpeta de fotos en el ordenador y vuelve a esta pantalla.') : state.photos.length ? tr('Ninguna foto coincide con los filtros.') : tr('La carpeta abierta en el ordenador no tiene fotos.')));
   $('grid').replaceChildren(...cells);
   drawPicked();
 }
@@ -132,14 +135,14 @@ function drawPicked() {
     if (n < 0) delete c.dataset.pick; else c.dataset.pick = n + 1;
     if (picked) c.setAttribute('aria-pressed', n >= 0); else c.removeAttribute('aria-pressed');
   }
-  $('pick-count').textContent = picked?.length ? plural(picked.length, 'foto', 'fotos') : 'Toca las fotos';
+  $('pick-count').textContent = picked?.length ? plural(picked.length, tr('foto'), tr('fotos')) : tr('Toca las fotos');
   $('pick-go').disabled = !picked?.length || picked.length > CANVAS;
   $('pick-layout').disabled = !picked?.length;
 }
 function pick(id) {
   if (picked.includes(id)) picked = picked.filter((x) => x !== id);
   else if (picked.length < MOST) picked.push(id);
-  else return say(`Un layout tiene como mucho ${MOST} páginas`);
+  else return say(tr`Un layout tiene como mucho ${MOST} páginas`);
   drawPicked();
 }
 /** Al empezar o dejar de elegir, las series se abren o se recogen sin perder el sitio de la galería. */
@@ -203,21 +206,21 @@ function drawViewer() {
   if ($('v-img').getAttribute('src') !== src(p, 'large')) $('v-img').src = src(p, 'large');
   $('v-img').alt = p.name;
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
-  $('v-name').textContent = `${p.name} · ${state.current + 1} de ${state.shown.length}`;
-  $('v-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : 'Sin fecha';
+  $('v-name').textContent = tr`${p.name} · ${state.current + 1} de ${state.shown.length}`;
+  $('v-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : tr('Sin fecha');
   $('v-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('v-warn').textContent = p.warnings.join(' · ');
-  $('v-recipe').textContent = r?.name ?? 'Sin datos de receta';
+  $('v-recipe').textContent = r?.name ?? tr('Sin datos de receta');
   drawSettings($('v-settings'), r?.settings);
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
-  chips($('v-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
-  $('v-album').replaceChildren(new Option('Añadir a un álbum…', ''), ...state.albums.filter((a) => !a.rule && !p.albums.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option('Nuevo álbum…', 'new'));
-  chips($('v-tags'), p.tags, 'la etiqueta', guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
+  chips($('v-albums'), mine.map((a) => a.name), tr('del álbum'), guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
+  $('v-album').replaceChildren(new Option(tr('Añadir a un álbum…'), ''), ...state.albums.filter((a) => !a.rule && !p.albums.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option(tr('Nuevo álbum…'), 'new'));
+  chips($('v-tags'), p.tags, tr('la etiqueta'), guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
   drawSeries(p);
   $('v-stars').replaceChildren(...[-1, 1, 2, 3, 4, 5].map((n) => {
     const on = n > 0 ? p.rating >= n : p.rating === -1;
     const b = el('button', (n < 0 ? 'no' : '') + (on ? ' on' : ''), n > 0 ? '★' : '✕');
-    b.setAttribute('aria-label', n > 0 ? plural(n, 'estrella', 'estrellas') : 'Descartar');
+    b.setAttribute('aria-label', n > 0 ? plural(n, tr('estrella'), tr('estrellas')) : tr('Descartar'));
     b.setAttribute('aria-pressed', on);
     b.onclick = guard(async () => {
       const rating = p.rating === n ? 0 : n;
@@ -238,7 +241,7 @@ function drawSeries(p) {
   if (!series) return $('v-strip').replaceChildren();
   $('v-strip').replaceChildren(...series.map((x, n) => {
     const b = el('button', x.rating < 0 ? 'rejected' : '');
-    b.setAttribute('aria-label', `${n + 1} de ${series.length}, ${x.name}`);
+    b.setAttribute('aria-label', tr`${n + 1} de ${series.length}, ${x.name}`);
     b.setAttribute('aria-pressed', x === p);
     b.append(Object.assign(el('img'), { alt: '', src: src(x, 'thumb') }));
     if (x.rating > 0) b.append(el('span', '', `${x.rating}★`));
@@ -279,13 +282,13 @@ $('v-keep').onclick = async () => {
     const at = state.shown.findIndex((x) => x.id === p.id);
     if (at >= 0) state.current = at;
     drawViewer();
-    say(back.error ?? 'Deshecho');
+    say(back.error ?? tr('Deshecho'));
   };
-  say(error ?? `${p.name}: ${plural(n, 'descartada', 'descartadas')}${stay ? `, ${stay} con estrellas ${stay === 1 ? 'se queda' : 'se quedan'}` : ''}`, done.length ? undo : null);
+  say(error ?? `${p.name}: ${plural(n, tr('descartada'), tr('descartadas'))}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`, done.length ? undo : null);
 };
 
 function step(n) {
-  if (!state.shown[state.current + n]) return say(n > 0 ? 'Es la última foto' : 'Es la primera foto');
+  if (!state.shown[state.current + n]) return say(n > 0 ? tr('Es la última foto') : tr('Es la primera foto'));
   state.current += n;
   drawViewer();
 }
@@ -319,7 +322,7 @@ $('v-album').onchange = guard(async () => {
   let id = $('v-album').value;
   $('v-album').value = '';
   if (id === 'new') {
-    const name = prompt('Nombre del álbum');
+    const name = prompt(tr('Nombre del álbum'));
     if (!name?.trim()) return;
     ({ id } = await api('/api/albums', { name }));
   }
@@ -341,11 +344,11 @@ async function makeCanvas(items, canvas) {
   await request(url, undefined, (r) => r.blob());
   if (!$('canvas').open) return { message: '' };
   $('k-img').src = $('k-download').href = url; // la dirección real, no un blob: así funciona «Guardar en Fotos»
-  $('k-download').download = `${items[0].photo.name}${items.length > 1 ? `_${items.length}fotos` : ''}_${canvas.w}x${canvas.h}.jpg`;
+  $('k-download').download = `${items[0].photo.name}${items.length > 1 ? tr`_${items.length}fotos` : ''}_${canvas.w}x${canvas.h}.jpg`;
   $('result').showModal();
   return { message: '' };
 }
-const openLayout = (photos) => openCanvas({ photos, single: true, url: (p) => src(p, 'large'), save: makeCanvas, action: 'Crear JPEG' });
+const openLayout = (photos) => openCanvas({ photos, single: true, url: (p) => src(p, 'large'), save: makeCanvas, action: tr('Crear JPEG') });
 $('v-canvas').onclick = () => openLayout([state.shown[state.current]]);
 $('k-close').onclick = () => $('result').close();
 
@@ -374,23 +377,23 @@ async function makePages({ id, name, doc, photo }) {
   const job = making = {}, stamp = Date.now(), total = doc.pages; // el sello evita ver un JPEG anterior de la misma página
   const empty = doc.items.filter(isHole).length, gone = doc.items.filter((i) => i.photo && (!photo(i.photo) || photo(i.photo).missing)).length;
   $('g-title').textContent = name;
-  $('g-warn').textContent = [empty && `${plural(empty, 'marco vacío', 'marcos vacíos')}: en el JPEG se verá el fondo.`, gone && `El ordenador no encuentra ${plural(gone, 'foto', 'fotos')}.`].filter(Boolean).join(' ');
+  $('g-warn').textContent = [empty && tr`${plural(empty, tr('marco vacío'), tr('marcos vacíos'))}: en el JPEG se verá el fondo.`, gone && tr`El ordenador no encuentra ${plural(gone, tr('foto'), tr('fotos'))}.`].filter(Boolean).join(' ');
   $('g-pages').replaceChildren();
   $('ready').showModal();
   let made = 0;
   const failed = [];
   for (let page = 0; page < total; page++) {
     if (making !== job) return;
-    $('g-status').textContent = `Creando la página ${page + 1} de ${total}…`;
+    $('g-status').textContent = tr`Creando la página ${page + 1} de ${total}…`;
     const url = `/layout?id=${id}&page=${page}&v=${stamp}`;
-    try { await request(url, undefined, (r) => r.blob()); } catch (e) { failed.push(`Página ${page + 1}: ${e.message}`); continue; }
+    try { await request(url, undefined, (r) => r.blob()); } catch (e) { failed.push(tr`Página ${page + 1}: ${e.message}`); continue; }
     if (making !== job) return;
     const box = el('figure'), number = String(page + 1).padStart(2, '0');
-    box.append(Object.assign(new Image(), { src: url, alt: `Página ${page + 1}` }), Object.assign(el('a', 'main', total > 1 ? `Descargar la página ${page + 1}` : 'Descargar JPEG'), { href: url, download: `${name.replace(/[\\/:*?"<>|]/g, '-')}${total > 1 ? `_${number}` : ''}.jpg` }));
+    box.append(Object.assign(new Image(), { src: url, alt: tr`Página ${page + 1}` }), Object.assign(el('a', 'main', total > 1 ? tr`Descargar la página ${page + 1}` : tr('Descargar JPEG')), { href: url, download: `${name.replace(/[\\/:*?"<>|]/g, '-')}${total > 1 ? `_${number}` : ''}.jpg` }));
     $('g-pages').append(box);
     made++;
   }
-  $('g-status').textContent = [failed.length || total > 1 ? `${made} de ${plural(total, 'página lista', 'páginas listas')}.` : '', ...failed].filter(Boolean).join(' ');
+  $('g-status').textContent = [failed.length || total > 1 ? tr`${made} de ${plural(total, tr('página lista'), tr('páginas listas'))}.` : '', ...failed].filter(Boolean).join(' ');
 }
 $('g-close').onclick = () => $('ready').close();
 $('ready').onclose = () => { making = null; };
@@ -406,19 +409,19 @@ function drawSlots() {
     return b;
   }));
   const s = at(state.slot);
-  $('slot-name').textContent = s ? slotName(s, state.recipes) : 'Sin receta. Asígnala en el ordenador.';
+  $('slot-name').textContent = s ? slotName(s, state.recipes) : tr('Sin receta. Asígnala en el ordenador.');
   drawSettings($('slot-settings'), s?.settings);
 }
 
 function drawRecipes() {
   $('recipes').replaceChildren(...state.recipes.map((r) => {
     const b = el('button', 'row');
-    b.append(el('span', '', versionName(state.families, r)), el('span', '', r.count ? plural(r.count, 'foto', 'fotos') : 'sin fotos'));
+    b.append(el('span', '', versionName(state.families, r)), el('span', '', r.count ? plural(r.count, tr('foto'), tr('fotos')) : tr('sin fotos')));
     b.onclick = () => {
       $('r-name').textContent = r.name;
       drawSettings($('r-settings'), r.settings);
       $('r-photos').hidden = !r.count;
-      $('r-photos').textContent = `Ver ${plural(r.count, 'foto', 'fotos')}`;
+      $('r-photos').textContent = tr`Ver ${plural(r.count, tr('foto'), tr('fotos'))}`;
       $('r-photos').onclick = () => { clearFilters(); $('f-recipe').value = r.id; $('recipe').close(); drawGrid(); showTab('photos'); };
       $('r-base').onclick = () => { $('recipe').close(); openEditor(r.settings); };
       $('recipe').showModal();
@@ -438,7 +441,7 @@ $('e-fields').onchange = () => syncForm($('e-fields'));
 $('e-parse').onclick = () => {
   const { settings, recognized, missing } = parseRecipeText($('e-text').value);
   if (recognized) fillForm($('e-fields'), settings);
-  $('e-status').textContent = !recognized ? 'No reconozco ningún ajuste en ese texto.' : missing.length ? `Revisa lo que no venía en el texto: ${missing.join(', ')}` : 'Todo reconocido. Revísalo y ponle nombre.';
+  $('e-status').textContent = !recognized ? tr('No reconozco ningún ajuste en ese texto.') : missing.length ? tr`Revisa lo que no venía en el texto: ${missing.join(', ')}` : tr('Todo reconocido. Revísalo y ponle nombre.');
 };
 $('e-form').onsubmit = async (e) => {
   e.preventDefault();
@@ -446,7 +449,7 @@ $('e-form').onsubmit = async (e) => {
     await api('/api/recipes', { name: $('e-name').value, settings: readForm($('e-fields')) });
     $('editor').close();
     await load();
-    say('Receta guardada');
+    say(tr('Receta guardada'));
   } catch (err) { $('e-status').textContent = err.message; $('e-status').scrollIntoView({ block: 'center' }); }
 };
 

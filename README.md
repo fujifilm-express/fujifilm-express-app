@@ -2,6 +2,8 @@
 
 # Fujifilm Express
 
+[English](README.en.md)
+
 Aplicación de Windows para fotógrafos que usan una Fujifilm X-T4. Lee la receta de cada foto, organiza la colección y ayuda en la selección, sin modificar nunca los originales.
 
 ## Instalar
@@ -19,6 +21,8 @@ La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LO
 La app guarda una copia al día en la carpeta `backups`, y antes de estrenar versión. Conserva las 14 últimas y una por mes. En **Copias de seguridad**, dentro del menú de la carpeta, se puede volver a una y elegir otra carpeta donde guardarlas también. Si la biblioteca se daña, la app vuelve sola a la última copia buena. Las fotos no van en estas copias.
 
 ## Qué hace
+
+La app está en español y en inglés. Usa el idioma de Windows, y se cambia en el botón de la versión, arriba a la derecha; en el móvil, en **Filtros**.
 
 La app se divide en cinco secciones: **Biblioteca** (ver, elegir, organizar y retocar), **Recetas**, **Cámara** (importar, C1–C7, recetas por USB y X RAW Studio), **Layouts** y **Estadísticas**.
 

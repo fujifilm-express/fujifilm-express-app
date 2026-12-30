@@ -1,4 +1,5 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
+import { locale, tr } from './i18n.js';
 import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { dayOf, matches, shortDay, sortByDate, timeOf } from './filter.js';
 import { iconButton } from './icons.js';
@@ -23,7 +24,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const image = (n) => $('y-paper').children[n]?.querySelector('img');
 
   // --- Guardado: solo, poco después de cada cambio.
-  function save() { dirty = true; say('Guardando…'); clearTimeout(timer); timer = setTimeout(flush, 400); }
+  function save() { dirty = true; say(tr('Guardando…')); clearTimeout(timer); timer = setTimeout(flush, 400); }
   /** Guarda lo pendiente. Devuelve si todo está a salvo. */
   function flush() {
     clearTimeout(timer);
@@ -31,19 +32,19 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       if (!dirty) return true;
       dirty = false;
       try {
-        try { ({ rev } = await api('/api/layouts', { id, rev, name, doc })); if (!dirty) say('Guardado'); }
+        try { ({ rev } = await api('/api/layouts', { id, rev, name, doc })); if (!dirty) say(tr('Guardado')); }
         catch (e) {
           if (e.status !== 409) throw e;
           // Se ha cambiado o borrado en otro dispositivo: no se pisa, y lo de aquí sigue en una copia.
-          const copy = `${name.slice(0, 72)} (copia)`;
+          const copy = tr`${name.slice(0, 72)} (copia)`;
           ({ id, rev } = await api('/api/layouts', { name: copy, doc }));
           name = $('y-name').value = copy;
-          say(`Este layout se ha cambiado en otro dispositivo. Lo tuyo está en «${copy}».`);
+          say(tr`Este layout se ha cambiado en otro dispositivo. Lo tuyo está en «${copy}».`);
         }
         return true;
       } catch (e) {
         dirty = true;
-        say(`Sin guardar: ${e.message}`);
+        say(tr`Sin guardar: ${e.message}`);
         clearTimeout(timer);
         timer = setTimeout(flush, 5000); // la wifi del móvil puede volver sola
         return false;
@@ -53,7 +54,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
   async function leave() {
     if (await flush()) return true;
-    if (!confirm('Los últimos cambios no se han podido guardar. ¿Salir y perderlos?')) return false;
+    if (!confirm(tr('Los últimos cambios no se han podido guardar. ¿Salir y perderlos?'))) return false;
     dirty = false;
     return true;
   }
@@ -75,7 +76,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   // --- Dibujo
   const chosen = el('div', 'chosen');
   chosen.append(...SIDES.map((s) => { const h = el('b'); h.dataset.side = s; return h; }));
-  const grip = Object.assign(el('span', 'grip', '⇄'), { title: 'Arrastra a otro marco para cambiar las fotos de sitio' });
+  const grip = Object.assign(el('span', 'grip', '⇄'), { title: tr('Arrastra a otro marco para cambiar las fotos de sitio') });
   chosen.append(grip);
   $('y-over').append(chosen);
   function draw() {
@@ -111,7 +112,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const list = [];
     for (let p = 0; p < doc.pages; p++) {
       const box = Object.assign(el('div'), { style: `width:${doc.w * scale}px` });
-      const pick = Object.assign(el('button', '', `Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; draw(); revealPage(); } });
+      const pick = Object.assign(el('button', '', tr`Página ${p + 1}`), { onclick: () => { page = p; sel = null; inside = false; draw(); revealPage(); } });
       pick.setAttribute('aria-pressed', p === page);
       box.append(pick);
       list.push(box);
@@ -119,7 +120,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-pages').replaceChildren(...list);
     $('y-add').disabled = doc.pages >= MAX_PAGES;
   }
-  const percent = (v, none) => (v ? `${v.toLocaleString('es', { maximumFractionDigits: 1 })} %` : none);
+  const percent = (v, none) => (v ? `${v.toLocaleString(locale, { maximumFractionDigits: 1 })} %` : none);
   function drawPanel() {
     const i = sel === null ? null : item(), has = !!(i?.photo && photo(i.photo));
     $('y-before').disabled = !movePage(doc, page, -1); $('y-after').disabled = !movePage(doc, page, 1);
@@ -128,14 +129,14 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     $('y-page-delete').disabled = doc.pages === 1 && !doc.items.length;
     $('y-undo').disabled = !undo.length; $('y-redo').disabled = !redo.length;
     $('y-frame').hidden = !i;
-    $('y-page-title').textContent = `Página ${page + 1}`;
+    $('y-page-title').textContent = tr`Página ${page + 1}`;
     $('y-margin').value = doc.margin; $('y-gap').value = doc.gap;
-    $('y-margin-value').textContent = percent(doc.margin, 'Sin margen');
-    $('y-gap-value').textContent = percent(doc.gap, 'Juntas');
+    $('y-margin-value').textContent = percent(doc.margin, tr('Sin margen'));
+    $('y-gap-value').textContent = percent(doc.gap, tr('Juntas'));
     $('y-color').value = doc.background;
     $('y-safe').parentElement.hidden = doc.w * 16 !== doc.h * 9;
     if (i) {
-      $('y-frame-title').textContent = isText(i) ? 'Texto' : has ? photo(i.photo).name : 'Marco vacío';
+      $('y-frame-title').textContent = isText(i) ? tr('Texto') : has ? photo(i.photo).name : tr('Marco vacío');
       for (const b of ['y-inside', 'y-center', 'y-whole', 'y-shape']) $(b).hidden = !has;
       $('y-empty').hidden = !i.photo;
       $('y-fill').hidden = isText(i);
@@ -146,13 +147,13 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       $('y-front').disabled = sel === doc.items.length - 1; $('y-back-one').disabled = sel === 0;
     }
     type.draw(doc);
-    $('y-hint').textContent = i && isText(i) ? (finger ? 'Pellizca para cambiar el tamaño.' : '') : finger
-      ? inside ? 'Arrastra y pellizca la foto.'
-        : i ? has ? 'Arrastra para mover, pellizca para el tamaño.' : 'Toca una foto para ponerla aquí.'
-          : doc.items.length ? 'Toca un marco o una foto.' : 'Elige una plantilla en Página.'
-      : inside ? 'Arrastra la foto; la rueda la acerca. Esc para terminar.'
-        : i ? 'Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.'
-          : doc.items.length ? '' : 'Elige una plantilla o arrastra una foto.';
+    $('y-hint').textContent = i && isText(i) ? (finger ? tr('Pellizca para cambiar el tamaño.') : '') : finger
+      ? inside ? tr('Arrastra y pellizca la foto.')
+        : i ? has ? tr('Arrastra para mover, pellizca para el tamaño.') : tr('Toca una foto para ponerla aquí.')
+          : doc.items.length ? tr('Toca un marco o una foto.') : tr('Elige una plantilla en Página.')
+      : inside ? tr('Arrastra la foto; la rueda la acerca. Esc para terminar.')
+        : i ? tr('Doble clic para encuadrar. Con Mayús, el borde no arrastra al vecino.')
+          : doc.items.length ? '' : tr('Elige una plantilla o arrastra una foto.');
     markUsed();
   }
   function markUsed() {
@@ -161,7 +162,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
 
   // --- Fotos
-  const natural = async (p) => { const i = new Image(); i.src = src(p, kind); try { await i.decode(); } catch { throw new Error(`No puedo leer ${p.name}`); } return [i.naturalWidth, i.naturalHeight]; };
+  const natural = async (p) => { const i = new Image(); i.src = src(p, kind); try { await i.decode(); } catch { throw new Error(tr`No puedo leer ${p.name}`); } return [i.naturalWidth, i.naturalHeight]; };
   const nextEmpty = () => {
     const free = doc.items.map((i, n) => [i, n]).filter(([i]) => isHole(i)).sort(([a], [b]) => pageOf(doc, a) - pageOf(doc, b));
     return (free.find(([i]) => pageOf(doc, i) >= page) ?? free[0])?.[1] ?? null;
@@ -209,7 +210,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
   function thumb(p) {
     const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
-    b.title = [p.name, p.formats.join(' + '), p.edited && 'editada', timeOf(p)].filter(Boolean).join(' · '); b.dataset.id = p.id;
+    b.title = [p.name, p.formats.join(' + '), p.edited && tr('editada'), timeOf(p)].filter(Boolean).join(' · '); b.dataset.id = p.id;
     b.append(img);
     // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
     // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.
@@ -224,7 +225,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const cells = [];
     for (const end = Math.min(found.length, loaded + TRAY); loaded < end; loaded++) {
       const p = found[loaded], d = dayOf(p);
-      if (!loaded || dayOf(found[loaded - 1]) !== d) cells.push(el('span', 'when', d ? shortDay(d) : 'Sin fecha'));
+      if (!loaded || dayOf(found[loaded - 1]) !== d) cells.push(el('span', 'when', d ? shortDay(d) : tr('Sin fecha')));
       cells.push(thumb(p));
     }
     $('y-photos').append(...cells);
@@ -235,10 +236,10 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     found = sought(); loaded = 0;
     $('y-photos').replaceChildren();
     more();
-    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? 'Ninguna foto coincide.' : 'Abre antes una carpeta en la Biblioteca.'));
-    $('y-day').textContent = day ? shortDay(day) : 'Día';
+    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? tr('Ninguna foto coincide.') : tr('Abre antes una carpeta en la Biblioteca.')));
+    $('y-day').textContent = day ? shortDay(day) : tr('Día');
     $('y-day').setAttribute('aria-pressed', !!day);
-    $('y-count').textContent = `${found.length.toLocaleString('es')} ${found.length === 1 ? 'foto' : 'fotos'}`;
+    $('y-count').textContent = `${found.length.toLocaleString(locale)} ${found.length === 1 ? tr('foto') : tr('fotos')}`;
     $('y-clear').hidden = !day && !['y-text', 'y-format', 'y-rating', 'y-album'].some((k) => $(k).value.trim());
     drawPanel();
   }
@@ -450,7 +451,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     doc = removePage(doc, page);
     page = Math.min(page, doc.pages - 1); sel = null; inside = false;
     commit(); revealPage();
-    say(only ? 'Página vaciada. Puedes deshacerlo.' : `Página ${n} borrada. Puedes deshacerlo.`);
+    say(only ? tr('Página vaciada. Puedes deshacerlo.') : tr`Página ${n} borrada. Puedes deshacerlo.`);
   };
   $('y-page-copy').onclick = pages(() => copyPage(doc, page));
   $('y-hole').onclick = () => {
@@ -468,7 +469,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
       doc = r.doc;
       sel = null; inside = false;
       commit();
-      if (r.left) say(`${r.left === 1 ? 'Una foto no cabe' : `${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? 'ha salido' : 'han salido'} de la página. Puedes deshacerlo.`);
+      if (r.left) say(tr`${r.left === 1 ? tr('Una foto no cabe') : tr`${r.left} fotos no caben`} en esta plantilla y ${r.left === 1 ? tr('ha salido') : tr('han salido')} de la página. Puedes deshacerlo.`);
     } catch (e) { say(e.message); }
   }
   $('y-templates').append(...TEMPLATES.map((t) => {
@@ -480,40 +481,40 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     b.append(view);
     return b;
   }));
-  $('y-templates').children[TEMPLATES.findIndex((t) => t.pages > 1)].before(el('span', 'dim', 'Collage en varias páginas'));
+  $('y-templates').children[TEMPLATES.findIndex((t) => t.pages > 1)].before(el('span', 'dim', tr('Collage en varias páginas')));
   // Plantillas propias: están en la biblioteca, así que valen para todos los layouts y también en el móvil.
   function drawOwn() {
     $('y-own').replaceChildren(...templates().map((t) => {
       const k = 40 / t.doc.h, box = el('span', 'own'), view = Object.assign(el('span', 'mini'), { style: `width:${t.doc.w * t.doc.pages * k}px` });
       const use = Object.assign(el('button'), { type: 'button', title: t.name, onclick: () => useTemplate(() => applyOwn(doc, page, t.doc)) });
-      use.setAttribute('aria-label', `Plantilla ${t.name}`);
+      use.setAttribute('aria-label', tr`Plantilla ${t.name}`);
       view.append(...t.doc.items.map((i) => Object.assign(el('i', isText(i) ? 'words' : ''), { style: `left:${i.x * k}px;top:${i.y * k}px;width:${i.w * k}px;height:${i.h * k}px` })));
       for (let p = 1; p < t.doc.pages; p++) view.append(Object.assign(el('u'), { style: `left:${p * t.doc.w * k}px` }));
       use.append(view);
       const x = Object.assign(el('button', 'x', '✕'), { type: 'button', onclick: safely(async () => {
-        if (!confirm(`¿Borrar la plantilla «${t.name}»? Los layouts en los que la has usado no cambian.`)) return;
+        if (!confirm(tr`¿Borrar la plantilla «${t.name}»? Los layouts en los que la has usado no cambian.`)) return;
         await api('/api/templates/delete', { id: t.id });
         await reread(); drawOwn();
       }) });
-      x.setAttribute('aria-label', `Borrar la plantilla ${t.name}`);
+      x.setAttribute('aria-label', tr`Borrar la plantilla ${t.name}`);
       box.append(use, x);
       return box;
     }));
   }
   const keep = Object.assign(el('dialog', 'modal'), { id: 'y-keep-as' }), form = el('form'), called = Object.assign(el('input'), { maxLength: 80, required: true }), told = el('p', 'warn');
   {
-    const bar = el('div', 'bar'), label = el('label', '', 'Nombre'), shut = iconButton('close', 'Cerrar', () => keep.close());
+    const bar = el('div', 'bar'), label = el('label', '', tr('Nombre')), shut = iconButton('close', tr('Cerrar'), () => keep.close());
     told.setAttribute('role', 'alert');
-    bar.append(el('h2', '', 'Guardar como plantilla'), shut);
+    bar.append(el('h2', '', tr('Guardar como plantilla')), shut);
     label.append(called);
-    form.append(bar, label, el('p', 'dim', 'Guarda los marcos y textos de esta página, sin las fotos. Si una foto ocupa dos páginas, guarda las dos.'), told, el('button', 'main', 'Guardar'));
+    form.append(bar, label, el('p', 'dim', tr('Guarda los marcos y textos de esta página, sin las fotos. Si una foto ocupa dos páginas, guarda las dos.')), told, el('button', 'main', tr('Guardar')));
     keep.append(form);
     document.body.append(keep);
   }
   let made = null;
   $('y-keep').onclick = safely(() => {
     made = toTemplate(doc, page);
-    called.value = `Plantilla ${templates().length + 1}`;
+    called.value = tr`Plantilla ${templates().length + 1}`;
     told.textContent = '';
     keep.showModal();
     called.select();
@@ -526,7 +527,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     try {
       await api('/api/templates', { name: called.value, doc: mine });
       keep.close();
-      say('Plantilla guardada');
+      say(tr('Plantilla guardada'));
       await reread(); drawOwn();
     } catch (x) { made = mine; told.textContent = x.message; }
   };
@@ -570,7 +571,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   if ($('y-big')) {
     const set = (on) => {
       $('y-tray').classList.toggle('big', on); $('y-big').setAttribute('aria-pressed', on);
-      $('y-big').title = on ? 'Volver a la tira' : 'Ampliar las fotos'; $('y-big').setAttribute('aria-label', $('y-big').title);
+      $('y-big').title = on ? tr('Volver a la tira') : tr('Ampliar las fotos'); $('y-big').setAttribute('aria-label', $('y-big').title);
     };
     set(localStorage.getItem('tray') === 'big');
     $('y-big').onclick = () => { const on = !$('y-tray').classList.contains('big'); set(on); localStorage.setItem('tray', on ? 'big' : ''); };
@@ -579,7 +580,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
 
   function refresh() {
     const keep = $('y-album').value;
-    $('y-album').replaceChildren(new Option('Álbum', ''), ...state.albums.map((a) => new Option(a.name, a.id)));
+    $('y-album').replaceChildren(new Option(tr('Álbum'), ''), ...state.albums.map((a) => new Option(a.name, a.id)));
     $('y-album').value = keep;
     if ($('y-album').selectedIndex < 0) $('y-album').value = '';
     draw();

@@ -1,9 +1,10 @@
 // Curva de tonos en la pantalla de retoque: se arrastran sus puntos, un clic en la línea añade uno y doble clic lo quita.
+import { tr } from './i18n.js';
 import { MOST, cleanCurve, curveAt } from './tone-curve.js';
 
 const $ = (id) => document.getElementById(id);
 const FLAT = [[0, 0], [255, 255]], NEAR = 14, NS = 'http://www.w3.org/2000/svg';
-const PRESETS = [['Contraste', 'Sombras más hondas y luces más vivas', [[0, 0], [64, 50], [192, 206], [255, 255]]], ['Mate', 'Negros levantados y blancos suaves', [[0, 28], [64, 66], [192, 196], [255, 242]]]];
+const PRESETS = [[tr('Contraste'), tr('Sombras más hondas y luces más vivas'), [[0, 0], [64, 50], [192, 206], [255, 255]]], [tr('Mate'), tr('Negros levantados y blancos suaves'), [[0, 28], [64, 66], [192, 196], [255, 242]]]];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function setupCurve({ edit, refresh, settle }) {
@@ -34,8 +35,8 @@ export function setupCurve({ edit, refresh, settle }) {
     while (box.querySelectorAll('i').length > points.length) box.lastElementChild.remove();
     points.forEach(([x, y], n) => {
       const dot = box.querySelectorAll('i')[n] ?? box.appendChild(Object.assign(document.createElement('i'), { tabIndex: 0 }));
-      dot.setAttribute('role', 'slider'); dot.setAttribute('aria-label', `Punto ${n + 1} de la curva`);
-      dot.setAttribute('aria-valuemin', 0); dot.setAttribute('aria-valuemax', 255); dot.setAttribute('aria-valuenow', y); dot.setAttribute('aria-valuetext', `Entrada ${x}, salida ${y}`);
+      dot.setAttribute('role', 'slider'); dot.setAttribute('aria-label', tr`Punto ${n + 1} de la curva`);
+      dot.setAttribute('aria-valuemin', 0); dot.setAttribute('aria-valuemax', 255); dot.setAttribute('aria-valuenow', y); dot.setAttribute('aria-valuetext', tr`Entrada ${x}, salida ${y}`);
       dot.style.left = `${x / 2.55}%`; dot.style.top = `${100 - y / 2.55}%`;
       dot.classList.toggle('on', n === chosen);
     });

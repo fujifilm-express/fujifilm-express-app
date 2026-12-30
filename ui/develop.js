@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { applyMix, cleanMix } from './color-mix.js';
 import { cleanSpots } from './heal.js';
 import { cleanMasks } from './masks.js';
@@ -5,24 +6,24 @@ import { cleanCurve, curveAt } from './tone-curve.js';
 
 // Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
 export const SLIDERS = [
-  { key: 'exposure', label: 'Exposición', min: -2, max: 2, step: 0.05, group: 'Luz' },
-  { key: 'contrast', label: 'Contraste', min: -100, max: 100, step: 1, group: 'Luz' },
-  { key: 'highlights', label: 'Altas luces', min: -100, max: 100, step: 1, group: 'Luz' },
-  { key: 'shadows', label: 'Sombras', min: -100, max: 100, step: 1, group: 'Luz' },
-  { key: 'whites', label: 'Blancos', min: -100, max: 100, step: 1, group: 'Luz' },
-  { key: 'blacks', label: 'Negros', min: -100, max: 100, step: 1, group: 'Luz' },
-  { key: 'temperature', label: 'Temperatura', min: -100, max: 100, step: 1, group: 'Color' },
-  { key: 'tint', label: 'Matiz', min: -100, max: 100, step: 1, group: 'Color' },
-  { key: 'saturation', label: 'Saturación', min: -100, max: 100, step: 1, group: 'Color' },
-  { key: 'vibrance', label: 'Viveza', min: -100, max: 100, step: 1, group: 'Color' },
-  { key: 'clarity', label: 'Claridad', min: -100, max: 100, step: 1, group: 'Detalle' },
-  { key: 'sharpen', label: 'Nitidez', min: 0, max: 100, step: 1, group: 'Detalle' },
-  { key: 'denoise', label: 'Reducir ruido', min: 0, max: 100, step: 1, group: 'Detalle' },
-  { key: 'vignette', label: 'Viñeta', min: -100, max: 100, step: 1, group: 'Efectos' },
-  { key: 'grain', label: 'Grano', min: 0, max: 100, step: 1, group: 'Efectos' },
-  { key: 'angle', label: 'Enderezar', min: -15, max: 15, step: 0.1, group: 'Encuadre' },
-  { key: 'vertical', label: 'Vertical', min: -100, max: 100, step: 1, group: 'Encuadre' },
-  { key: 'horizontal', label: 'Horizontal', min: -100, max: 100, step: 1, group: 'Encuadre' },
+  { key: 'exposure', label: tr('Exposición'), min: -2, max: 2, step: 0.05, group: 'Luz' },
+  { key: 'contrast', label: tr('Contraste'), min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'highlights', label: tr('Altas luces'), min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'shadows', label: tr('Sombras'), min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'whites', label: tr('Blancos'), min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'blacks', label: tr('Negros'), min: -100, max: 100, step: 1, group: 'Luz' },
+  { key: 'temperature', label: tr('Temperatura'), min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'tint', label: tr('Matiz'), min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'saturation', label: tr('Saturación'), min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'vibrance', label: tr('Viveza'), min: -100, max: 100, step: 1, group: 'Color' },
+  { key: 'clarity', label: tr('Claridad'), min: -100, max: 100, step: 1, group: 'Detalle' },
+  { key: 'sharpen', label: tr('Nitidez'), min: 0, max: 100, step: 1, group: 'Detalle' },
+  { key: 'denoise', label: tr('Reducir ruido'), min: 0, max: 100, step: 1, group: 'Detalle' },
+  { key: 'vignette', label: tr('Viñeta'), min: -100, max: 100, step: 1, group: 'Efectos' },
+  { key: 'grain', label: tr('Grano'), min: 0, max: 100, step: 1, group: 'Efectos' },
+  { key: 'angle', label: tr('Enderezar'), min: -15, max: 15, step: 0.1, group: 'Encuadre' },
+  { key: 'vertical', label: tr('Vertical'), min: -100, max: 100, step: 1, group: 'Encuadre' },
+  { key: 'horizontal', label: tr('Horizontal'), min: -100, max: 100, step: 1, group: 'Encuadre' },
 ];
 const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix', 'curve'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -33,7 +34,7 @@ function sliders(input, list) {
   for (const { key, min, max, step } of list) {
     const v = input?.[key];
     if (v === undefined || v === null) continue;
-    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('Retoque no válido');
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(tr('Retoque no válido'));
     const r = Number((Math.round(clamp(v, min, max) / step) * step).toFixed(2));
     if (r) out[key] = r;
   }
@@ -45,12 +46,12 @@ export const cleanTone = (input) => sliders(input, SLIDERS.filter((s) => s.group
 export function cleanEdit(input) {
   const out = sliders(input, SLIDERS);
   const turns = input?.turns ?? 0;
-  if (!Number.isInteger(turns)) throw new Error('Retoque no válido');
+  if (!Number.isInteger(turns)) throw new Error(tr('Retoque no válido'));
   if (((turns % 4) + 4) % 4) out.turns = ((turns % 4) + 4) % 4;
   if (input?.flip === true) out.flip = true;
   if (input?.crop) {
     const c = ['x', 'y', 'w', 'h'].map((k) => input.crop[k]);
-    if (c.some((v) => typeof v !== 'number' || !Number.isFinite(v))) throw new Error('Recorte no válido');
+    if (c.some((v) => typeof v !== 'number' || !Number.isFinite(v))) throw new Error(tr('Recorte no válido'));
     const w = clamp(c[2], MIN_CROP, 1), h = clamp(c[3], MIN_CROP, 1);
     const round = (v) => Number(v.toFixed(5));
     const crop = { x: round(clamp(c[0], 0, 1 - w)), y: round(clamp(c[1], 0, 1 - h)), w: round(w), h: round(h) };

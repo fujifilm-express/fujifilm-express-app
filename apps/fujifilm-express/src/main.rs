@@ -21,6 +21,10 @@ fn data_folder() -> Option<PathBuf> {
     }
     Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share/fujifilm-express"))
 }
+/// Los avisos de fuera de la interfaz van en el idioma del sistema.
+fn say(es: &'static str, en: &'static str) -> &'static str {
+    if paths::spanish() { es } else { en }
+}
 fn fatal(message: &str) -> ! {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
@@ -64,8 +68,12 @@ fn main() {
                 .spawn(move || reply.respond(app.desktop_request(&r).into_http()));
         })
         .setup(|tauri| {
-            let data = data_folder()
-                .unwrap_or_else(|| fatal("No encuentro la carpeta de datos de tu usuario."));
+            let data = data_folder().unwrap_or_else(|| {
+                fatal(say(
+                    "No encuentro la carpeta de datos de tu usuario.",
+                    "I can't find your user data folder.",
+                ))
+            });
             let (handle, owner) = (tauri.handle().clone(), tauri.handle().clone());
             let native = Native {
                 // Con la ventana como dueña, el selector no puede quedarse detrás de ella.
@@ -78,8 +86,12 @@ fn main() {
                 }),
                 quit: Box::new(move || handle.exit(0)),
             };
-            let app = App::new(&data, 4171, Some(native))
-                .unwrap_or_else(|e| fatal(&format!("No puedo abrir la biblioteca: {e}")));
+            let app = App::new(&data, 4171, Some(native)).unwrap_or_else(|e| {
+                fatal(&format!(
+                    "{}: {e}",
+                    say("No puedo abrir la biblioteca", "I can't open the library")
+                ))
+            });
             tauri.manage(app);
             let window = WebviewWindowBuilder::new(
                 tauri,
@@ -107,7 +119,10 @@ fn main() {
             {
                 let answer = rfd::MessageDialog::new()
                     .set_title("Fujifilm Express")
-                    .set_description("Hay una importación en marcha. ¿Cerrar y detenerla?")
+                    .set_description(say(
+                        "Hay una importación en marcha. ¿Cerrar y detenerla?",
+                        "An import is in progress. Close and stop it?",
+                    ))
                     .set_buttons(rfd::MessageButtons::YesNo)
                     .show();
                 if answer != rfd::MessageDialogResult::Yes {
@@ -117,6 +132,12 @@ fn main() {
         })
         .run(tauri::generate_context!());
     if let Err(e) = run {
-        fatal(&format!("No he podido abrir la ventana: {e}"));
+        fatal(&format!(
+            "{}: {e}",
+            say(
+                "No he podido abrir la ventana",
+                "I couldn't open the window"
+            )
+        ));
     }
 }

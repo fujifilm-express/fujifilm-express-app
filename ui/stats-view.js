@@ -1,10 +1,11 @@
+import { locale, tr } from './i18n.js';
 import { families, familyOf } from './recipe-groups.js';
 import { MIN_JUDGED, computeStats, monthOf, monthLabel } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const plural = (n, one, many) => `${n.toLocaleString('es')} ${n === 1 ? one : many}`;
-const share = (n, total) => `${((100 * n) / total).toLocaleString('es', { maximumFractionDigits: n / total < 0.1 ? 1 : 0 })} %`;
+const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
+const share = (n, total) => `${((100 * n) / total).toLocaleString(locale, { maximumFractionDigits: n / total < 0.1 ? 1 : 0 })} %`;
 let data = { photos: [], recipes: [] };
 
 function tip(target, value, label) {
@@ -30,13 +31,13 @@ function chart(title, rows, { kind = 'columns', total, unit, note } = {}) {
   const max = unit === '%' ? 100 : Math.max(...rows.map((r) => r.value));
   const peak = rows.findIndex((r) => r.value === max);
   const plot = el('div', kind);
-  const detail = (r) => (unit === '%' ? `${r.value} % de ${plural(r.of, 'foto revisada', 'fotos revisadas')}` : `${plural(r.value, 'foto', 'fotos')} (${share(r.value, total)})`);
+  const detail = (r) => (unit === '%' ? tr`${r.value} % de ${plural(r.of, tr('foto revisada'), tr('fotos revisadas'))}` : `${plural(r.value, tr('foto'), tr('fotos'))} (${share(r.value, total)})`);
   rows.forEach((r, i) => {
     const item = el('div', 'item');
     const mark = el('i');
     mark.style.setProperty('--v', max ? r.value / max : 0);
     // Con muchas columnas solo se rotula la mayor; el resto está al pasar el ratón y en la tabla.
-    const value = el('span', 'v', rows.length > 12 && i !== peak ? '' : unit === '%' ? `${r.value} %` : r.value.toLocaleString('es'));
+    const value = el('span', 'v', rows.length > 12 && i !== peak ? '' : unit === '%' ? `${r.value} %` : r.value.toLocaleString(locale));
     const track = el('span', 'track');
     if (kind === 'bars') track.append(mark, value); else track.append(value, mark);
     item.append(el('span', 'k', rows.length > 16 && i % 3 ? '' : r.label), track);
@@ -45,13 +46,13 @@ function chart(title, rows, { kind = 'columns', total, unit, note } = {}) {
   });
   const table = el('table');
   for (const r of rows) {
-    const tr = el('tr'), th = el('th', '', r.label);
+    const tableRow = el('tr'), th = el('th', '', r.label);
     th.scope = 'row';
-    tr.append(th, el('td', '', detail(r)));
-    table.append(tr);
+    tableRow.append(th, el('td', '', detail(r)));
+    table.append(tableRow);
   }
   const more = el('details');
-  more.append(el('summary', '', 'Ver tabla'), table);
+  more.append(el('summary', '', tr('Ver tabla')), table);
   card.append(plot, more);
   return card;
 }
@@ -63,32 +64,32 @@ function draw() {
   const s = computeStats(photos, recipes);
   if (!s.total) {
     $('s-tiles').replaceChildren();
-    $('s-charts').replaceChildren(el('p', 'empty', data.photos.length ? 'Ninguna foto coincide con esta selección.' : 'Abre primero una carpeta con fotos.'));
+    $('s-charts').replaceChildren(el('p', 'empty', data.photos.length ? tr('Ninguna foto coincide con esta selección.') : tr('Abre primero una carpeta con fotos.')));
     return;
   }
-  const tiles = [['Fotos', s.total.toLocaleString('es')], ['Días con fotos', s.days], ['Fotos por día', s.days ? Math.round(s.total / s.days) : '–'], ['ISO mediano', s.medianIso ?? '–'],
-    ['Con aviso de la cámara', share(s.warned, s.total)], ...(s.judged >= MIN_JUDGED ? [['Elegidas entre las revisadas', share(s.kept, s.judged)]] : [])];
+  const tiles = [[tr('Fotos'), s.total.toLocaleString(locale)], [tr('Días con fotos'), s.days], [tr('Fotos por día'), s.days ? Math.round(s.total / s.days) : '–'], [tr('ISO mediano'), s.medianIso ?? '–'],
+    [tr('Con aviso de la cámara'), share(s.warned, s.total)], ...(s.judged >= MIN_JUDGED ? [[tr('Elegidas entre las revisadas'), share(s.kept, s.judged)]] : [])];
   $('s-tiles').replaceChildren(...tiles.map(([k, v]) => { const t = el('div', 'tile'); t.append(el('span', '', k), el('strong', '', v)); return t; }));
   const total = s.total;
   $('s-charts').replaceChildren(...[
-    chart('Recetas', s.recipes, { kind: 'bars', total }),
-    chart('Recetas que más eliges', s.keepRate, { kind: 'bars', unit: '%', note: 'Fotos con estrellas entre las puntuadas o descartadas. Solo recetas con 5 o más revisadas.' }),
-    chart('Objetivos', s.lenses, { kind: 'bars', total }),
-    s.focals.length > 1 && chart('Focal', s.focals, { total }),
-    chart('Apertura', s.apertures, { total }),
-    chart('Velocidad', s.speed, { kind: 'bars', total }),
-    chart('ISO', s.iso, { kind: 'bars', total }),
-    s.months.length > 1 && chart('Por mes', s.months, { total }),
-    chart('Hora del día', s.hours, { total }),
+    chart(tr('Recetas'), s.recipes, { kind: 'bars', total }),
+    chart(tr('Recetas que más eliges'), s.keepRate, { kind: 'bars', unit: '%', note: tr('Fotos con estrellas entre las puntuadas o descartadas. Solo recetas con 5 o más revisadas.') }),
+    chart(tr('Objetivos'), s.lenses, { kind: 'bars', total }),
+    s.focals.length > 1 && chart(tr('Focal'), s.focals, { total }),
+    chart(tr('Apertura'), s.apertures, { total }),
+    chart(tr('Velocidad'), s.speed, { kind: 'bars', total }),
+    chart(tr('ISO'), s.iso, { kind: 'bars', total }),
+    s.months.length > 1 && chart(tr('Por mes'), s.months, { total }),
+    chart(tr('Hora del día'), s.hours, { total }),
   ].filter(Boolean));
 }
 
 export function openStats(photos, recipes) {
   data = { photos, recipes, families: families(recipes, photos) };
   const fill = (id, all, rows) => { const keep = $(id).value; $(id).replaceChildren(new Option(all, ''), ...rows.map(([v, t]) => new Option(t, v))); $(id).value = keep; if ($(id).selectedIndex < 0) $(id).value = ''; };
-  fill('s-month', 'Todo el periodo', [...new Set(photos.map(monthOf).filter(Boolean))].sort().reverse().map((m) => [m, monthLabel(m)]));
-  fill('s-lens', 'Todos los objetivos', [...new Set(photos.map((p) => p.lens).filter(Boolean))].sort().map((l) => [l, l]));
-  fill('s-recipe', 'Todas las recetas', data.families.filter((f) => f.count).map((f) => [f.versions[0].id, f.name]));
+  fill('s-month', tr('Todo el periodo'), [...new Set(photos.map(monthOf).filter(Boolean))].sort().reverse().map((m) => [m, monthLabel(m)]));
+  fill('s-lens', tr('Todos los objetivos'), [...new Set(photos.map((p) => p.lens).filter(Boolean))].sort().map((l) => [l, l]));
+  fill('s-recipe', tr('Todas las recetas'), data.families.filter((f) => f.count).map((f) => [f.versions[0].id, f.name]));
   $('s-tip').hidden = true;
   draw();
 }

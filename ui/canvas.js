@@ -1,24 +1,25 @@
 // Cuentas de los lienzos. crates/engine/src/canvas.rs hace las mismas al guardar: si cambia una, cambia la otra.
+import { tr } from './i18n.js';
 export const FORMATS = [
-  { id: 'post', label: 'Post vertical 4:5', w: 1080, h: 1350 },
-  { id: 'grid', label: 'Post vertical 3:4', w: 1080, h: 1440 },
-  { id: 'square', label: 'Cuadrado 1:1', w: 1080, h: 1080 },
-  { id: 'wide', label: 'Horizontal 5:4', w: 1350, h: 1080 },
-  { id: 'story', label: 'Historia o reel 9:16', w: 1080, h: 1920 },
+  { id: 'post', label: tr('Post vertical 4:5'), w: 1080, h: 1350 },
+  { id: 'grid', label: tr('Post vertical 3:4'), w: 1080, h: 1440 },
+  { id: 'square', label: tr('Cuadrado 1:1'), w: 1080, h: 1080 },
+  { id: 'wide', label: tr('Horizontal 5:4'), w: 1350, h: 1080 },
+  { id: 'story', label: tr('Historia o reel 9:16'), w: 1080, h: 1920 },
 ];
 // Disposiciones: cuadrícula y qué ocupa cada foto en ella (columna, fila, ancho y alto).
 export const LAYOUTS = [
-  { id: 'one', label: 'Una foto', cols: 1, rows: 1, cells: [[0, 0, 1, 1]] },
-  { id: 'stack2', label: 'Dos, una encima de otra', cols: 1, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1]] },
-  { id: 'side2', label: 'Dos, una al lado de otra', cols: 2, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1]] },
-  { id: 'stack3', label: 'Tres en vertical', cols: 1, rows: 3, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1]] },
-  { id: 'side3', label: 'Tres en horizontal', cols: 3, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1]] },
-  { id: 'top3', label: 'Tres, la primera arriba en grande', cols: 2, rows: 2, cells: [[0, 0, 2, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
-  { id: 'left3', label: 'Tres, la primera a la izquierda en grande', cols: 2, rows: 2, cells: [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]] },
-  { id: 'grid4', label: 'Cuatro en cuadrícula', cols: 2, rows: 2, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
-  { id: 'stack4', label: 'Cuatro en vertical', cols: 1, rows: 4, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]] },
-  { id: 'top4', label: 'Cuatro, la primera arriba en grande', cols: 3, rows: 3, cells: [[0, 0, 3, 2], [0, 2, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1]] },
-  { id: 'left4', label: 'Cuatro, la primera a la izquierda en grande', cols: 3, rows: 3, cells: [[0, 0, 2, 3], [2, 0, 1, 1], [2, 1, 1, 1], [2, 2, 1, 1]] },
+  { id: 'one', label: tr('Una foto'), cols: 1, rows: 1, cells: [[0, 0, 1, 1]] },
+  { id: 'stack2', label: tr('Dos, una encima de otra'), cols: 1, rows: 2, cells: [[0, 0, 1, 1], [0, 1, 1, 1]] },
+  { id: 'side2', label: tr('Dos, una al lado de otra'), cols: 2, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1]] },
+  { id: 'stack3', label: tr('Tres en vertical'), cols: 1, rows: 3, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1]] },
+  { id: 'side3', label: tr('Tres en horizontal'), cols: 3, rows: 1, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1]] },
+  { id: 'top3', label: tr('Tres, la primera arriba en grande'), cols: 2, rows: 2, cells: [[0, 0, 2, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
+  { id: 'left3', label: tr('Tres, la primera a la izquierda en grande'), cols: 2, rows: 2, cells: [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]] },
+  { id: 'grid4', label: tr('Cuatro en cuadrícula'), cols: 2, rows: 2, cells: [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1]] },
+  { id: 'stack4', label: tr('Cuatro en vertical'), cols: 1, rows: 4, cells: [[0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]] },
+  { id: 'top4', label: tr('Cuatro, la primera arriba en grande'), cols: 3, rows: 3, cells: [[0, 0, 3, 2], [0, 2, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1]] },
+  { id: 'left4', label: tr('Cuatro, la primera a la izquierda en grande'), cols: 3, rows: 3, cells: [[0, 0, 2, 3], [2, 0, 1, 1], [2, 1, 1, 1], [2, 2, 1, 1]] },
 ];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 

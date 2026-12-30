@@ -67,6 +67,8 @@ macro_rules! files { ($($name:literal),* $(,)?) => { &[$(($name, include_bytes!(
 const DESKTOP: &[(&str, &[u8])] = files![
     "index.html",
     "app.js",
+    "i18n.js",
+    "en.js",
     "options.js",
     "stats.js",
     "filter.js",
@@ -127,6 +129,8 @@ const DESKTOP: &[(&str, &[u8])] = files![
 const PHONE: &[(&str, &[u8])] = files![
     "mobile.html",
     "mobile.js",
+    "i18n.js",
+    "en.js",
     "base.css",
     "mobile.css",
     "filter.js",

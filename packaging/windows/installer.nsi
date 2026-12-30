@@ -23,7 +23,11 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; El primero es el que se usa si Windows no está en ninguno de los dos.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Spanish"
+LangString CLOSE ${LANG_ENGLISH} "Close ${NAME} to continue."
+LangString CLOSE ${LANG_SPANISH} "Cierra ${NAME} para continuar."
 
 Var Reopen
 Var Old ; carpeta de la versión con el nombre antiguo, si la hay
@@ -85,7 +89,7 @@ FunctionEnd
   IfFileExists "${FILE}" 0 free_${ID}
   FileOpen $0 "${FILE}" a
   IfErrors 0 close_${ID}
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Cierra ${NAME} para continuar." /SD IDCANCEL IDRETRY retry_${ID}
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CLOSE)" /SD IDCANCEL IDRETRY retry_${ID}
   Abort
   close_${ID}:
   FileClose $0

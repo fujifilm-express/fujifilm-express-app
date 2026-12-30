@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { versionName } from './recipe-groups.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,7 +10,7 @@ const action = (fn) => async () => { try { await fn(); } catch (e) { message(e.m
 function count() {
   const n = $('w-recipes').querySelectorAll('input:checked').length;
   $('w-send').disabled = !n || $('w-send').dataset.ready !== 'true';
-  $('w-send').textContent = n ? `Enviar ${n} ${n === 1 ? 'receta' : 'recetas'}` : 'Enviar recetas';
+  $('w-send').textContent = n ? tr`Enviar ${n} ${n === 1 ? tr('receta') : tr('recetas')}` : tr('Enviar recetas');
 }
 
 async function refresh() {
@@ -24,14 +25,14 @@ async function refresh() {
 export function setupXraw(options) {
   ({ api, state } = options);
   $('w-recipes').onchange = count;
-  $('w-check').onclick = action(async () => { message(''); await refresh(); if (!$('w-setup').hidden) message('Todavía no encuentro ningún perfil de tu X-T4.', true); });
-  $('w-launch').onclick = action(async () => { await api('/api/xraw/launch', {}); message('Abriendo X RAW Studio…'); });
+  $('w-check').onclick = action(async () => { message(''); await refresh(); if (!$('w-setup').hidden) message(tr('Todavía no encuentro ningún perfil de tu X-T4.'), true); });
+  $('w-launch').onclick = action(async () => { await api('/api/xraw/launch', {}); message(tr('Abriendo X RAW Studio…')); });
   $('w-send').onclick = action(async () => {
     const signatures = [...$('w-recipes').querySelectorAll('input:checked')].map((b) => b.value);
     const r = await api('/api/xraw/send', { root: state.root, signatures });
-    const lines = [`${r.written.length} ${r.written.length === 1 ? 'receta enviada' : 'recetas enviadas'}. Si X RAW Studio ya estaba abierto, ciérralo y vuelve a abrirlo.`];
+    const lines = [tr`${r.written.length} ${r.written.length === 1 ? tr('receta enviada') : tr('recetas enviadas')}. Si X RAW Studio ya estaba abierto, ciérralo y vuelve a abrirlo.`];
     for (const w of r.written.filter((x) => x.notes.length)) lines.push(`${w.name}: ${w.notes.join('; ')}.`);
-    for (const k of r.skipped) lines.push(`${k.name}, no enviada: ${k.reason}.`);
+    for (const k of r.skipped) lines.push(tr`${k.name}, no enviada: ${k.reason}.`);
     message(lines.join('\n'), r.skipped.length > 0);
   });
 }
@@ -40,13 +41,13 @@ export function setupXraw(options) {
 export async function openXraw(photo) {
   message('');
   $('w-photo').hidden = !photo;
-  $('w-photo').textContent = photo ? `Foto: ${photo.name}.RAF, en ${photo.folder || 'la carpeta abierta'}` : '';
+  $('w-photo').textContent = photo ? tr`Foto: ${photo.name}.RAF, en ${photo.folder || tr('la carpeta abierta')}` : '';
   $('w-recipes').replaceChildren(...state.recipes.map((r) => {
     const label = el('label');
     const slot = state.slots.some((s) => s.signature === r.signature);
     label.append(Object.assign(el('input'), { type: 'checkbox', value: r.signature, checked: r.named || slot }), el('span', '', versionName(state.families, r)), el('span', 'dim', r.settings.simulation));
     return label;
   }));
-  if (!state.recipes.length) $('w-recipes').append(el('p', 'dim', 'Abre una carpeta o crea una receta.'));
+  if (!state.recipes.length) $('w-recipes').append(el('p', 'dim', tr('Abre una carpeta o crea una receta.')));
   await action(refresh)();
 }

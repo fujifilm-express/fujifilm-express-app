@@ -1,4 +1,5 @@
 // Corrector en la pantalla de retoque: un clic tapa una mancha; sus círculos se arrastran.
+import { locale, tr } from './i18n.js';
 import { MAX_R, MAX_SPOTS, findSource, heal } from './heal.js';
 import { fill } from './sliders.js';
 
@@ -18,12 +19,12 @@ export function setupHeal({ edit, view, base, sample, refresh, sync, settle }) {
     const n = list().length;
     $('r-spots').hidden = !on;
     $('r-heal').setAttribute('aria-pressed', on);
-    $('r-spot-count').textContent = n ? `${n} ${n === 1 ? 'mancha' : 'manchas'}` : 'Haz clic en una mancha';
+    $('r-spot-count').textContent = n ? `${n} ${n === 1 ? tr('mancha') : tr('manchas')}` : tr('Haz clic en una mancha');
     $('r-spot-clear').hidden = !n;
     $('r-spot-drop').hidden = !list()[sel];
     numbers();
   }
-  function numbers() { fill($('r-spot')); $('rv-spot').textContent = `${Number($('r-spot').value).toLocaleString('es')} %`; }
+  function numbers() { fill($('r-spot')); $('rv-spot').textContent = `${Number($('r-spot').value).toLocaleString(locale)} %`; }
   function drop() {
     if (!list()[sel]) return false;
     edit().spots.splice(sel, 1);
@@ -63,7 +64,7 @@ export function setupHeal({ edit, view, base, sample, refresh, sync, settle }) {
     const from = toPhoto(at(down));
     $('r-status').textContent = '';
     if (kind === 'new') {
-      if (list().length >= MAX_SPOTS) { $('r-status').textContent = `Caben ${MAX_SPOTS} correcciones por foto.`; return; }
+      if (list().length >= MAX_SPOTS) { $('r-status').textContent = tr`Caben ${MAX_SPOTS} correcciones por foto.`; return; }
       const c = sample(), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = { x: from[0], y: from[1], r: radius() };
       (edit().spots ??= []).push({ ...s, ...findSource(px, 4, c.width, c.height, s, list()) });
       sel = list().length - 1; kind = 'spot';
