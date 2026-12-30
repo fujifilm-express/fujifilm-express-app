@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyTone } from '../develop.js';
+import { applyMasks, weigher } from '../masks.js';
+import { setupPace, setupPaint } from '../retouch-paint.js';
+
+const W = 90, H = 60, size = { w: W, h: H }, crop = { x: 4, y: 3, w: 70, h: 50 };
+const photo = Uint8ClampedArray.from({ length: crop.w * crop.h * 4 }, (_, i) => (i % 4 === 3 ? 255 : (i * 37) % 251));
+const map = () => ({ w: 45, h: 30, v: Uint8Array.from({ length: 45 * 30 }, (_, i) => (i < 600 ? 255 : i % 90)) });
+const stroke = (x, more) => ({ r: 0.1, soft: 0.5, p: [x, 0.3, x + 0.2, 0.5], ...more });
+const start = () => ({ exposure: 0.3, saturation: 20, masks: [
+  { type: 'auto', what: 'sky', strokes: [stroke(0.2, { erase: true })], tone: { exposure: -1 } },
+  { type: 'linear', x0: 0, y0: 0, x1: 0.5, y1: 1, range: 'lights', tone: { contrast: 40 } },
+  { type: 'brush', strokes: [stroke(0.1), stroke(0.5)], invert: true, tone: { temperature: 50 } },
+] });
+/** La cuenta entera, sin nada guardado: copias nuevas de todo. */
+const direct = (edit, maps, degrees) => { const e = structuredClone(edit), d = photo.slice(); applyTone(d, 4, e); return applyMasks(d, size, degrees, size, crop, e.masks, null, structuredClone(maps)); };
+
+test('lo guardado da lo mismo que calcularlo todo, se cambie lo que se cambie', () => {
+  const paint = setupPaint(), edit = start();
+  let maps = { sky: map() }, degrees = 0, turn = 0;
+  const check = (what, at) => assert.deepEqual(paint.draw({ key: `${turn} ${degrees}`, pixels: () => photo.slice(), edit, masks: edit.masks, at, place: [size, degrees, size, crop], maps }), direct(edit, maps, degrees), what);
+  check('al abrir', null);
+  edit.masks[2].tone.temperature = -80; check('la última', 2);
+  edit.masks[0].tone.exposure = 0.7; check('la primera', 0); check('otra vez la última', 2);
+  edit.exposure = -0.6; check('toda la foto con una máscara elegida', 2);
+  edit.masks[2].strokes[1].p.push(0.9, 0.9); check('sigue el trazo', 2);
+  edit.masks[2].strokes.push(stroke(0.3, { erase: true })); check('otro trazo', 2);
+  edit.masks[2].strokes.splice(1, 1); check('sin un trazo de en medio', 2);
+  edit.masks[1].range = 'darks'; check('otros tonos', 2);
+  degrees = 3; check('girada', 2);
+  maps = { sky: { ...map(), v: map().v.reverse() } }; turn++; check('otra foto', 1);
+  edit.masks.shift(); check('borrada', 1); check('ninguna elegida', null);
+});
+test('los pesos de la vista son los de cada punto', () => {
+  const m = start().masks[0], data = Uint8ClampedArray.from({ length: W * H * 4 }, () => 100), all = { x: 0, y: 0, w: W, h: H }, sky = map(), f = weigher(m, W, H, sky);
+  applyMasks(data, size, 0, size, all, [m], null, { sky });
+  const dark = data[4 * (5 * W + 60)];
+  for (let y = 0; y < H; y += 7) for (let x = 0; x < W; x += 7) assert.ok(Math.abs(data[4 * (y * W + x)] - (100 + (dark - 100) * f(x + 0.5, y + 0.5) / f(60.5, 5.5))) <= 1.1, `${x},${y}`);
+});
+test('al arrastrar baja el tamaño si no llega, y en reposo vuelve entero', () => {
+  let t = 0;
+  const pace = setupPace({ now: () => t });
+  assert.equal(pace.drop(false), 0); t += 90; pace.took(90);
+  assert.equal(pace.drop(false), 1); t += 40; pace.took(40);
+  assert.equal(pace.drop(false), 2); t += 15; pace.took(15);
+  assert.equal(pace.drop(false), 2); t += 400;
+  assert.equal(pace.drop(false), 0, 'tras una pausa');
+  assert.equal(pace.drop(true), 2, 'salvo que cambie el encuadre');
+});
