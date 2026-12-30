@@ -11,8 +11,11 @@ mod versions;
 
 use crate::{
     collection,
+    develop::Rgb,
     error::{Error, Result, err},
-    paths, update,
+    paths,
+    segment::Look,
+    update,
     util::{lock, sha},
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -24,6 +27,9 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
 };
+
+/// Una foto y lo que la red de objetos ha visto en ella.
+type Seen = Arc<(Rgb, Look)>;
 
 fn photo_id(stem: &str) -> String {
     sha(stem, 20)
@@ -50,6 +56,8 @@ pub struct Library {
     cache: PathBuf,
     told: Mutex<backup::Told>,
     pub scan: Mutex<Scan>,
+    /// Lo visto en la última foto en la que se señalan objetos.
+    seen: Mutex<Option<(String, Seen)>>,
     rendering: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
@@ -78,6 +86,7 @@ impl Library {
             cache,
             told: Mutex::default(),
             scan: Mutex::default(),
+            seen: Mutex::default(),
             rendering: Mutex::default(),
         };
         lib.set_setting("app", update::CURRENT)?;

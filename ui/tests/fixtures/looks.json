@@ -161,5 +161,74 @@
    "saturation": -100,
    "turns": 1
   }
+ },
+ {
+  "own": {
+   "masks": [
+    {
+     "type": "auto",
+     "what": "object-2500-5000",
+     "strokes": [],
+     "tone": {
+      "exposure": 1
+     }
+    },
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [],
+     "tone": {
+      "exposure": -1
+     }
+    }
+   ]
+  },
+  "look": {
+   "masks": [
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [],
+     "tone": {
+      "exposure": -2
+     },
+     "zones": [
+      {
+       "type": "auto",
+       "what": "object-1000-2000-3000-4000",
+       "strokes": []
+      }
+     ]
+    },
+    {
+     "type": "auto",
+     "what": "object-1-2",
+     "strokes": [],
+     "tone": {
+      "exposure": 1
+     }
+    }
+   ]
+  },
+  "want": {
+   "masks": [
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [],
+     "tone": {
+      "exposure": -2
+     }
+    },
+    {
+     "type": "auto",
+     "what": "object-2500-5000",
+     "strokes": [],
+     "tone": {
+      "exposure": 1
+     }
+    }
+   ]
+  }
  }
 ]

@@ -23,17 +23,17 @@ const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = document.createElement('canvas');
 let docked = false;
 let flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { if (cropping || spots.active()) setCropping(false); } });
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
-const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
+const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current() && !masks.aiming(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 /** La copia `n` de la foto con lo que va antes de la luz: manchas tapadas y doble exposición. */
 const ground = (n) => second.photo(spots.photo(copies, n), n, groundKey(n)), groundKey = (n) => JSON.stringify([turn, n, edit.spots, second.key()]);
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 const versus = setupBeforeAfter({ box: $('r-fit'), button: $('r-before'), free: () => !cropping && !before && copies.length > 0, whole: (on) => { before = on; refresh(); }, refresh: () => refresh() });
-/** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
+/** Pide al motor lo que cubre el cielo, el sujeto o un objeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
   const own = maps, answer = own[what] ? null : await onFind(what);
-  if (answer) own[what] = readMap(answer);
+  if (answer?.byteLength) own[what] = readMap(answer);
   refresh();
 }
 /** Lo que se está ajustando: la capa elegida o toda la foto. */
@@ -73,7 +73,7 @@ const MORE = {
     },
   }),
   Color: () => {
-    const b = iconButton('dropper', tr('Cuentagotas: pulsa algo gris o blanco'), (e) => { e.preventDefault(); picking(!dropping); });
+    const b = iconButton('dropper', tr('Cuentagotas: pulsa algo gris o blanco'), (e) => { e.preventDefault(); masks.rest(); picking(!dropping); });
     b.id = 'r-pick';
     return b;
   },
@@ -164,6 +164,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
+  if (e.key === 'Escape' && !dropping && masks.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && !dropping && second.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }

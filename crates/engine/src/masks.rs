@@ -5,13 +5,13 @@ use crate::{
     error::{Error, Result, err},
     focus,
     recipe::num,
-    segment::Map,
+    segment::{self, Map},
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-/// Lo que la app ha encontrado en la foto: `sky` y `subject`.
+/// Lo que la app ha encontrado en la foto: `sky`, `subject` y los objetos señalados (`segment::spot`).
 pub type Maps = HashMap<String, Map>;
 
 /// Selecciones automáticas que usa un retoque.
@@ -76,7 +76,8 @@ fn shape(m: &Value, points: &mut usize) -> Result<Edit> {
         }
         Some(kind @ ("brush" | "auto")) => {
             if kind == "auto" {
-                if !matches!(m["what"].as_str(), Some("sky" | "subject")) {
+                let known = |w| matches!(w, "sky" | "subject") || segment::spot(w).is_some();
+                if !m["what"].as_str().is_some_and(known) {
                     return Err(bad());
                 }
                 c.insert("what".into(), m["what"].clone());

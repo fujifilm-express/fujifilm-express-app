@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanEdit, geometryOnly, portable, restyle, toneOnly } from '../develop.js';
-import { MAX_MASKS, MAX_ZONES, applyMasks, needs, placing, readMap, toneWeight, weigher } from '../masks.js';
+import { MAX_MASKS, MAX_ZONES, applyMasks, needs, placing, readMap, spot, spotName, toneWeight, weigher } from '../masks.js';
 
 const linear = { type: 'linear', x0: 0.5, y0: 0.2, x1: 0.5, y1: 0.8, tone: { exposure: 1 } };
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ${b}`);
@@ -115,4 +115,14 @@ test('restar quita siempre, también de una capa invertida, y cada zona se invie
   const [m] = cleanEdit({ masks: [{ ...out, zones: [round(0.75, { less: true, invert: true })], tone: { blur: 20 } }] }).masks;
   assert.deepEqual([m.invert, m.zones[0].invert, m.zones[0].less], [true, true, true]);
   assert.deepEqual(['  Cara   de Ana ', '', 7].map((name) => cleanEdit({ masks: [{ ...out, name, tone: { blur: 20 } }] }).masks[0].name), ['Cara de Ana', undefined, undefined]);
+});
+test('un objeto señalado se guarda como un punto o un recuadro de la foto', () => {
+  assert.deepEqual([spot('object-2500-10000'), spot('object-0-0-5000-2500')], [[0.25, 1], [0, 0, 0.5, 0.25]]);
+  for (const bad of ['object', 'object-', 'object-1', 'object-1-2-3', 'object-01-2', 'object-1-10001', 'object-9-0-1-5', 'object--1-2', 'sky', null]) assert.equal(spot(bad), null, String(bad));
+  assert.equal(spotName([[0.25, 1.2]]), 'object-2500-10000');
+  assert.equal(spotName([[0.5, 0.1], [0.2, 0.3], [0.4, 0.6], [0.3, -0.1]]), 'object-2000-0-5000-6000', 'cabe todo lo rodeado');
+  assert.equal(spotName([[0.5, 0.5], [0.5, 0.5]]), null);
+  const m = { type: 'auto', what: 'object-2500-5000', strokes: [], tone: { exposure: 1 } };
+  assert.deepEqual(cleanEdit({ masks: [m] }), { masks: [m] });
+  assert.throws(() => cleanEdit({ masks: [{ ...m, what: 'object-x' }] }));
 });

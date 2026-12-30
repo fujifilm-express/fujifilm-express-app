@@ -9,8 +9,8 @@
 
 #r-left,#r-right{background:var(--panel);min-height:0}
 #r-left{grid-area:left;border-right:1px solid var(--line);padding:14px var(--s3);overflow:auto}
-#r-left .head{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
-#r-add{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:var(--s2) -4px 10px}
+:is(#r-left,#r-adjust)>.head{display:flex;justify-content:space-between;align-items:center}#r-left .head{margin-top:20px}
+#r-add{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:var(--s2) -4px 10px}
 #r-add button{flex-direction:column;gap:3px;padding:7px 0 5px;font-size:var(--f1);color:var(--dim);background:none;border-color:transparent}
 #r-add button:hover:enabled{background:var(--field);color:var(--text)}#r-add .ic{width:20px;height:20px}
 #r-masks,#r-looks{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
@@ -45,7 +45,7 @@
 .marks .soft{stroke-dasharray:5 4;opacity:.7}
 .marks :is(.grab,.hit){fill:transparent;pointer-events:all;cursor:move}
 .marks .dot{fill:var(--accent);stroke:var(--ink);stroke-width:2;pointer-events:all;cursor:grab}
-.marks .area{fill:transparent;pointer-events:all;cursor:none}
+.marks .area{fill:transparent;pointer-events:all;cursor:none}.marks [data-h=aim]{cursor:crosshair}
 #r-second{position:absolute;inset:0;cursor:move;touch-action:none}#r-second[hidden]{display:none}
 #r-crop{--third:transparent 33.2%,var(--glass-line) 33.2% 33.5%,transparent 33.5% 66.5%,var(--glass-line) 66.5% 66.8%,transparent 66.8%;position:absolute;box-shadow:0 0 0 9999px var(--shade);border:1px solid var(--ink);cursor:move;touch-action:none;background:linear-gradient(90deg,var(--third)),linear-gradient(var(--third))}
 #r-crop i{position:absolute;width:28px;height:28px}

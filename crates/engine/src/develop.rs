@@ -49,6 +49,10 @@ pub(crate) fn js_round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
+/// Una zona que se puede buscar en cualquier foto. Un objeto señalado es de la suya.
+fn travels(m: &Value) -> bool {
+    matches!(m["what"].as_str(), Some("sky" | "subject"))
+}
 /// Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano.
 pub fn portable(e: Edit) -> Edit {
     let mut out = Edit::new();
@@ -56,13 +60,13 @@ pub fn portable(e: Edit) -> Edit {
         if is_tone(&k) {
             out.insert(k, v);
         } else if let (true, Value::Array(mut list)) = (k == "masks", v) {
-            list.retain(|m| m["type"] == "auto" && m["off"] != true);
+            list.retain(|m| travels(m) && m["off"] != true);
             for m in &mut list {
                 m["strokes"] = json!([]);
                 let Some(zones) = m.get_mut("zones").and_then(Value::as_array_mut) else {
                     continue;
                 };
-                zones.retain(|z| z["type"] == "auto");
+                zones.retain(travels);
                 for z in zones {
                     z["strokes"] = json!([]);
                 }
@@ -79,7 +83,7 @@ pub fn restyle(own: Edit, look: &Edit) -> Edit {
     let mut out = look.clone();
     for (k, v) in own {
         if let ("masks", Value::Array(list)) = (k.as_str(), &v) {
-            let hand = list.iter().filter(|m| m["type"] != "auto").cloned();
+            let hand = list.iter().filter(|m| !travels(m)).cloned();
             let mut all = match out.remove("masks") {
                 Some(Value::Array(found)) => found,
                 _ => Vec::new(),
@@ -509,15 +513,18 @@ fn decode(jpeg: &[u8]) -> Result<Rgb> {
     }
     Ok(Rgb { w, h, px })
 }
-/// Busca el cielo o el sujeto en la foto entera: el retoque no cambia lo que se encuentra.
-fn select(img: &Rgb, o: u8, what: &str) -> Result<segment::Map> {
+/// La foto entera y derecha, al tamaño en que se busca: el retoque no cambia lo que se encuentra.
+fn searched(img: &Rgb, o: u8) -> Result<Rgb> {
     let scale = (segment::SIDE as f64 / img.w.max(img.h) as f64).min(1.);
     let fit = |n: usize| (js_round(n as f64 * scale) as usize).max(1);
-    let small = img.shrunk(fit(img.w), fit(img.h))?;
-    segment::find(what, &small.oriented(o))
+    Ok(img.shrunk(fit(img.w), fit(img.h))?.oriented(o))
+}
+/// La foto en la que se buscan el cielo, el sujeto y los objetos.
+pub fn search_view(jpeg: &[u8]) -> Result<Rgb> {
+    searched(&decode(jpeg)?, exif::orientation(jpeg))
 }
 pub fn selection(jpeg: &[u8], what: &str) -> Result<segment::Map> {
-    select(&decode(jpeg)?, exif::orientation(jpeg), what)
+    segment::find(what, &search_view(jpeg)?)
 }
 /// Revela el JPEG de la cámara con un retoque, reducido a `max_side` de lado largo.
 pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
@@ -539,10 +546,10 @@ pub fn develop_with(
     let e = edit.unwrap_or(&none);
     for what in masks::wanted(e) {
         if !maps.contains_key(what) {
-            maps.insert(what.to_owned(), select(&img, o, what)?);
+            maps.insert(what.to_owned(), segment::find(what, &searched(&img, o)?)?);
         }
     }
-    maps.retain(|_, map| map.found());
+    maps.retain(|what, map| map.found(what));
     let (ow, oh) = if o >= 5 { (h, w) } else { (w, h) };
     let full = crop_pixels(frame_size(ow, oh, e), e);
     let scale = (max_side as f64 / full.2.max(full.3) as f64).min(1.);

@@ -15,5 +15,6 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 9 | **Capas completas** | Curva, color, desenfoque y neblina en cada capa, zonas invertidas que se comportan como se espera y nombres propios |
 | 10 | **Borrar fotos** | A la papelera de Windows, con su RAF, su JPG y su XMP |
 | 11 | **Doble exposición** | Dos fotos en una, con los modos de la cámara y la segunda colocada a mano |
+| 12 | **Capas de objeto** | Señalar una rueda o una lata con un clic o un recuadro y ajustar solo eso |
 
 Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.

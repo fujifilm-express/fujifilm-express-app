@@ -14,7 +14,7 @@ use crate::{
     exif,
     masks::{self, Maps},
     paths,
-    segment::Map,
+    segment::{self, Map},
     util::{lock, write_atomic},
     xmp,
 };
@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 impl Library {
@@ -108,18 +109,40 @@ impl Library {
         Ok(json!({ "sent": 0, "written": xmp["written"], "errors": xmp["errors"] }))
     }
 
-    /// Lo que cubre una selección automática, `sky` o `subject`, para la vista previa del retoque.
+    /// Lo que cubre una selección automática, `sky`, `subject` o un objeto señalado, para la vista previa del retoque.
+    /// Con `object` solo mira la foto, para que señalar después sea inmediato.
     pub fn selection(&self, id: &str, what: &str) -> Result<Vec<u8>> {
-        let map = self.found_in(id, &exif::read_jpeg(&self.picture(id)?.0)?, what)?;
-        if !map.found() {
+        let (file, stamp) = self.picture(id)?;
+        let jpeg = exif::read_jpeg(&file)?;
+        if what == "object" {
+            return self.look(id, &stamp, &jpeg).map(|_| Vec::new());
+        }
+        let map = self.found_in(id, &jpeg, what)?;
+        if !map.found(what) {
             return err(match what {
                 "sky" => "No encuentro cielo en esta foto",
-                _ => "No encuentro un sujeto claro en esta foto",
+                "subject" => "No encuentro un sujeto claro en esta foto",
+                _ => "No encuentro un objeto ahí. Prueba a rodearlo con un recuadro",
             });
         }
         Ok(map.bytes())
     }
 
+    /// Mira una foto para señalar objetos. Si dos lo piden a la vez, el segundo espera al primero.
+    fn look(&self, id: &str, stamp: &str, jpeg: &[u8]) -> Result<super::Seen> {
+        let key = format!("{id}-{stamp}");
+        let mut last = lock(&self.seen);
+        if let Some((k, seen)) = last.as_ref()
+            && *k == key
+        {
+            return Ok(seen.clone());
+        }
+        let img = develop::search_view(jpeg)?;
+        let look = segment::look(&img)?;
+        let seen = Arc::new((img, look));
+        *last = Some((key, seen.clone()));
+        Ok(seen)
+    }
     /// Lo que la app encuentra en una foto. No depende del retoque, así que se guarda con las vistas previas.
     fn found_in(&self, id: &str, jpeg: &[u8], what: &str) -> Result<Map> {
         let (_, stamp) = self.picture(id)?;
@@ -128,7 +151,13 @@ impl Library {
         if let Some(map) = fs::read(&out).ok().and_then(|d| Map::unpack(&d)) {
             return Ok(map);
         }
-        let map = develop::selection(jpeg, what)?;
+        let map = match segment::spot(what) {
+            Some(at) => {
+                let seen = self.look(id, &stamp, jpeg)?;
+                segment::pick(&seen.1, &seen.0, &at)?
+            }
+            None => develop::selection(jpeg, what)?,
+        };
         write_atomic(&out, &map.pack())?;
         Ok(map)
     }
