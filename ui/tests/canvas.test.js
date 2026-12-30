@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORMATS, LAYOUTS, cells, cover, drag, place } from '../canvas.js';
+import { FORMATS, LAYOUTS, extras, swapped, cells, cover, drag, place } from '../canvas.js';
 
 const c = (o) => ({ w: 1080, h: 1350, fit: 'whole', margin: 5, x: 0.5, y: 0.5, ...o });
 
@@ -50,4 +50,15 @@ test('los huecos respetan el marco y la separación, y llenan el lienzo', () => 
       assert.ok(apart >= g - 1, `${id}: ${apart} px entre fotos, no ${g}`);
     }));
   }
+});
+
+test('lo mismo se guarda en varios formatos de redes, y verlos no cambia los elegidos', () => {
+  const ids = (id, also) => extras(id, also).map((f) => f.id);
+  assert.deepEqual(ids('post', ['story', 'post']), ['story']);
+  assert.deepEqual(ids('a4', ['story']), [], 'en papel no');
+  assert.deepEqual(ids(undefined, ['story']), [], 'con otra medida tampoco');
+  assert.deepEqual(swapped('post', 'story', ['story']), ['post']);
+  assert.deepEqual(swapped('post', 'square', ['story']), ['story']);
+  assert.deepEqual(swapped('a4', 'story', ['story', 'post']), ['post']);
+  assert.deepEqual(swapped(undefined, 'story', ['story']), []);
 });
