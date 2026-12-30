@@ -52,6 +52,8 @@ test('formato: una pareja RAF + JPEG cuenta en los dos', () => {
   const both = photo({ formats: ['RAF', 'JPG'] }), raw = photo({ formats: ['RAF'] });
   assert.deepEqual([both, raw].map((p) => [matches(p, { format: 'RAF' }, ctx), matches(p, { format: 'JPG' }, ctx)]), [[true, true], [true, false]]);
   assert.ok(matches(raw, { format: '' }, ctx));
+  const jpg = photo({ formats: ['JPG'] }), found = (format) => [both, raw, jpg].map((p) => matches(p, { format }, ctx));
+  assert.deepEqual(['both', 'raw', 'jpg', 'otro'].map(found), [[true, false, false], [false, true, false], [false, false, true], [false, false, false]]);
 });
 
 test('las versiones siguen a su original en los dos sentidos', () => {

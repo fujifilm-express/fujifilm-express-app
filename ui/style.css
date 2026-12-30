@@ -58,7 +58,8 @@ main{flex:1;display:flex;min-height:0}
 .card .open{display:block;width:100%;padding:0;border:0;border-radius:0;background:none;text-align:left}.card .open:focus-visible{outline-offset:-2px}
 .card img{display:block;width:100%;aspect-ratio:3/2;object-fit:contain;background:var(--well)}
 .card .top{display:flex;justify-content:space-between;gap:var(--s2);padding:var(--s2) 10px 0}.card time{color:var(--dim);font-size:var(--f2)}
-.card .look{padding:2px 10px var(--s2);color:var(--dim);font-size:var(--f2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .line{display:flex;justify-content:space-between;gap:var(--s2);padding:2px 10px var(--s2);color:var(--dim);font-size:var(--f2);white-space:nowrap}.card .look{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.card .format{flex:none;color:var(--faint)}.card .format.both{color:var(--text)}
 .card>input{position:absolute;left:var(--s2);top:var(--s2);width:20px;height:20px;opacity:0}.card>input:not(:checked){background:var(--glass);border-color:var(--glass-line)}
 .card:hover>input,.card>input:focus-visible,.card>input:checked{opacity:1}
 .card.rejected img{opacity:.3}.card.edited .top span:first-child::after{content:' ✎';color:var(--accent)}.card .look .kind{color:var(--accent)}
