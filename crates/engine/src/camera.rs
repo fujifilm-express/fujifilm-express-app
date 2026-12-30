@@ -60,13 +60,14 @@ pub fn ole_date(days: f64) -> Option<NaiveDateTime> {
     }
     zero.checked_add_signed(TimeDelta::seconds((days * 86_400.).round() as i64))
 }
-pub fn taken(o: &Object, device: &dyn Device) -> Option<NaiveDateTime> {
-    // El EXIF está al principio; no hace falta traer la foto entera.
+/// Fecha del EXIF, si la lleva. Falla si la cámara no entrega la foto.
+pub fn taken(o: &Object, device: &dyn Device) -> Result<Option<NaiveDateTime>> {
+    // El EXIF está al principio.
     let mut start = Vec::new();
-    let head = device.open(&o.id).ok()?.take(512 * 1024);
-    { head }.read_to_end(&mut start).ok()?;
-    let tags = exif::parse_start(&start, exif::is_raf(Path::new(&o.name)))?;
-    parse_date(&tags.taken?)
+    let head = device.open(&o.id)?.take(512 * 1024);
+    { head }.read_to_end(&mut start)?;
+    let tags = exif::parse_start(&start, exif::is_raf(Path::new(&o.name)));
+    Ok(tags.and_then(|t| parse_date(&t.taken?)))
 }
 pub fn parse_date(t: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(t, "%Y:%m:%d %H:%M:%S").ok()
@@ -79,10 +80,16 @@ pub fn fix_dates(
     device: &dyn Device,
     seen: &mut dyn FnMut() -> bool,
 ) -> Result<()> {
-    let sample = list
-        .iter()
-        .find(|o| o.date.is_some())
-        .and_then(|o| Some(taken(o, device)? - o.date?));
+    // Las más pequeñas, porque se leen enteras. Si no las entrega, tampoco entregará las demás: mejor decirlo ya.
+    let mut small: Vec<&Object> = list.iter().filter(|o| o.date.is_some()).collect();
+    small.sort_by_key(|o| o.size);
+    let mut sample = None;
+    for o in small.into_iter().take(5) {
+        sample = taken(o, device)?.zip(o.date).map(|(real, d)| real - d);
+        if sample.is_some() {
+            break;
+        }
+    }
     let shift = sample.filter(|d| d.num_hours().abs() <= 14);
     for o in list {
         if !seen() {
@@ -92,7 +99,7 @@ pub fn fix_dates(
             (Some(d), Some(s)) if s.num_seconds().abs() > 2 => d.checked_add_signed(s),
             (Some(d), Some(_)) => Some(d),
             // Sin EXIF legible, la fecha de Windows es lo único que hay.
-            (d, _) => taken(o, device).or(d),
+            (d, _) => taken(o, device)?.or(d),
         };
     }
     Ok(())

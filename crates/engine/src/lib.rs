@@ -1,5 +1,6 @@
 pub mod api;
 pub mod camera;
+mod camera_line;
 pub mod canvas;
 pub mod collection;
 pub mod darkroom;

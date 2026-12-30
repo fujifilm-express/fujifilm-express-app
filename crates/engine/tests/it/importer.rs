@@ -163,6 +163,23 @@ struct State {
     /// Bytes que llegan antes de que se suelte el cable.
     cut: Option<usize>,
     opened: usize,
+    /// Una lectura dejada a medias bloquea la cámara de verdad.
+    stuck: bool,
+    /// No contesta, pero tampoco da error.
+    mute: bool,
+}
+struct Whole(Fake, std::io::Cursor<Vec<u8>>);
+impl Read for Whole {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.1.read(buf)
+    }
+}
+impl Drop for Whole {
+    fn drop(&mut self) {
+        if self.1.position() < self.1.get_ref().len() as u64 {
+            self.0.0.lock().unwrap().stuck = true;
+        }
+    }
 }
 impl Cameras for Fake {
     fn list(&self) -> Vec<(String, String)> {
@@ -193,13 +210,21 @@ impl Device for Fake {
     fn open(&self, id: &str) -> Result<Box<dyn Read>> {
         let mut s = self.0.lock().unwrap();
         s.opened += 1;
+        if s.stuck {
+            return err("bloqueada");
+        }
+        if s.mute {
+            drop(s);
+            sleep(Duration::from_secs(3));
+            return err("tarde");
+        }
         let mut data = s.files[id.parse::<usize>().unwrap()].3.clone();
         match s.cut {
             Some(0) => return err("sin cámara"),
             Some(n) => data.truncate(n),
             None => {}
         }
-        Ok(Box::new(std::io::Cursor::new(data)))
+        Ok(Box::new(Whole(self.clone(), std::io::Cursor::new(data))))
     }
 }
 fn shot(hour: u32, iso: u16) -> Vec<u8> {
@@ -364,6 +389,81 @@ fn a_loose_cable_never_leaves_half_a_photo() {
             .unwrap()
             .contains("USB CARD READER")
     );
+}
+
+/// Un RAF de verdad ocupa mucho más que lo que hace falta para saber su fecha.
+fn large(hour: u32) -> Vec<u8> {
+    let mut data = shot(hour, 640);
+    data.resize(6 << 20, 7);
+    data
+}
+#[test]
+fn a_photo_is_never_left_half_read_not_even_when_cancelling() {
+    let (d, app) = setup();
+    let dest = d.path().join("dst");
+    fs::create_dir(&dest).unwrap();
+    let fake = Fake::default();
+    let names = ["A1.JPG", "A2.JPG", "A3.JPG", "A4.JPG"];
+    *fake.0.lock().unwrap() = State {
+        files: (names.iter().zip(10..))
+            .map(|(n, h)| ("100_FUJI", *n, h, large(h)))
+            .collect(),
+        dates: true,
+        ..State::default()
+    };
+    let importer = Arc::new(Importer::with(Box::new(fake.clone())));
+    let b = json!({ "source": "camara:usb", "dest": dest });
+    let days = json!(["2026-11-02"]);
+    importer.read(&app.lib, &b).unwrap();
+    assert_eq!(wait(&importer)["days"][0]["fresh"], 4);
+    importer.start(&app.lib, &days, false).unwrap();
+    importer.cancel();
+    assert_eq!(wait(&importer)["cancelled"], true);
+    importer.read(&app.lib, &b).unwrap();
+    let left = wait(&importer)["days"][0]["fresh"].as_u64().unwrap();
+    importer.start(&app.lib, &days, false).unwrap();
+    let s = wait(&importer);
+    assert_eq!((&s["copied"], &s["errors"]), (&json!(left), &json!([])));
+    assert!(!fake.0.lock().unwrap().stuck);
+}
+#[test]
+fn a_camera_that_does_not_answer_or_refuses_is_told_at_once() {
+    let (d, app) = setup();
+    let fake = Fake::default();
+    *fake.0.lock().unwrap() = State {
+        files: vec![("100_FUJI", "A1.JPG", 10, shot(10, 640))],
+        dates: true,
+        cut: Some(0),
+        ..State::default()
+    };
+    let patience = Duration::from_millis(300);
+    let importer = Arc::new(Importer::patient(Box::new(fake.clone()), patience));
+    let read = || {
+        let b = json!({ "source": "camara:usb", "dest": d.path() });
+        importer.read(&app.lib, &b).unwrap();
+    };
+    read();
+    let s = wait(&importer);
+    assert_eq!(
+        (&s["phase"], &s["error"]),
+        (&json!("failed"), &json!("sin cámara"))
+    );
+    fake.0.lock().unwrap().mute = true;
+    read();
+    let s = wait(&importer);
+    assert!(
+        s["error"]
+            .as_str()
+            .unwrap()
+            .contains("ha dejado de responder"),
+        "{s}"
+    );
+    // Cancelar no espera a la cámara.
+    read();
+    let started = std::time::Instant::now();
+    importer.cancel();
+    assert_eq!(wait(&importer)["phase"], "idle");
+    assert!(started.elapsed() < Duration::from_secs(1));
 }
 
 #[test]
