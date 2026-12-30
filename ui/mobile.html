@@ -13,12 +13,13 @@
 <div id="app" hidden>
   <p id="message" role="status" hidden></p>
   <section id="tab-photos">
-    <div id="search"><input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar"><button id="open-filters">Filtros</button></div>
+    <div id="search"><input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar"><button id="open-calendar" aria-label="Calendario" data-icon="calendar"></button><button id="open-filters">Filtros</button></div>
     <div id="tools"><p id="count"></p><button id="pick">Elegir fotos</button></div>
     <div id="grid"></div>
   </section>
   <section id="tab-slots" hidden><h1>C1–C7</h1><div id="slot-tabs"></div><h2 id="slot-name"></h2><dl id="slot-settings"></dl></section>
   <section id="tab-recipes" hidden><h1>Recetas</h1><button id="new" class="main">Nueva receta</button><div id="recipes"></div></section>
+  <section id="tab-exports" hidden><div id="s-grid"></div></section>
   <section id="tab-layouts" hidden>
     <div id="y-list"><h1>Layouts</h1><button id="y-new" class="main">Nuevo layout</button><p id="y-message" class="warn" role="status"></p>
       <p id="y-none" class="dim" hidden>Páginas para un carrusel o una historia, con tus fotos.</p>
@@ -43,9 +44,13 @@
     </div>
   </section>
 </div>
+<dialog id="sent">
+  <div class="bar"><button type="button" id="s-close" class="leave" aria-label="Volver" data-icon="left"></button><h2 id="s-title"></h2></div>
+  <p id="s-hint"></p><div id="s-images"></div>
+</dialog>
 <div id="picking" hidden><span id="pick-count"></span><button id="pick-cancel">Cancelar</button><button id="pick-go">Lienzo</button><button id="pick-layout" class="main">Layout</button></div>
 <nav id="nav" hidden>
-  <button data-tab="photos">Fotos</button><button id="open-calendar">Calendario</button><button data-tab="slots">C1–C7</button><button data-tab="recipes">Recetas</button><button data-tab="layouts">Layouts</button>
+  <button data-tab="photos">Fotos</button><button data-tab="layouts">Layouts</button><button data-tab="exports">Exportadas</button><button data-tab="recipes">Recetas</button><button data-tab="slots">C1–C7</button>
 </nav>
 <div id="viewer" hidden>
   <div id="v-top"><button id="v-close" class="leave" aria-label="Volver a la galería" data-icon="left"></button><span id="v-name"></span><button id="v-info">Info</button></div>

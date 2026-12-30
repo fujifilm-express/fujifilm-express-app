@@ -290,7 +290,7 @@ impl Library {
             true,
             exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
         )?;
-        let name = write_new(&folder, &stem_of(&file), &data)?;
+        let name = self.publish(&folder, &stem_of(&file), &data, &b["lot"])?;
         Ok(json!({ "name": name, "width": img.w, "height": img.h }))
     }
     /// Guarda la foto revelada por la cámara, con la conversión definitiva. No lleva el retoque de la app.
@@ -299,10 +299,11 @@ impl Library {
         let file = self.raf(id)?;
         let folder = export_folder(b)?;
         let mut out = room.render(id, b, true, |sim, jpeg| {
-            Ok(json!(write_new(
+            Ok(json!(self.publish(
                 &folder,
                 &darkroom::stem(&file, sim),
-                jpeg
+                jpeg,
+                &Value::Null
             )?))
         })?;
         // El JPEG ya está guardado: si no se puede leer, se cuenta, pero no es un fallo del revelado.
@@ -323,7 +324,7 @@ impl Library {
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {
         let folder = export_folder(b)?;
         let (stem, data) = self.canvas_jpeg(b)?;
-        Ok(json!({ "name": write_new(&folder, &stem, &data)? }))
+        Ok(json!({ "name": self.publish(&folder, &stem, &data, &b["lot"])? }))
     }
     /// El JPEG de un lienzo, con el retoque de cada foto, y su nombre sin extensión. No escribe nada en el disco.
     pub fn canvas_jpeg(&self, b: &Value) -> Result<(String, Vec<u8>)> {

@@ -1,5 +1,6 @@
 //! Biblioteca: la base de datos y lo que se sabe de cada foto. Los originales solo se leen.
 pub mod backup;
+mod exports;
 mod layouts;
 mod list;
 mod output;
@@ -213,7 +214,8 @@ fn prepare(db: &Connection) -> Result<()> {
           CREATE TABLE IF NOT EXISTS imports (key TEXT PRIMARY KEY, day TEXT NOT NULL, imported_at TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS looks (id INTEGER PRIMARY KEY, name TEXT NOT NULL, settings TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);
-          {}", collection::SCHEMA, layouts::SCHEMA, versions::SCHEMA))?;
+          {}
+          {}", collection::SCHEMA, layouts::SCHEMA, versions::SCHEMA, exports::SCHEMA))?;
     // Bibliotecas de versiones anteriores, sin estas columnas.
     for (table, column, default) in [
         ("photos", "missing", 0),

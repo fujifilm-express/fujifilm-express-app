@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 #[test]
 fn phone_needs_pairing_and_has_few_routes() {
-    let (_d, app) = setup();
+    let (d, app) = setup();
     let ask = |method: &str, path: &str, body: Value, cookie: &str, host: &str| -> Response {
         app.mobile_request(&Request {
             method: method.into(),
@@ -66,6 +66,7 @@ fn phone_needs_pairing_and_has_few_routes() {
         "/api/xraw/send",
         "/api/mobile/code",
         "/api/pick-folder",
+        "/api/open-folder",
     ] {
         assert_eq!(ask("POST", p, json!({}), cookie, ip).status, 404, "{p}");
     }
@@ -93,6 +94,56 @@ fn phone_needs_pairing_and_has_few_routes() {
     assert_eq!((jpeg.status, jpeg.kind), (200, "image/jpeg"));
     assert_eq!(page("id=1&page=1", cookie).status, 400);
     assert_eq!(page("id=1&page=0", "").status, 401);
+    // Lo exportado se ve en el móvil por su número, junto lo de la misma tanda, y nada más del disco.
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    photo(&root.join("a.jpg"), 1);
+    photo(&root.join("b.jpg"), 2);
+    let v = scan(&app, &root);
+    let export = |n: usize, lot: &str| {
+        let b = json!({ "id": v["photos"][n]["id"], "dest": out, "root": root, "lot": lot });
+        assert_eq!(call(&app, "POST", "/api/export-jpeg", b).0, 200);
+    };
+    export(0, "1");
+    export(1, "1");
+    export(0, "2");
+    let sent = || -> Value {
+        serde_json::from_slice(&ask("GET", "/api/exports", json!(null), cookie, ip).body).unwrap()
+    };
+    let names = |l: &Value| -> Vec<String> {
+        l["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let l = sent();
+    assert_eq!(l.as_array().unwrap().len(), 2);
+    assert_eq!(
+        (names(&l[0]), names(&l[1])),
+        (vec!["a_2.jpg".into()], vec!["a.jpg".into(), "b.jpg".into()])
+    );
+    assert!(!l.to_string().contains("salida"), "sin rutas");
+    let get = |query: &str, cookie: &str| {
+        app.mobile_request(&Request {
+            method: "GET".into(),
+            path: "/export".into(),
+            query: query.into(),
+            cookie: cookie.into(),
+            host: ip.into(),
+            ..Default::default()
+        })
+    };
+    let id = &l[0]["items"][0]["id"];
+    let whole = get(&format!("id={id}"), cookie);
+    assert_eq!(whole.body, std::fs::read(out.join("a_2.jpg")).unwrap());
+    let small = get(&format!("id={id}&small=1"), cookie);
+    assert_eq!((small.status, small.kind), (200, "image/jpeg"));
+    assert_eq!(get(&format!("id={id}"), "").status, 401);
+    assert_eq!(get("id=99", cookie).status, 404);
+    std::fs::remove_file(out.join("a_2.jpg")).unwrap();
+    assert_eq!(sent().as_array().unwrap().len(), 1);
+    assert_eq!(get(&format!("id={id}"), cookie).status, 404);
     app.mobile.new_code().unwrap();
     let good = app.mobile.status(&app.lib).unwrap()["code"]["value"]
         .as_str()
