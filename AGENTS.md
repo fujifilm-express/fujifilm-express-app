@@ -55,7 +55,7 @@ La app habla español e inglés. El texto en español es la clave, y el inglés 
 - **Pantallas:** `.page` con su `.bar` (título a la izquierda, acciones a la derecha) y `.block` para agrupar.
 - **Diálogos:** `.modal` (`.wide` o `.table` si necesita más ancho), con `.bar` arriba, su ✕ a la derecha y `.foot` abajo. Para preguntar algo, `askText` y `sure` (`ui/ask.js`), nunca `prompt` ni `confirm`: el botón dice lo que va a pasar.
 - **Paneles:** el ancho sale de una variable y el borde se arrastra con `split` (`ui/split.js`). El tamaño se recuerda, aparte en las pantallas muy anchas.
-- **Pasos:** la cabecera sigue el flujo (Importar, Biblioteca, Retocar, Montar, Exportar) y Cámara va aparte. Una función nueva entra en el paso que le toque. Las fotos de cada paso salen de `chosen()` (`ui/app.js`) y se enseñan con `drawChosen`; cada paso se prepara en `STEPS`.
+- **Pasos:** la cabecera sigue el flujo (Importar, Biblioteca, Retocar, Montar, Exportar) y Cámara va aparte. Cada paso es una pestaña con icono y texto. Una función nueva entra en el paso que le toque. Las fotos de cada paso salen de `chosen()` (`ui/app.js`) y se enseñan con `drawChosen`; cada paso se prepara en `STEPS`.
 - **Barra de la ventana:** es de la app (`ui/window-bar.js`), sin la de Windows. Se arrastra desde lo que quede libre de la cabecera o de `.topbar`, y sus tres botones ocupan `--win` a la derecha: ahí no va nada.
 - **Pantallas completas:** `.topbar` arriba, con `.leave` («Volver») como primer botón. La salida está siempre en el mismo punto y vuelve un solo paso. En el móvil, todos los diálogos llevan `.leave` a la izquierda.
 
