@@ -92,6 +92,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "base.css",
     "retouch.css",
     "color-mix.js",
+    "focus.js",
     "mix-view.js",
     "tone-curve.js",
     "curve-view.js",

@@ -2,7 +2,7 @@
 use crate::{
     detail,
     error::{Error, Result, err},
-    exif, heal, masks, mix, segment, tone_curve,
+    exif, focus, heal, masks, mix, segment, tone_curve,
 };
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -16,7 +16,7 @@ use zune_jpeg::{
 };
 
 pub type Edit = Map<String, Value>;
-const SLIDERS: [(&str, f64, f64, f64); 18] = [
+const SLIDERS: [(&str, f64, f64, f64); 20] = [
     ("exposure", -2., 2., 0.05),
     ("contrast", -100., 100., 1.),
     ("highlights", -100., 100., 1.),
@@ -30,6 +30,8 @@ const SLIDERS: [(&str, f64, f64, f64); 18] = [
     ("clarity", -100., 100., 1.),
     ("sharpen", 0., 100., 1.),
     ("denoise", 0., 100., 1.),
+    ("blur", 0., 100., 1.),
+    ("mist", 0., 100., 1.),
     ("vignette", -100., 100., 1.),
     ("grain", 0., 100., 1.),
     ("angle", -15., 15., 0.1),
@@ -113,10 +115,16 @@ fn sliders(input: &Value, keep: impl Fn(&str) -> bool) -> Result<Edit> {
     }
     Ok(out)
 }
-/// Luz y color de una máscara, validados.
+/// El ajuste de una capa, validado. La viñeta y el grano son de toda la foto.
 pub(crate) fn clean_tone(input: &Value) -> Result<Edit> {
-    const WHOLE: [&str; 5] = ["clarity", "sharpen", "denoise", "vignette", "grain"];
-    sliders(input, |k| is_tone(k) && !WHOLE.contains(&k))
+    let mut out = sliders(input, |k| is_tone(k) && !matches!(k, "vignette" | "grain"))?;
+    if let Some(mix) = mix::clean(input.get("mix"))? {
+        out.insert("mix".into(), mix);
+    }
+    if let Some(bend) = tone_curve::clean(input.get("curve"))? {
+        out.insert("curve".into(), bend);
+    }
+    Ok(out)
 }
 /// Valida y normaliza un retoque. None si no cambia nada.
 pub fn clean(input: &Value) -> Result<Option<Edit>> {
@@ -554,10 +562,12 @@ pub fn develop_with(
         img.cropped(crop)
     };
     let long = base.0.max(base.1);
-    detail::apply(&mut img, e, long);
-    img.tone(e);
     let degrees = get(e, "turns") * 90. + get(e, "angle");
     let place = Place::new(base, degrees, frame, bend, flip);
+    let source = focus::needed(e).then(|| img.part((0, 0, img.w, img.h)));
+    detail::apply(&mut img, e, long);
+    focus::apply(&mut img, e, &maps, base, &place, crop, source);
+    img.tone(e);
     masks::apply(&mut img, e, &maps, base, &place, crop);
     detail::effects(&mut img, e, long, (crop.0, crop.1));
     Ok(img)

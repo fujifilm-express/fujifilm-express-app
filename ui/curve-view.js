@@ -1,9 +1,10 @@
 // Curva de tonos en la pantalla de retoque: se arrastran sus puntos, un clic en la línea añade uno y doble clic lo quita.
+// El punto se mueve más despacio que el ratón, y con Mayús aún más: un gesto corto no debe cambiar la foto entera.
 import { tr } from './i18n.js';
 import { MOST, cleanCurve, curveAt } from './tone-curve.js';
 
 const $ = (id) => document.getElementById(id);
-const FLAT = [[0, 0], [255, 255]], NEAR = 14, NS = 'http://www.w3.org/2000/svg';
+const FLAT = [[0, 0], [255, 255]], NEAR = 14, STILL = 3, PACE = 0.45, SLOW = 0.15, NS = 'http://www.w3.org/2000/svg';
 const PRESETS = [[tr('Contraste'), tr('Sombras más hondas y luces más vivas'), [[0, 0], [64, 50], [192, 206], [255, 255]]], [tr('Mate'), tr('Negros levantados y blancos suaves'), [[0, 28], [64, 66], [192, 196], [255, 242]]]];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -55,11 +56,28 @@ export function setupCurve({ edit, refresh, settle }) {
       const n = points.findIndex((p) => p[0] > x);
       // Sin sitio entre dos puntos, o fuera de los extremos, no se añade nada.
       if (points.length >= MOST || n < 1 || points[n][0] - points[n - 1][0] < 8) { draw(); return; }
-      points.splice(n, 0, [0, 0]); chosen = n; move(n, x, y); store();
-    } else draw();
+      const on = curveAt(points)(x);
+      points.splice(n, 0, [0, 0]); chosen = n; move(n, x, on); // sobre la curva: ponerlo no cambia nada
+    }
+    draw();
     box.querySelectorAll('i')[chosen].focus({ preventScroll: true });
     box.setPointerCapture(e.pointerId);
-    box.onpointermove = (ev) => { const [mx, my] = place(ev); move(chosen, mx, my); store(); };
+    const b = box.getBoundingClientRect(), end = !inner(chosen);
+    let [px, py] = points[chosen], last = null, axis = null;
+    box.onpointermove = (ev) => {
+      if (!last) {
+        const dx = Math.abs(ev.clientX - e.clientX), dy = Math.abs(ev.clientY - e.clientY);
+        if (Math.max(dx, dy) < STILL) return;
+        if (end) axis = dx > dy ? 0 : 1; // los extremos van en una sola dirección: subir los negros no los recorta
+        last = ev;
+        return;
+      }
+      const k = (ev.shiftKey ? SLOW : PACE) * 255;
+      if (axis !== 1) px = clamp(px + (ev.clientX - last.clientX) / b.width * k, 0, 255);
+      if (axis !== 0) py = clamp(py - (ev.clientY - last.clientY) / b.height * k, 0, 255);
+      last = ev;
+      move(chosen, px, py); store();
+    };
     box.onpointerup = box.onpointercancel = () => { box.onpointermove = box.onpointerup = box.onpointercancel = null; settle(); };
   };
   box.ondblclick = (e) => { const n = nearest(e); if (n >= 0) drop(n); };

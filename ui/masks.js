@@ -1,7 +1,7 @@
 // Máscaras del retoque: dónde se aplica cada ajuste. crates/engine/src/masks.rs hace las mismas cuentas al exportar.
 // Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
 import { tr } from './i18n.js';
-import { bytes, cleanTone, lively, toneTables } from './develop.js';
+import { applyTone, bytes, cleanTone, lively, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_ZONES = 8, MAX_POINTS = 8000;
 const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
@@ -13,6 +13,8 @@ const num = (v, min, max) => { if (typeof v !== 'number' || !Number.isFinite(v))
 export const FINDS = ['sky', 'subject'];
 const RANGES = ['lights', 'mids', 'darks'];
 
+/** El nombre que se le ha puesto a una capa, si tiene. */
+const named = (v) => (typeof v === 'string' ? [...v.replace(/\s+/g, ' ').trim()].slice(0, 40).join('').trim() : '');
 /** Valida las máscaras. Las que no cambian nada se quitan. */
 export function cleanMasks(list) {
   if (list == null) return [];
@@ -40,11 +42,13 @@ export function cleanMasks(list) {
   for (const m of list) {
     const tone = cleanTone(m?.tone), c = shape(m);
     if (m.zones != null && !Array.isArray(m.zones)) throw bad();
-    const zones = (m.zones ?? []).map((z) => ({ ...shape(z), ...(z.less && { less: true }) })).filter((z) => z.type !== 'brush' || z.strokes.length);
+    const zones = (m.zones ?? []).map((z) => ({ ...shape(z), ...(z.invert && { invert: true }), ...(z.less && { less: true }) })).filter((z) => z.type !== 'brush' || z.strokes.length || z.invert);
     if (zones.length > MAX_ZONES) throw new Error(tr`Caben ${MAX_ZONES} zonas por capa`);
     if (zones.length) c.zones = zones;
     if (m.invert) c.invert = true;
     if (m.off) c.off = true;
+    const name = named(m.name);
+    if (name) c.name = name;
     if (m.amount != null) { const a = num(m.amount, 0, 1); if (a < 1) c.amount = a; }
     if (m.range != null) { if (!RANGES.includes(m.range)) throw bad(); c.range = m.range; }
     if (!Object.keys(tone).length || (c.type === 'brush' && !c.strokes.length && !c.invert && !c.zones)) continue;
@@ -109,7 +113,7 @@ export const needs = (m) => [m, ...(m.zones ?? [])].flatMap((z) => (z.what ? [z.
 const zonesOf = (m, maps) => (m.zones ?? []).filter((z) => !z.what || maps[z.what]);
 /** Peso de 0 a 1 de una máscara en un punto de la foto de w × h píxeles, sin contar el tono. `maps`, lo encontrado para las automáticas. */
 export function weigher(m, w, h, maps = {}) {
-  const own = zonesOf(m, maps).map((z) => [z.less, weigher({ ...z, invert: false }, w, h, maps)]), map = maps[m.what];
+  const own = zonesOf(m, maps).map((z) => [z.less, weigher(z, w, h, maps)]), map = maps[m.what];
   const long = Math.max(w, h), ax = w / long, ay = h / long;
   let f;
   if (m.type === 'linear') {
@@ -125,8 +129,9 @@ export function weigher(m, w, h, maps = {}) {
       return (g[j * gw + i] * (1 - a) + g[j * gw + i1] * a) * (1 - b) + (g[j1 * gw + i] * (1 - a) + g[j1 * gw + i1] * a) * b;
     };
   }
-  const all = own.length ? (x, y) => own.reduce((v, [less, g]) => (less ? v * (1 - g(x, y)) : Math.max(v, g(x, y))), f(x, y)) : f;
-  return m.invert ? (x, y) => 1 - all(x, y) : all;
+  // Cada zona se invierte por su lado, antes de sumar o restar: así restar siempre quita.
+  const first = m.invert ? (x, y) => 1 - f(x, y) : f;
+  return own.length ? (x, y) => own.reduce((v, [less, g]) => (less ? v * (1 - g(x, y)) : Math.max(v, g(x, y))), first(x, y)) : first;
 }
 /** Cuánto entra un tono (0–255) en luces, medios o sombras. */
 export function toneWeight(range, l) {
@@ -183,7 +188,7 @@ function sign(s) {
 }
 /** Todo lo que decide dónde actúa una máscara en la vista, sin su luz ni su color. */
 export function maskKey(m, base, degrees, frame, crop, maps) {
-  const area = ({ tone, range, strokes, amount, off, zones, ...own }) => [own, strokes?.map(sign), own.what && idOf(maps[own.what]), zones?.map(area)];
+  const area = ({ tone, range, strokes, amount, off, name, zones, ...own }) => [own, strokes?.map(sign), own.what && idOf(maps[own.what]), zones?.map(area)];
   return JSON.stringify([area(m), base, degrees, frame, crop]);
 }
 let room = 48e6; // puntos guardados como mucho: unos 190 MB
@@ -203,7 +208,7 @@ function weigh(m, base, degrees, frame, crop, maps) {
 const plain = new WeakMap(); // capa con zonas → su primera zona sola, con los mismos trazos para no rehacer su rejilla
 /** Junta las zonas de una capa. Cada una se guarda por su lado: al mover una, las demás ya están hechas. */
 function mix(v, m, at) {
-  const { zones, invert, tone, range, amount, off, ...rest } = m, first = plain.get(m) ?? {};
+  const { zones, tone, range, amount, off, ...rest } = m, first = plain.get(m) ?? {};
   for (const k in first) delete first[k];
   plain.set(m, Object.assign(first, rest));
   v.set(weigh(first, ...at));
@@ -212,7 +217,6 @@ function mix(v, m, at) {
     if (less) for (let i = 0; i < v.length; i++) v[i] *= 1 - w[i];
     else for (let i = 0; i < v.length; i++) if (w[i] > v[i]) v[i] = w[i];
   }
-  if (invert) for (let i = 0; i < v.length; i++) v[i] = 1 - v[i];
 }
 /** Los pesos de una sola zona. */
 function place(v, m, base, degrees, frame, crop, map) {
@@ -253,15 +257,38 @@ function place(v, m, base, degrees, frame, crop, map) {
     }
   }
 }
-/** Aplica las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
+const RED = [235, 30, 45];
+const FOCUS = ['blur', 'mist', 'clarity', 'sharpen', 'denoise'];
+const focused = (tone) => FOCUS.some((k) => tone?.[k]);
+const table = (range) => range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
+const used = (m, maps) => !m.off && !(m.what && !maps[m.what]); // sin cielo o sujeto que ajustar, invertida cubriría toda la foto
+/** Los ajustes que desenfocan o afinan, de la foto y de sus capas: van antes que la luz y el color (`applyFocus`). */
+export const focusTones = (edit, masks) => [...(edit.blur || edit.mist ? [{ blur: edit.blur, mist: edit.mist }] : []), ...masks.filter((m) => !m.off && focused(m.tone)).map((m) => m.tone)];
+export function focusLayers(edit, base, degrees, frame, crop, masks, maps = {}) {
+  const list = masks.filter((m) => used(m, maps) && focused(m.tone));
+  return [...(edit.blur || edit.mist ? [{ tone: { blur: edit.blur, mist: edit.mist } }] : []), ...list.map((m) => ({ tone: m.tone, v: weigh(m, base, degrees, frame, crop, maps), part: m.amount ?? 1, range: table(m.range) }))];
+}
+/** Lo que decide el resultado de `focusLayers`, para saber si hay que repetirlo. */
+export const focusKey = (edit, place, masks, maps) => JSON.stringify([edit.blur, edit.mist, masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);
+/** Aplica la luz y el color de las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
 export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}) {
   const px = bytes(data);
   for (const m of masks) {
     const tone = m.tone ?? {}, shown = m === tint;
-    if (m.off || (!Object.keys(tone).length && !shown)) continue;
-    if (m.what && !maps[m.what]) continue; // no hay cielo o sujeto: invertida cubriría toda la foto
+    if (!used(m, maps) || (Object.keys(tone).every((k) => FOCUS.includes(k)) && !shown)) continue;
     const v = weigh(m, base, degrees, frame, crop, maps), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1;
-    const range = m.range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(m.range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
+    const range = table(m.range);
+    if (tone.mix) { // cada color va por su lado: se calcula la capa entera y luego se mezcla
+      const full = bytes(applyTone(px.slice(), 4, tone));
+      for (let n = 0, i = 0; n < v.length; n++, i += 4) {
+        let w = v[n] * part;
+        if (w <= 0) continue;
+        if (range) w *= range[(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) * 4 + 0.5 | 0];
+        const k = shown ? w * 0.55 : 0;
+        for (let c = 0; c < 3; c++) { const a = px[i + c], z = a + (full[i + c] - a) * w; px[i + c] = z + (RED[c] - z) * k + 0.5 | 0; }
+      }
+      continue;
+    }
     if (sat === 1 && !vib && !shown) {
       // Lo que suma cada tono con la máscara entera: así solo queda multiplicar por el peso.
       const [R, G, B] = [r, g, b].map((t) => t.map((x, i) => x - i));

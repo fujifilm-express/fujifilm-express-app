@@ -2,18 +2,22 @@
 // antes de la máscara elegida se guardan, así que mover un control solo rehace desde ahí.
 import { applyDetail, applyEffects, hasDetail, hasEffects } from './detail.js';
 import { applyTone, toneOnly } from './develop.js';
-import { applyMasks, maskKey } from './masks.js';
+import { applyFocus } from './focus.js';
+import { applyMasks, focusKey, focusLayers, maskKey } from './masks.js';
 
 export function setupPaint() {
   let photo = {}, before = {}, work = null, sharp = {};
-  /** La foto con su detalle: solo se rehace si cambia, y mover la luz no la toca. */
-  function detailed(e, [base, , , win]) {
-    if (!hasDetail(e)) return photo.data;
-    const key = [e.clarity, e.sharpen, e.denoise].join();
+  /** La foto con su detalle y sus desenfoques, también los de las capas: solo se rehace si cambian, y mover la luz no la toca. */
+  function detailed(e, place, masks, maps, focus) {
+    const [base, , , win] = place, layers = focusLayers(e, ...place, masks, maps);
+    if (!hasDetail(e) && !layers.length) return photo.data;
+    const key = [e.clarity, e.sharpen, e.denoise, focus].join();
     if (sharp.key !== key) {
       const data = sharp.data ?? new Uint8ClampedArray(photo.data.length);
       data.set(photo.data);
-      sharp = { key, data: applyDetail(data, 4, win.w, win.h, Math.max(base.w, base.h), e, photo.kept) };
+      const long = Math.max(base.w, base.h);
+      applyDetail(data, 4, win.w, win.h, long, e, photo.kept);
+      sharp = { key, data: applyFocus(data, 4, photo.data, win.w, win.h, long, layers, photo.kept) };
     }
     return sharp.data;
   }
@@ -23,10 +27,11 @@ export function setupPaint() {
       if (photo.key !== key) { photo = { key, data: pixels(), kept }; sharp = {}; }
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
       const first = at === null ? 0 : Math.min(at, masks.length), head = masks.slice(0, first);
-      const mark = first && JSON.stringify([key, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
+      const focus = focusKey(edit, place, masks, maps);
+      const mark = first && JSON.stringify([key, focus, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
       if (first && before.key === mark) work.set(before.data);
       else {
-        work.set(detailed(edit, place));
+        work.set(detailed(edit, place, masks, maps, focus));
         applyTone(work, 4, edit);
         applyMasks(work, ...place, head, null, maps);
         if (first) before = { key: mark, data: before.data?.length === work.length ? before.data : new Uint8ClampedArray(work.length) };

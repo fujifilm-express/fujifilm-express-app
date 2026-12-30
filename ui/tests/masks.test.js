@@ -80,11 +80,11 @@ test('si en la foto no hay cielo, su máscara no hace nada, ni invertida', () =>
   const data = Uint8ClampedArray.from([100, 100, 100, 255]), m = { type: 'auto', what: 'sky', strokes: [], invert: true, tone: { exposure: 1 } }, one = { w: 1, h: 1 }, crop = { x: 0, y: 0, w: 1, h: 1 };
   assert.deepEqual([...applyMasks(data, one, 0, one, crop, [m])], [100, 100, 100, 255]);
 });
-test('las zonas de una capa suman y restan, en orden, y la inversa vale para el conjunto', () => {
+test('las zonas de una capa suman y restan, en orden, y la inversa vale para su zona', () => {
   const dab = (x, more) => ({ type: 'brush', strokes: [{ r: 0.08, soft: 0, p: [x, 0.5] }], ...more });
   const m = { ...dab(0.2), zones: [dab(0.6), dab(0.2, { less: true })] }, f = weigher(m, 300, 200), g = weigher({ ...m, invert: true }, 300, 200);
   assert.deepEqual([f(60, 100), f(180, 100), f(280, 100)], [0, 1, 0]);
-  assert.deepEqual([g(60, 100), g(180, 100), g(280, 100)], [1, 0, 1]);
+  assert.deepEqual([g(60, 100), g(180, 100), g(280, 100)], [0, 1, 1]);
   assert.equal(weigher({ ...dab(0.2), zones: [dab(0.2, { less: true }), dab(0.2)] }, 300, 200)(60, 100), 1, 'cuenta el orden');
   assert.equal(weigher({ ...dab(0.2), zones: [{ type: 'auto', what: 'sky', strokes: [], less: true }] }, 300, 200)(60, 100), 1, 'sin cielo no resta');
   assert.deepEqual(needs({ ...dab(0.2), zones: [{ type: 'auto', what: 'sky' }] }), ['sky']);
@@ -105,4 +105,14 @@ test('las zonas se validan, y un estilo solo lleva las automáticas', () => {
   assert.deepEqual(portable({ masks: [m] }).masks, [{ ...sky, zones: [found] }]);
   assert.throws(() => cleanEdit({ masks: [{ ...sky, zones: [{ type: 'otra' }] }] }), /Máscara/);
   assert.throws(() => cleanEdit({ masks: [{ ...sky, zones: Array(MAX_ZONES + 1).fill(hand) }] }), /zonas/);
+});
+test('restar quita siempre, también de una capa invertida, y cada zona se invierte por su lado', () => {
+  const round = (x, more) => ({ type: 'radial', x, y: 0.5, rx: 0.1, ry: 0.1, angle: 0, feather: 0, ...more }), at = (m, x) => weigher({ ...m, tone: {} }, 300, 200)(x, 100);
+  const out = { ...round(0.25), invert: true };
+  assert.deepEqual([at(out, 75), at(out, 225)], [0, 1]);
+  assert.deepEqual([75, 150, 225].map((x) => at({ ...out, zones: [round(0.75, { less: true })] }, x)), [0, 1, 0]);
+  assert.deepEqual([75, 150, 225].map((x) => at({ ...round(0.25), zones: [round(0.25, { invert: true, less: true })] }, x)), [1, 0, 0]);
+  const [m] = cleanEdit({ masks: [{ ...out, zones: [round(0.75, { less: true, invert: true })], tone: { blur: 20 } }] }).masks;
+  assert.deepEqual([m.invert, m.zones[0].invert, m.zones[0].less], [true, true, true]);
+  assert.deepEqual(['  Cara   de Ana ', '', 7].map((name) => cleanEdit({ masks: [{ ...out, name, tone: { blur: 20 } }] }).masks[0].name), ['Cara de Ana', undefined, undefined]);
 });

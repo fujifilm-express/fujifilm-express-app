@@ -19,6 +19,8 @@ export const SLIDERS = [
   { key: 'clarity', label: tr('Claridad'), min: -100, max: 100, step: 1, group: 'Detalle' },
   { key: 'sharpen', label: tr('Nitidez'), min: 0, max: 100, step: 1, group: 'Detalle' },
   { key: 'denoise', label: tr('Reducir ruido'), min: 0, max: 100, step: 1, group: 'Detalle' },
+  { key: 'blur', label: tr('Desenfoque'), min: 0, max: 100, step: 1, group: 'Efectos' },
+  { key: 'mist', label: tr('Neblina'), min: 0, max: 100, step: 1, group: 'Efectos' },
   { key: 'vignette', label: tr('Viñeta'), min: -100, max: 100, step: 1, group: 'Efectos' },
   { key: 'grain', label: tr('Grano'), min: 0, max: 100, step: 1, group: 'Efectos' },
   { key: 'angle', label: tr('Enderezar'), min: -15, max: 15, step: 0.1, group: 'Encuadre' },
@@ -40,8 +42,13 @@ function sliders(input, list) {
   }
   return out;
 }
-/** Luz y color de una máscara, validados. */
-export const cleanTone = (input) => sliders(input, SLIDERS.filter((s) => s.group === 'Luz' || s.group === 'Color'));
+/** Si un control vale también para una capa. La viñeta y el grano son de toda la foto. */
+export const inLayer = (s) => s.group !== 'Encuadre' && s.key !== 'vignette' && s.key !== 'grain';
+/** El ajuste de una capa, validado. */
+export function cleanTone(input) {
+  const out = sliders(input, SLIDERS.filter(inLayer)), mix = cleanMix(input?.mix), bend = cleanCurve(input?.curve);
+  return { ...out, ...(mix && { mix }), ...(bend && { curve: bend }) };
+}
 /** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
 export function cleanEdit(input) {
   const out = sliders(input, SLIDERS);

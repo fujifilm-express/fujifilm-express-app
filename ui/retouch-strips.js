@@ -1,5 +1,6 @@
 // Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
-import { blursFor, lumaOf } from './detail.js';
+import { blursFor, inColor, lumaOf } from './detail.js';
+import { focusTones } from './masks.js';
 
 /** Franjas de `h` filas, casi iguales. */
 export function split(h, count) {
@@ -93,10 +94,10 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
         photo = { key, whole: () => data ?? join(rows, parts, win.w), blurs: new Set() };
       }
       // Cada desenfoque se hace una vez por foto, entero, y luego cada franja usa su parte.
-      const need = blursFor(edit, long).filter((k) => !photo.blurs.has(k));
+      const need = [...new Set([edit, ...focusTones(edit, masks)].flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
       if (need.length) {
-        const own = photo, luma = lumaOf(own.whole(), 4), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', luma, kind, w: win.w, h: win.h, long })));
-        need.forEach((kind, i) => { give(kind, done[i], 1); own.blurs.add(kind); });
+        const own = photo, all = own.whole(), luma = need.every(inColor) ? null : lumaOf(all, 4), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from: inColor(kind) ? all : luma, kind, w: win.w, h: win.h, long })));
+        need.forEach((kind, i) => { give(kind, done[i], inColor(kind) ? 3 : 1); own.blurs.add(kind); });
       }
       const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
       shown = seen;

@@ -1,0 +1,154 @@
+//! Desenfoque, neblina y detalle por zonas, antes de la luz y el color: mismas cuentas que `ui/focus.js`, que dibuja la vista previa.
+//! El desenfoque sube de nivel con el peso de la capa: en su borde suave desenfoca menos, como una lente, sin doble imagen.
+use crate::{
+    detail::{self, luma, smooth},
+    develop::{Edit, Place, Rgb, get},
+    masks::{Maps, Mask, tone_weight},
+};
+use rayon::prelude::*;
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// Los niveles del control, cada uno el doble del anterior, y el resplandor de la neblina.
+const LEVELS: [f64; 5] = [0.001, 0.002, 0.004, 0.008, 0.016];
+const GLOW: f64 = 0.03;
+/// Lo que se calcula aquí y no con la luz y el color.
+pub(crate) const KEYS: [&str; 5] = ["blur", "mist", "clarity", "sharpen", "denoise"];
+
+fn level(n: usize) -> f64 {
+    LEVELS.get(n).copied().unwrap_or(GLOW)
+}
+/// Qué desenfoques pide un ajuste: los niveles de `LEVELS` y, detrás, el resplandor.
+fn wanted(tone: &Edit) -> impl Iterator<Item = usize> {
+    let top = (get(tone, "blur") / 100. * LEVELS.len() as f64).ceil() as usize;
+    (0..top).chain((get(tone, "mist") != 0.).then_some(LEVELS.len()))
+}
+/// La luz y el color de un punto de una imagen ya desenfocada.
+fn at(px: &[u8], n: usize) -> [f32; 3] {
+    [px[n], px[n + 1], px[n + 2]].map(f32::from)
+}
+
+/// Aplica lo de toda la foto y lo de cada capa, en orden, a una imagen ya girada y recortada.
+pub(crate) fn apply(
+    img: &mut Rgb,
+    e: &Edit,
+    maps: &Maps,
+    base: (usize, usize),
+    place: &Place,
+    crop: (usize, usize, usize, usize),
+    source: Option<Rgb>,
+) {
+    let Some(source) = source else { return };
+    let long = base.0.max(base.1);
+    let (mut soft, mut fine) = (HashMap::new(), detail::Blurs::default());
+    let mut run = |tone: &Edit, layer: Option<&Value>| {
+        for n in wanted(tone) {
+            soft.entry(n)
+                .or_insert_with(|| detail::blurred(&source, long as f64 * level(n)));
+        }
+        let edge = detail::Edge::new(tone, long);
+        fine.prepare(&source, &edge, long);
+        let top = (get(tone, "blur") / 100. * LEVELS.len() as f64) as f32;
+        let mist = (get(tone, "mist") / 100.) as f32;
+        let glow = soft.get(&LEVELS.len()).filter(|_| mist != 0.);
+        let mask = layer.map(|m| Mask::new(m, base.0 as f64, base.1 as f64, maps));
+        let part = layer.and_then(|m| m["amount"].as_f64()).unwrap_or(1.);
+        let range = layer.and_then(|m| m["range"].as_str());
+        let w = img.w;
+        img.px
+            .par_chunks_mut(w * 3)
+            .enumerate()
+            .for_each(|(y, row)| {
+                for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    let mut v = p.map(f32::from);
+                    let k = mask.as_ref().map_or(1., |m| {
+                        let (bx, by) =
+                            place.base((x + crop.0) as f64 + 0.5, (y + crop.1) as f64 + 0.5);
+                        m.weight(bx, by)
+                    });
+                    let k = (k * part * tone_weight(range, f64::from(luma(v)))) as f32;
+                    if k <= 0. {
+                        continue;
+                    }
+                    let n = y * w + x;
+                    let d = fine.delta(&edge, n) * k;
+                    v = v.map(|c| c + d);
+                    let t = top * k;
+                    let (j, f) = (t as usize, t.fract());
+                    if let Some(a) = j.checked_sub(1).and_then(|j| soft.get(&j)) {
+                        v = at(a, n * 3);
+                    }
+                    if let (true, Some(z)) = (f > 0., soft.get(&j).filter(|_| j < LEVELS.len())) {
+                        let z = at(z, n * 3);
+                        v = std::array::from_fn(|c| v[c] + (z[c] - v[c]) * f);
+                    }
+                    if let Some(g) = glow {
+                        let g = at(g, n * 3);
+                        let h = smooth((f64::from(luma(g)) / 255. - 0.1) / 0.6) as f32;
+                        let m = mist * k * (0.1 + 0.65 * h) / 255.;
+                        v = std::array::from_fn(|c| v[c] + (255. - v[c]) * g[c] * m);
+                    }
+                    *p = v.map(|c| (c + 0.5) as u8);
+                }
+            });
+    };
+    let whole: Edit = e
+        .iter()
+        .filter(|(k, _)| matches!(k.as_str(), "blur" | "mist"))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if !whole.is_empty() {
+        run(&whole, None);
+    }
+    for m in layers(e) {
+        // Sin cielo o sujeto en la foto no hay nada que ajustar.
+        let known = m["what"].as_str().is_none_or(|k| maps.contains_key(k));
+        if let (true, Some(tone)) = (known, m["tone"].as_object()) {
+            run(tone, Some(m));
+        }
+    }
+}
+/// Las capas a la vista que desenfocan o afinan.
+fn layers(e: &Edit) -> impl Iterator<Item = &Value> {
+    let list = e.get("masks").and_then(Value::as_array);
+    list.into_iter()
+        .flatten()
+        .filter(|m| m["off"] != true && KEYS.iter().any(|k| !m["tone"][k].is_null()))
+}
+/// Si hace falta guardar la foto como estaba antes del detalle: de ella salen los desenfoques.
+pub(crate) fn needed(e: &Edit) -> bool {
+    e.contains_key("blur") || e.contains_key("mist") || layers(e).next().is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// La vista previa la calcula `ui/focus.js`: ambos se comparan con los mismos píxeles.
+    #[test]
+    fn pixels_match_the_preview() {
+        let f: Value =
+            serde_json::from_str(include_str!("../../../ui/tests/fixtures/focus.json")).unwrap();
+        let bytes = |v: &Value| -> Vec<u8> {
+            let list = v.as_array().unwrap().iter();
+            list.map(|n| n.as_u64().unwrap() as u8).collect()
+        };
+        let n = |k: &str| f[k].as_u64().unwrap() as usize;
+        let (w, h, base) = (n("w"), n("h"), (n("bw"), n("bh")));
+        let crop = (n("x"), n("y"), w, h);
+        for case in f["cases"].as_array().unwrap() {
+            let px = bytes(&f["px"]);
+            let mut img = Rgb { w, h, px };
+            let e = crate::develop::clean(&case["edit"]).unwrap().unwrap();
+            let place = Place::new(base, 0., base, (0., 0.), false);
+            let source = needed(&e).then(|| img.part((0, 0, w, h)));
+            detail::apply(&mut img, &e, base.0.max(base.1));
+            apply(&mut img, &e, &Maps::new(), base, &place, crop, source);
+            img.tone(&e);
+            crate::masks::apply(&mut img, &e, &Maps::new(), base, &place, crop);
+            let want = bytes(&case["px"]);
+            let worst = img.px.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(worst <= Some(2), "{}: {worst:?}", case["edit"]);
+        }
+    }
+}

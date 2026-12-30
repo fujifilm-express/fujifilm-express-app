@@ -8,11 +8,11 @@ const WIDE: f64 = 0.012;
 const GRAINS: f64 = 2000.;
 const RINGS: usize = 2048;
 
-fn smooth(t: f64) -> f64 {
+pub(crate) fn smooth(t: f64) -> f64 {
     let v = t.clamp(0., 1.);
     v * v * (3. - 2. * v)
 }
-fn luma(p: [f32; 3]) -> f32 {
+pub(crate) fn luma(p: [f32; 3]) -> f32 {
     0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
 }
 
@@ -84,48 +84,95 @@ fn blur(src: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
     big
 }
 
+/// Un desenfoque en color: los tres canales, uno detrás de otro para no gastar tanta memoria.
+pub(crate) fn blurred(img: &Rgb, sigma: f64) -> Vec<u8> {
+    let mut out = vec![0; img.px.len()];
+    for c in 0..3 {
+        let one: Vec<f32> = img
+            .px
+            .iter()
+            .skip(c)
+            .step_by(3)
+            .map(|v| f32::from(*v))
+            .collect();
+        let soft = blur(&one, img.w, img.h, sigma);
+        for (p, v) in out.iter_mut().skip(c).step_by(3).zip(soft) {
+            *p = (v + 0.5) as u8;
+        }
+    }
+    out
+}
+/// Claridad, nitidez y ruido de un ajuste.
+pub(crate) struct Edge {
+    s: f32,
+    n: f32,
+    c: f32,
+    fine: bool,
+}
+impl Edge {
+    pub(crate) fn new(e: &Edit, long: usize) -> Self {
+        let part = |k: &str| get(e, k) as f32 / 100.;
+        let (s, n) = (part("sharpen") * 1.6, part("denoise"));
+        Self {
+            s,
+            n,
+            c: part("clarity") * 0.7,
+            fine: (s != 0. || n != 0.) && long as f64 * FINE >= 0.25,
+        }
+    }
+    fn any(&self) -> bool {
+        self.fine || self.c != 0.
+    }
+}
+/// La luz de la foto y sus dos desenfoques, que se hacen una vez y solo si hacen falta.
+#[derive(Default)]
+pub(crate) struct Blurs {
+    luma: Vec<f32>,
+    near: Vec<f32>,
+    far: Vec<f32>,
+}
+impl Blurs {
+    pub(crate) fn prepare(&mut self, img: &Rgb, edge: &Edge, long: usize) {
+        if edge.any() && self.luma.is_empty() {
+            let px = img.px.as_chunks::<3>().0;
+            self.luma = px.par_iter().map(|p| luma(p.map(f32::from))).collect();
+        }
+        if edge.fine && self.near.is_empty() {
+            self.near = blur(&self.luma, img.w, img.h, long as f64 * FINE);
+        }
+        if edge.c != 0. && self.far.is_empty() {
+            self.far = blur(&self.luma, img.w, img.h, long as f64 * WIDE);
+        }
+    }
+    /// Cuánta luz se suma en el punto `i`.
+    pub(crate) fn delta(&self, e: &Edge, i: usize) -> f32 {
+        let mut d = 0.;
+        if e.fine {
+            let (v, t) = (self.luma[i] - self.near[i], 3. + 9. * e.n);
+            let q = v * v / (t * t);
+            // Lo pequeño es ruido; lo grande, un borde.
+            d = e.s * v * v.abs() / (v.abs() + 2.) - e.n * v / (1. + q * q);
+        }
+        if e.c != 0. {
+            let (v, m) = (self.luma[i] - self.far[i], self.far[i] / 127.5 - 1.);
+            d += e.c * v / (1. + v.abs() / 60.) * (1. - m * m * m * m);
+        }
+        d
+    }
+}
 /// Claridad, nitidez y ruido. `long` es el lado largo de la foto entera a esta escala.
 pub(crate) fn apply(img: &mut Rgb, e: &Edit, long: usize) {
-    let part = |k: &str| get(e, k) as f32 / 100.;
-    let (s, n, c) = (
-        part("sharpen") * 1.6,
-        part("denoise"),
-        part("clarity") * 0.7,
-    );
-    let (tiny, wide) = (long as f64 * FINE, long as f64 * WIDE);
-    let fine = (s != 0. || n != 0.) && tiny >= 0.25;
-    if !fine && c == 0. {
+    let edge = Edge::new(e, long);
+    if !edge.any() {
         return;
     }
-    let l: Vec<f32> = img
-        .px
-        .as_chunks::<3>()
-        .0
-        .par_iter()
-        .map(|p| luma(p.map(f32::from)))
-        .collect();
-    let near = fine.then(|| blur(&l, img.w, img.h, tiny));
-    let far = (c != 0.).then(|| blur(&l, img.w, img.h, wide));
-    let t = 3. + 9. * n;
-    img.px
-        .as_chunks_mut::<3>()
-        .0
-        .par_iter_mut()
-        .enumerate()
-        .for_each(|(i, p)| {
-            let mut d = 0.;
-            if let Some(a) = &near {
-                let v = l[i] - a[i];
-                let q = v * v / (t * t);
-                // Lo pequeño es ruido; lo grande, un borde.
-                d = s * v * v.abs() / (v.abs() + 2.) - n * v / (1. + q * q);
-            }
-            if let Some(b) = &far {
-                let (v, m) = (l[i] - b[i], b[i] / 127.5 - 1.);
-                d += c * v / (1. + v.abs() / 60.) * (1. - m * m * m * m);
-            }
-            *p = p.map(|v| (f32::from(v) + d + 0.5) as u8);
-        });
+    let mut blurs = Blurs::default();
+    blurs.prepare(img, &edge, long);
+    let px = img.px.as_chunks_mut::<3>().0;
+    px.par_iter_mut().enumerate().for_each(|(i, p)| {
+        let d = blurs.delta(&edge, i);
+        *p = p.map(|v| (f32::from(v) + d + 0.5) as u8);
+    });
 }
 
 /// El último toque de nitidez de una foto ya reducida a su tamaño de salida: encogerla la ablanda.
