@@ -116,6 +116,13 @@ fn layouts_are_kept_and_follow_their_photos() {
     ]);
     let (status, saved) = save(json!({ "name": "  Mi   viaje ", "doc": doc(2, items.clone()) }));
     assert_eq!(status, 200, "{saved}");
+    // Llevan su retoque: sin él, retocarlas desde el layout lo borraría.
+    let edit = json!({ "exposure": 2 });
+    let photo = || list()["photos"][id.as_str().unwrap()]["edit"].clone();
+    assert_eq!(photo(), Value::Null);
+    call(&app, "POST", "/api/edit", json!({ "id": id, "edit": edit }));
+    assert_eq!(photo(), edit);
+    call(&app, "POST", "/api/edit", json!({ "id": id, "edit": {} }));
     let l = list();
     assert_eq!(l["layouts"][0]["name"], "Mi viaje");
     assert_eq!(l["layouts"][0]["doc"]["items"][1]["photo"], id);

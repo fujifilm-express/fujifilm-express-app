@@ -473,23 +473,25 @@ function drawPlanner(slots) {
 const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p-status').textContent = e.message; } };
 
 const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { await fn(state.shown[state.current]); } catch (e) { $('l-message').textContent = e.message; } };
-/** La foto anterior o siguiente en la galería, tal como está filtrada. */
-const beside = (p, d) => { const i = state.shown.findIndex((x) => x.id === p.id); return i < 0 ? undefined : state.shown[i + d]; };
-const retouch = (p) => openRetouch({
+/** La foto anterior o siguiente de una lista. */
+const beside = (list, p, d) => { const i = list.findIndex((x) => x.id === p.id); return i < 0 ? undefined : list[i + d]; };
+const inGallery = { list: () => state.shown, moved: (p) => { state.current = state.shown.indexOf(p); drawLoupe(); } };
+/** `list`: entre qué fotos se pasa con las flechas. `moved`, al pasar a otra; `kept`, tras guardar. */
+const retouch = (p, { list, moved, kept }) => openRetouch({
   name: p.name, url: src(p, 'base'), current: p.edit,
-  save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); },
+  save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); await kept?.(); },
   find: async (what) => {
     const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);
     if (!r.ok) throw new Error(localized(await r.json()).error);
     return r.arrayBuffer();
   },
   go: {
-    can: (d) => !!beside(p, d),
-    strip: () => nearby(state.shown, state.shown.findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
-    to: (d, id) => { const next = d ? beside(p, d) : state.shown.find((x) => x.id === id); if (!next) return; state.current = state.shown.indexOf(next); drawLoupe(); retouch(next); },
+    can: (d) => !!beside(list(), p, d),
+    strip: () => nearby(list(), list().findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
+    to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); retouch(next, { list, moved, kept }); },
   },
 });
-$('l-retouch').onclick = inLoupe(retouch);
+$('l-retouch').onclick = inLoupe((p) => retouch(p, inGallery));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
@@ -555,7 +557,7 @@ const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.rep
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }) });
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
-const layouts = setupLayouts({ api, state, src, context, exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
+const layouts = setupLayouts({ api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
 const SECTIONS = { photos: document.querySelector('main'), camera: $('cam'), layouts: $('layouts') };
 const PANES = {
   importer: () => importing.open(),

@@ -54,15 +54,19 @@ export function paint(paper, doc, scale, photo, src, kind) {
 }
 
 /** `kind`: tamaño de las fotos del editor. `opened` avisa al entrar en él y al salir; `tapped`, al tocar un marco. */
-export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped }) {
+export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped, retouch, looks }) {
   let layouts = [], extra = {}, templates = [], starting = [], sizes = [], variant = 0, ready = null, asked = 0, reading = null;
   // La versión de la galería es la más reciente; las fotos de otras carpetas llegan con los layouts.
   const photo = (id) => state.photos.find((p) => p.id === id) ?? extra[id];
   const say = (t) => { $('y-message').textContent = t; };
   const guard = (fn) => async (...a) => { try { say(''); await fn(...a); } catch (e) { say(e.message); } };
-  const editor = setupEditor({ api, state, src, kind, context, photo, tapped, templates: () => templates, reread: read, back: back ?? guard(list), exportPages: (l) => exportPages({ ...l, photo, say: editor.say }) });
+  const editor = setupEditor({ api, state, src, kind, context, photo, tapped, retouch, looks: looks?.(), templates: () => templates, reread: read, back: back ?? guard(list), exportPages: (l) => exportPages({ ...l, photo, say: editor.say }) });
 
-  async function read() { ({ layouts, photos: extra, templates } = await api('/api/layouts')); }
+  async function read() {
+    ({ layouts, photos: extra, templates } = await api('/api/layouts'));
+    // Un estilo dado desde el layout cambia las fotos: la galería también tiene que enterarse.
+    for (const p of state.photos) if (extra[p.id]) Object.assign(p, { version: extra[p.id].version, edit: extra[p.id].edit });
+  }
   async function list() {
     await read();
     if (!$('y-editor').hidden) { $('y-editor').hidden = true; opened?.(false); }
