@@ -1,6 +1,10 @@
 /* Pantallas del ordenador. Los valores y las piezas comunes están en base.css. */
 body{height:100vh;display:flex;flex-direction:column}
 body>header{display:flex;align-items:center;gap:var(--s2);height:48px;flex:none;padding:0 var(--s4);background:var(--panel);border-bottom:1px solid var(--line)}
+/* La barra de la ventana, solo en la app de Windows: sitio para sus botones y nada que seleccionar al arrastrar. */
+.framed{--win:138px}.framed :is(body>header,.topbar){padding-right:calc(var(--win) + var(--s2));user-select:none}
+#window{position:fixed;inset:0 0 auto auto;height:47px;margin:0;padding:0;border:0;background:none;color:var(--dim)}#window:popover-open{display:flex}.away #window{opacity:.5}
+#window button{width:46px;height:100%;border:0;border-radius:0;background:none;color:inherit}#window button:hover{background:var(--hover);color:var(--text)}#window button:last-child:hover{background:var(--fill);color:var(--text)}
 header h1{margin-right:var(--s3)}header .logo{height:32px;margin-bottom:1px}header .mark path{stroke:var(--panel)}
 #tabs{display:flex;gap:2px}
 #tabs button{background:none;border-color:transparent;color:var(--dim)}#tabs button:hover{color:var(--text)}

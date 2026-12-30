@@ -688,6 +688,8 @@ export const TEXTS = {
   'Devuelve las posiciones que hayan cambiado desde entonces.': 'Restores the slots that have changed since then.',
   'Copia de la cámara': 'Camera backup',
   'Restaurar': 'Restore',
+  'Minimizar': 'Minimize',
+  'Maximizar': 'Maximize',
   'Con la X-T4 conectada por USB, la cámara revela el RAF con las recetas que envíes.': 'With the X-T4 connected over USB, the camera develops the RAF with the recipes you send.',
   'No encuentro X RAW Studio. Instálalo desde la web de Fujifilm y ábrelo una vez.': 'I can\'t find X RAW Studio. Install it from the Fujifilm website and open it once.',
   'Solo la primera vez': 'First time only',

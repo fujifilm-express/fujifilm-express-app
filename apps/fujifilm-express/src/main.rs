@@ -8,7 +8,10 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, http::header::CONTENT_TYPE};
+use tauri::{
+    Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    http::header::CONTENT_TYPE,
+};
 
 fn data_folder() -> Option<PathBuf> {
     if let Some(d) = std::env::var_os("FUJI_DATA") {
@@ -32,6 +35,23 @@ fn fatal(message: &str) -> ! {
         .set_description(message)
         .show();
     std::process::exit(1)
+}
+
+/// Los botones y el arrastre de la barra, que dibuja la interfaz (`ui/window-bar.js`). Contesta si está maximizada.
+fn window(w: &WebviewWindow, what: &str) -> tauri::Result<Response> {
+    match what {
+        "minimize" => w.minimize()?,
+        "maximize" if w.is_maximized()? => w.unmaximize()?,
+        "maximize" => w.maximize()?,
+        "drag" => w.start_dragging()?,
+        "close" => w.close()?,
+        "state" => {}
+        _ => return Ok(Response::error(400, "Petición no válida")),
+    }
+    Ok(Response::json(
+        200,
+        &serde_json::json!({ "maximized": w.is_maximized()? }),
+    ))
 }
 
 fn main() {
@@ -64,6 +84,19 @@ fn main() {
                 body: req.into_body(),
                 ..Default::default()
             };
+            // Aparte de las demás: mover la ventana no puede esperar a que acabe una exportación.
+            if r.path == "/window" {
+                let reply_with = match (
+                    ctx.app_handle().get_webview_window("main"),
+                    serde_json::from_slice::<String>(&r.body),
+                ) {
+                    (Some(w), Ok(what)) => {
+                        window(&w, &what).unwrap_or_else(|e| Response::error(500, &e.to_string()))
+                    }
+                    _ => Response::error(400, "Petición no válida"),
+                };
+                return reply.respond(reply_with.into_http());
+            }
             app.clone()
                 .spawn(move || reply.respond(app.desktop_request(&r).into_http()));
         })
@@ -102,6 +135,9 @@ fn main() {
             .inner_size(1400., 900.)
             .min_inner_size(900., 600.)
             .maximized(true)
+            // Sin la barra de Windows; la sombra conserva el borde y las esquinas.
+            .decorations(false)
+            .shadow(true)
             .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
             .build()?;
             #[cfg(windows)]
