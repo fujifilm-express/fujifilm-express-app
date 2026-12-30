@@ -57,6 +57,13 @@ Lo que usan varias pantallas se escribe una vez y se importa; `ui/tests/shared.t
 
 Un archivo se ocupa de una cosa y exporta un `setup…` que recibe lo que necesita. `app.js` y `mobile.js` solo conectan las pantallas: lo que crezca dentro de ellos sale a su propio archivo.
 
+## Piezas del motor
+
+- **`maths.rs`:** `js_round`, `smooth` y `limited` (un número de la interfaz dentro de sus límites). Es la pareja de `ui/num.js`.
+- **`rgb.rs`:** la imagen: leer el JPEG, girar, recortar, cambiar de tamaño y guardar. El retoque está en `develop.rs`.
+- **`util.rs`:** `lock`, `sha`, `write_atomic` y otras piezas de archivos.
+- **Rutas (`api.rs`):** `Response::data` y `Response::jpeg` para lo que no es JSON. Una función que falla devuelve `Result`; el mensaje llega solo a la interfaz.
+
 ## Estilos
 
 `ui/base.css` es la base del ordenador y del móvil; cada pantalla solo coloca sus piezas. Para una función nueva:

@@ -12,8 +12,9 @@ use std::{
     },
 };
 use tauri::{
-    Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-    http::header::CONTENT_TYPE,
+    AppHandle, CloseRequestApi, Manager, UriSchemeResponder, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window, WindowEvent,
+    http::{self, header::CONTENT_TYPE},
 };
 
 fn data_folder() -> Option<PathBuf> {
@@ -63,6 +64,116 @@ fn window(w: &WebviewWindow, what: &str) -> tauri::Result<Response> {
     ))
 }
 
+/// Una petición de la interfaz. Las de la ventana van aparte: moverla no puede esperar a que acabe una exportación.
+fn answer(handle: &AppHandle, req: http::Request<Vec<u8>>, reply: UriSchemeResponder) {
+    let Some(app) = handle.try_state::<Arc<App>>().map(|a| a.inner().clone()) else {
+        return reply.respond(Response::error(503, "Arrancando").into_http());
+    };
+    let r = Request {
+        method: req.method().to_string(),
+        path: req.uri().path().to_owned(),
+        query: req.uri().query().unwrap_or("").to_owned(),
+        content_type: req
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_owned(),
+        body: req.into_body(),
+        ..Default::default()
+    };
+    if r.path == "/window" {
+        let made = match (
+            handle.get_webview_window("main"),
+            serde_json::from_slice::<String>(&r.body),
+        ) {
+            (Some(w), Ok(what)) => {
+                window(&w, &what).unwrap_or_else(|e| Response::error(500, &e.to_string()))
+            }
+            _ => Response::error(400, "Petición no válida"),
+        };
+        return reply.respond(made.into_http());
+    }
+    app.clone()
+        .spawn(move || reply.respond(app.desktop_request(&r).into_http()));
+}
+
+/// Abre la biblioteca y la ventana.
+fn start(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let data = data_folder().unwrap_or_else(|| {
+        fatal(say(
+            "No encuentro la carpeta de datos de tu usuario.",
+            "I can't find your user data folder.",
+        ))
+    });
+    let (handle, owner) = (tauri.handle().clone(), tauri.handle().clone());
+    let native = Native {
+        // Con la ventana como dueña, el selector no puede quedarse detrás de ella.
+        pick_folder: Box::new(move || {
+            let dialog = rfd::FileDialog::new();
+            match owner.get_webview_window("main") {
+                Some(w) => dialog.set_parent(&w).pick_folder(),
+                None => dialog.pick_folder(),
+            }
+        }),
+        quit: Box::new(move || handle.exit(0)),
+    };
+    let app = App::new(&data, 4171, Some(native)).unwrap_or_else(|e| {
+        fatal(&format!(
+            "{}: {e}",
+            say("No puedo abrir la biblioteca", "I can't open the library")
+        ))
+    });
+    tauri.manage(app);
+    let window = WebviewWindowBuilder::new(
+        tauri,
+        "main",
+        WebviewUrl::CustomProtocol("fuji://localhost/".parse()?),
+    )
+    .title(concat!("Fujifilm Express ", env!("CARGO_PKG_VERSION")))
+    .inner_size(1400., 900.)
+    .min_inner_size(900., 600.)
+    .maximized(true)
+    // Sin la barra de Windows; la sombra conserva el borde y las esquinas.
+    .decorations(false)
+    .shadow(true)
+    // El `--bg` de la interfaz: sin él, la ventana sale en blanco hasta que se pinta la página.
+    .background_color(tauri::window::Color(0x16, 0x16, 0x16, 0xff))
+    .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
+    .build()?;
+    #[cfg(windows)]
+    paths::taskbar_icon(
+        window.hwnd()?.0 as isize,
+        tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID,
+    );
+    #[cfg(not(windows))]
+    let _ = window;
+    Ok(())
+}
+
+/// Antes de cerrar: avisa si hay una copia en marcha y deja que la interfaz guarde lo que quede a medias.
+fn closing(w: &Window, api: &CloseRequestApi) {
+    if w.state::<Arc<App>>().busy() {
+        let answer = rfd::MessageDialog::new()
+            .set_title("Fujifilm Express")
+            .set_description(say(
+                "Hay una importación en marcha. ¿Cerrar y detenerla?",
+                "An import is in progress. Close and stop it?",
+            ))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show();
+        if answer != rfd::MessageDialogResult::Yes {
+            return api.prevent_close();
+        }
+    }
+    if !LEAVING.swap(true, Ordering::Relaxed)
+        && let Some(page) = w.app_handle().get_webview_window(w.label())
+        && page.eval("dispatchEvent(new Event('leave-app'))").is_ok()
+    {
+        api.prevent_close();
+    }
+}
+
 fn main() {
     let run = tauri::Builder::default()
         // Una segunda apertura trae al frente la ventana que ya existe.
@@ -73,115 +184,12 @@ fn main() {
             }
         }))
         .register_asynchronous_uri_scheme_protocol("fuji", |ctx, req, reply| {
-            let Some(app) = ctx
-                .app_handle()
-                .try_state::<Arc<App>>()
-                .map(|a| a.inner().clone())
-            else {
-                return reply.respond(Response::error(503, "Arrancando").into_http());
-            };
-            let r = Request {
-                method: req.method().to_string(),
-                path: req.uri().path().to_owned(),
-                query: req.uri().query().unwrap_or("").to_owned(),
-                content_type: req
-                    .headers()
-                    .get(CONTENT_TYPE)
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("")
-                    .to_owned(),
-                body: req.into_body(),
-                ..Default::default()
-            };
-            // Aparte de las demás: mover la ventana no puede esperar a que acabe una exportación.
-            if r.path == "/window" {
-                let reply_with = match (
-                    ctx.app_handle().get_webview_window("main"),
-                    serde_json::from_slice::<String>(&r.body),
-                ) {
-                    (Some(w), Ok(what)) => {
-                        window(&w, &what).unwrap_or_else(|e| Response::error(500, &e.to_string()))
-                    }
-                    _ => Response::error(400, "Petición no válida"),
-                };
-                return reply.respond(reply_with.into_http());
-            }
-            app.clone()
-                .spawn(move || reply.respond(app.desktop_request(&r).into_http()));
+            answer(ctx.app_handle(), req, reply)
         })
-        .setup(|tauri| {
-            let data = data_folder().unwrap_or_else(|| {
-                fatal(say(
-                    "No encuentro la carpeta de datos de tu usuario.",
-                    "I can't find your user data folder.",
-                ))
-            });
-            let (handle, owner) = (tauri.handle().clone(), tauri.handle().clone());
-            let native = Native {
-                // Con la ventana como dueña, el selector no puede quedarse detrás de ella.
-                pick_folder: Box::new(move || {
-                    let dialog = rfd::FileDialog::new();
-                    match owner.get_webview_window("main") {
-                        Some(w) => dialog.set_parent(&w).pick_folder(),
-                        None => dialog.pick_folder(),
-                    }
-                }),
-                quit: Box::new(move || handle.exit(0)),
-            };
-            let app = App::new(&data, 4171, Some(native)).unwrap_or_else(|e| {
-                fatal(&format!(
-                    "{}: {e}",
-                    say("No puedo abrir la biblioteca", "I can't open the library")
-                ))
-            });
-            tauri.manage(app);
-            let window = WebviewWindowBuilder::new(
-                tauri,
-                "main",
-                WebviewUrl::CustomProtocol("fuji://localhost/".parse()?),
-            )
-            .title(concat!("Fujifilm Express ", env!("CARGO_PKG_VERSION")))
-            .inner_size(1400., 900.)
-            .min_inner_size(900., 600.)
-            .maximized(true)
-            // Sin la barra de Windows; la sombra conserva el borde y las esquinas.
-            .decorations(false)
-            .shadow(true)
-            // El `--bg` de la interfaz: sin él, la ventana sale en blanco hasta que se pinta la página.
-            .background_color(tauri::window::Color(0x16, 0x16, 0x16, 0xff))
-            .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
-            .build()?;
-            #[cfg(windows)]
-            paths::taskbar_icon(
-                window.hwnd()?.0 as isize,
-                tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID,
-            );
-            #[cfg(not(windows))]
-            let _ = window;
-            Ok(())
-        })
+        .setup(start)
         .on_window_event(|w, e| {
-            let WindowEvent::CloseRequested { api, .. } = e else {
-                return;
-            };
-            if w.state::<Arc<App>>().busy() {
-                let answer = rfd::MessageDialog::new()
-                    .set_title("Fujifilm Express")
-                    .set_description(say(
-                        "Hay una importación en marcha. ¿Cerrar y detenerla?",
-                        "An import is in progress. Close and stop it?",
-                    ))
-                    .set_buttons(rfd::MessageButtons::YesNo)
-                    .show();
-                if answer != rfd::MessageDialogResult::Yes {
-                    return api.prevent_close();
-                }
-            }
-            if !LEAVING.swap(true, Ordering::Relaxed)
-                && let Some(page) = w.app_handle().get_webview_window(w.label())
-                && page.eval("dispatchEvent(new Event('leave-app'))").is_ok()
-            {
-                api.prevent_close();
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                closing(w, api);
             }
         })
         .run(tauri::generate_context!());

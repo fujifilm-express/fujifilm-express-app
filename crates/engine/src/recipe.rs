@@ -36,47 +36,112 @@ fn pick<T: Copy>(v: Option<i64>, table: &[(i64, T)]) -> Option<T> {
     table.iter().find(|(k, _)| *k == v).map(|(_, t)| *t)
 }
 
+// Lo que escribe la cámara en cada campo de Fuji.
+/// `Saturation` (0x1003): también dice si es en blanco y negro.
+const MONO: &[(i64, &str)] = &[
+    (0x300, "Monochrome"),
+    (0x301, "Monochrome+R"),
+    (0x302, "Monochrome+Ye"),
+    (0x303, "Monochrome+G"),
+    (0x310, "Sepia"),
+    (0x500, "Acros"),
+    (0x501, "Acros+R"),
+    (0x502, "Acros+Ye"),
+    (0x503, "Acros+G"),
+];
+/// `FilmMode` (0x1401).
+const FILM: &[(i64, &str)] = &[
+    (0, "Provia"),
+    (0x100, "F1/Studio Portrait"),
+    (0x110, "F1a/Studio Portrait Enhanced Saturation"),
+    (0x120, "Astia"),
+    (0x130, "F1c/Studio Portrait Increased Sharpness"),
+    (0x200, "Velvia"),
+    (0x300, "F3/Studio Portrait Ex"),
+    (0x400, "Velvia"),
+    (0x500, "Pro Neg. Std"),
+    (0x501, "Pro Neg. Hi"),
+    (0x600, "Classic Chrome"),
+    (0x700, "Eterna"),
+    (0x800, "Classic Negative"),
+    (0x900, "Eterna Bleach Bypass"),
+    (0xa00, "Nostalgic Neg"),
+    (0xb00, "Reala ACE"),
+    (0xc00, "Forte Chrome"),
+];
+/// `WhiteBalance` (0x1002).
+const WHITE: &[(i64, &str)] = &[
+    (0, "Auto"),
+    (1, "Auto (white priority)"),
+    (2, "Auto (ambiance priority)"),
+    (0x100, "Daylight"),
+    (0x200, "Cloudy"),
+    (0x300, "Daylight Fluorescent"),
+    (0x301, "Day White Fluorescent"),
+    (0x302, "White Fluorescent"),
+    (0x303, "Warm White Fluorescent"),
+    (0x304, "Living Room Warm White Fluorescent"),
+    (0x400, "Incandescent"),
+    (0x500, "Flash"),
+    (0x600, "Underwater"),
+    (0xf00, "Custom"),
+    (0xf01, "Custom2"),
+    (0xf02, "Custom3"),
+    (0xf03, "Custom4"),
+    (0xf04, "Custom5"),
+    (0xff0, "Kelvin"),
+];
+/// `GrainEffectRoughness` (0x1047).
+const GRAIN: &[(i64, &str)] = &[
+    (16, "Weak/Small"),
+    (32, "Weak"),
+    (48, "Strong/Small"),
+    (64, "Strong"),
+];
+/// `Saturation` (0x1003), en color.
+const COLOR: &[(i64, i64)] = &[
+    (0, 0),
+    (0x80, 1),
+    (0x100, 2),
+    (0xc0, 3),
+    (0xe0, 4),
+    (0x180, -1),
+    (0x400, -2),
+    (0x4c0, -3),
+    (0x4e0, -4),
+];
+/// `Sharpness` (0x1001).
+const SHARP: &[(i64, i64)] = &[
+    (0, -4),
+    (1, -3),
+    (2, -2),
+    (3, 0),
+    (4, 2),
+    (5, 3),
+    (6, 4),
+    (0x82, -1),
+    (0x84, 1),
+];
+/// `NoiseReduction` (0x100e).
+const NOISE: &[(i64, i64)] = &[
+    (0, 0),
+    (0x100, 2),
+    (0x180, 1),
+    (0x1c0, 3),
+    (0x1e0, 4),
+    (0x200, -2),
+    (0x280, -1),
+    (0x2c0, -3),
+    (0x2e0, -4),
+];
+
 /// Valores según las tablas de ExifTool para las notas de Fujifilm.
 pub fn from_maker(m: &Maker) -> Option<Recipe> {
     let get = |tag: u16| m.get(&tag).and_then(|v| v.first()).copied();
-    let mono = pick(
-        get(0x1003),
-        &[
-            (0x300, "Monochrome"),
-            (0x301, "Monochrome+R"),
-            (0x302, "Monochrome+Ye"),
-            (0x303, "Monochrome+G"),
-            (0x310, "Sepia"),
-            (0x500, "Acros"),
-            (0x501, "Acros+R"),
-            (0x502, "Acros+Ye"),
-            (0x503, "Acros+G"),
-        ],
-    );
-    let film = pick(
-        get(0x1401),
-        &[
-            (0, "Provia"),
-            (0x100, "F1/Studio Portrait"),
-            (0x110, "F1a/Studio Portrait Enhanced Saturation"),
-            (0x120, "Astia"),
-            (0x130, "F1c/Studio Portrait Increased Sharpness"),
-            (0x200, "Velvia"),
-            (0x300, "F3/Studio Portrait Ex"),
-            (0x400, "Velvia"),
-            (0x500, "Pro Neg. Std"),
-            (0x501, "Pro Neg. Hi"),
-            (0x600, "Classic Chrome"),
-            (0x700, "Eterna"),
-            (0x800, "Classic Negative"),
-            (0x900, "Eterna Bleach Bypass"),
-            (0xa00, "Nostalgic Neg"),
-            (0xb00, "Reala ACE"),
-            (0xc00, "Forte Chrome"),
-        ],
-    )
-    .map(str::to_owned)
-    .or_else(|| get(0x1401).map(|v| format!("Unknown (0x{v:x})")));
+    let mono = pick(get(0x1003), MONO);
+    let film = pick(get(0x1401), FILM)
+        .map(str::to_owned)
+        .or_else(|| get(0x1401).map(|v| format!("Unknown (0x{v:x})")));
     let sim = mono.map(str::to_owned).or(film)?;
     let is_mono = is_mono(&sim);
 
@@ -119,41 +184,10 @@ pub fn from_maker(m: &Maker) -> Option<Recipe> {
     };
     let strength =
         |tag| pick(get(tag), &[(0, "Off"), (32, "Weak"), (64, "Strong")]).unwrap_or("Off");
-    let wb = pick(
-        get(0x1002),
-        &[
-            (0, "Auto"),
-            (1, "Auto (white priority)"),
-            (2, "Auto (ambiance priority)"),
-            (0x100, "Daylight"),
-            (0x200, "Cloudy"),
-            (0x300, "Daylight Fluorescent"),
-            (0x301, "Day White Fluorescent"),
-            (0x302, "White Fluorescent"),
-            (0x303, "Warm White Fluorescent"),
-            (0x304, "Living Room Warm White Fluorescent"),
-            (0x400, "Incandescent"),
-            (0x500, "Flash"),
-            (0x600, "Underwater"),
-            (0xf00, "Custom"),
-            (0xf01, "Custom2"),
-            (0xf02, "Custom3"),
-            (0xf03, "Custom4"),
-            (0xf04, "Custom5"),
-            (0xff0, "Kelvin"),
-        ],
-    )
-    .map(str::to_owned)
-    .or_else(|| get(0x1002).map(|v| format!("Unknown (0x{v:x})")));
-    let grain = match pick(
-        get(0x1047),
-        &[
-            (16, "Weak/Small"),
-            (32, "Weak"),
-            (48, "Strong/Small"),
-            (64, "Strong"),
-        ],
-    ) {
+    let wb = pick(get(0x1002), WHITE)
+        .map(str::to_owned)
+        .or_else(|| get(0x1002).map(|v| format!("Unknown (0x{v:x})")));
+    let grain = match pick(get(0x1047), GRAIN) {
         None => "Off".to_owned(),
         Some(rough) => [
             Some(rough),
@@ -168,9 +202,9 @@ pub fn from_maker(m: &Maker) -> Option<Recipe> {
         "simulation": sim, "dynamicRange": range,
         "whiteBalance": get(0x1005).filter(|k| *k != 0).map(|k| format!("{k}K")).or(wb),
         "wbRed": shift(0), "wbBlue": shift(1), "highlight": tone(0x1041), "shadow": tone(0x1040),
-        "color": if is_mono { None } else { pick(get(0x1003), &[(0, 0), (0x80, 1), (0x100, 2), (0xc0, 3), (0xe0, 4), (0x180, -1), (0x400, -2), (0x4c0, -3), (0x4e0, -4)]) },
-        "sharpness": pick(get(0x1001), &[(0, -4), (1, -3), (2, -2), (3, 0), (4, 2), (5, 3), (6, 4), (0x82, -1), (0x84, 1)]),
-        "noiseReduction": pick(get(0x100e), &[(0, 0), (0x100, 2), (0x180, 1), (0x1c0, 3), (0x1e0, 4), (0x200, -2), (0x280, -1), (0x2c0, -3), (0x2e0, -4)])
+        "color": if is_mono { None } else { pick(get(0x1003), COLOR) },
+        "sharpness": pick(get(0x1001), SHARP),
+        "noiseReduction": pick(get(0x100e), NOISE)
             .or(if get(0x100b) == Some(0x80) { Some(0) } else { None }),
         "clarity": get(0x100f).filter(|v| v % 1000 == 0 && v.abs() <= 5000).map(|v| v / 1000),
         "grain": grain, "colorChrome": strength(0x1048), "colorChromeBlue": strength(0x104e),

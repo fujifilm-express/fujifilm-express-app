@@ -22,7 +22,7 @@ pub fn clean(input: Option<&Value>) -> Result<Option<Value>> {
         let whole = |v: &Value| {
             v.as_f64()
                 .filter(|n| n.is_finite())
-                .map(|n| crate::develop::js_round(n).clamp(0., 255.) as i64)
+                .map(|n| crate::maths::js_round(n).clamp(0., 255.) as i64)
                 .ok_or_else(bad)
         };
         points.push((whole(x)?, whole(y)?));

@@ -1,9 +1,11 @@
 //! Desenfoque, neblina y detalle por zonas, antes de la luz y el color: mismas cuentas que `ui/focus.js`, que dibuja la vista previa.
 //! El desenfoque sube de nivel con el peso de la capa: en su borde suave desenfoca menos, como una lente, sin doble imagen.
 use crate::{
-    detail::{self, luma, smooth},
-    develop::{Edit, Place, Rgb, get},
+    detail::{self, luma},
+    develop::{Edit, Place, get},
     masks::{Maps, Mask, tone_weight},
+    maths::smooth,
+    rgb::Rgb,
 };
 use rayon::prelude::*;
 use serde_json::Value;

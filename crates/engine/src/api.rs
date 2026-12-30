@@ -51,6 +51,19 @@ impl Response {
             body: v.to_string().into_bytes(),
         }
     }
+    /// Un archivo o una imagen.
+    fn data(kind: &'static str, cache: &'static str, body: Vec<u8>) -> Self {
+        Self {
+            status: 200,
+            kind,
+            cache,
+            cookie: None,
+            body,
+        }
+    }
+    fn jpeg(cache: &'static str, body: Vec<u8>) -> Self {
+        Self::data("image/jpeg", cache, body)
+    }
     pub fn into_http(self) -> axum::http::Response<Vec<u8>> {
         let mut b = axum::http::Response::builder()
             .status(self.status)
@@ -63,6 +76,16 @@ impl Response {
         b.body(self.body).unwrap_or_default()
     }
 }
+
+impl From<Result<Response>> for Response {
+    fn from(made: Result<Response>) -> Self {
+        made.unwrap_or_else(|e| Self::error(e.status, &e.message))
+    }
+}
+/// La dirección lleva la versión de la foto o del estilo: nunca cambia lo que devuelve.
+const FOREVER: &str = "private, max-age=31536000, immutable";
+/// La imagen que el móvil enseña y la que descarga son la misma.
+const A_WHILE: &str = "private, max-age=600";
 
 macro_rules! files { ($($name:literal),* $(,)?) => { &[$(($name, include_bytes!(concat!("../../../ui/", $name)) as &[u8])),*] } }
 const DESKTOP: &[(&str, &[u8])] = files![
@@ -198,18 +221,13 @@ fn file(set: &[(&str, &'static [u8])], path: &str) -> Option<Response> {
         Some("ttf") => "font/ttf",
         _ => "text/javascript; charset=utf-8",
     };
-    Some(Response {
-        status: 200,
-        kind,
-        // Las fuentes no cambian entre versiones y en el móvil llegan por la wifi.
-        cache: if kind == "font/ttf" {
-            "private, max-age=2592000"
-        } else {
-            "no-cache"
-        },
-        cookie: None,
-        body: body.to_vec(),
-    })
+    // Las fuentes no cambian entre versiones y en el móvil llegan por la wifi.
+    let cache = if kind == "font/ttf" {
+        "private, max-age=2592000"
+    } else {
+        "no-cache"
+    };
+    Some(Response::data(kind, cache, body.to_vec()))
 }
 
 /// Lo que solo puede hacer la ventana de escritorio.
@@ -265,34 +283,7 @@ impl App {
     }
 
     pub fn desktop_request(self: &Arc<Self>, r: &Request) -> Response {
-        if r.method == "GET" && r.path == "/select" {
-            return match self
-                .lib
-                .selection(&query(&r.query, "id"), &query(&r.query, "what"))
-            {
-                Ok(body) => Response {
-                    status: 200,
-                    kind: "application/octet-stream",
-                    cache: "no-store",
-                    cookie: None,
-                    body,
-                },
-                Err(e) => Response::error(e.status, &e.message),
-            };
-        }
-        if r.method == "GET" && r.path == "/export" {
-            return self.exported(r);
-        }
-        if r.method == "GET" && r.path == "/darkroom" {
-            return Response {
-                status: 200,
-                kind: "image/jpeg",
-                cache: "no-store",
-                cookie: None,
-                body: self.darkroom.shown().to_vec(),
-            };
-        }
-        self.answer(r, DESKTOP, |b| self.desktop(r, b))
+        self.answer(r, DESKTOP, Self::desktop_image, |b| self.desktop(r, b))
     }
     pub fn mobile_request(self: &Arc<Self>, r: &Request) -> Response {
         if !self.mobile.on() {
@@ -308,114 +299,101 @@ impl App {
             return Response::error(401, "Este móvil no está emparejado");
         }
         if r.method == "POST" && r.path == "/api/pair" {
-            let code = serde_json::from_slice::<Value>(&r.body)
-                .ok()
-                .filter(|_| r.content_type.starts_with("application/json"));
-            return match self.mobile.pair(
-                &self.lib,
-                code.as_ref().and_then(|c| c["code"].as_str()).unwrap_or(""),
-                &r.agent,
-            ) {
-                Ok(cookie) => Response {
-                    cookie: Some(cookie),
-                    ..Response::json(200, &json!({ "ok": true }))
-                },
-                Err(e) => Response::error(e.status, &e.message),
-            };
+            return self.pair(r).into();
         }
-        if r.method == "GET" && r.path == "/canvas" {
-            return self
-                .phone_canvas(&query(&r.query, "make"))
-                .unwrap_or_else(|e| Response::error(e.status, &e.message));
-        }
-        if r.method == "GET" && r.path == "/layout" {
-            let n = |k| serde_json::from_str(&query(&r.query, k)).unwrap_or(Value::Null);
-            let made = self.lib.layout_page(&n("id"), &n("page"));
-            let made = made.and_then(|(layout, _, page, body)| {
-                self.lib.mark_out(layout.photos_on(page))?;
-                Ok(body)
-            });
-            return match made {
-                Ok(body) => jpeg_for_phone(body),
-                Err(e) => Response::error(e.status, &e.message),
-            };
-        }
-        if r.method == "GET" && r.path == "/look" {
-            let look = query(&r.query, "look").parse().unwrap_or(0);
-            return match self.lib.look_preview(&query(&r.query, "photo"), look) {
-                Ok(body) => Response {
-                    cache: "private, max-age=31536000, immutable",
-                    ..jpeg_for_phone(body)
-                },
-                Err(e) => Response::error(e.status, &e.message),
-            };
-        }
-        if r.method == "GET" && r.path == "/export" {
-            return self.exported(r);
-        }
-        self.answer(r, PHONE, |b| self.phone(r, b))
+        self.answer(r, PHONE, Self::phone_image, |b| self.phone(r, b))
     }
-    fn exported(&self, r: &Request) -> Response {
-        let small = !query(&r.query, "small").is_empty();
-        match self.lib.exported(&query(&r.query, "id"), small) {
-            Ok(body) => jpeg_for_phone(body),
-            Err(e) => Response::error(e.status, &e.message),
-        }
+    fn pair(&self, r: &Request) -> Result<Response> {
+        let code = serde_json::from_slice::<Value>(&r.body)
+            .ok()
+            .filter(|_| r.content_type.starts_with("application/json"));
+        let code = code.as_ref().and_then(|c| c["code"].as_str()).unwrap_or("");
+        let cookie = self.mobile.pair(&self.lib, code, &r.agent)?;
+        Ok(Response {
+            cookie: Some(cookie),
+            ..Response::json(200, &json!({ "ok": true }))
+        })
     }
 
+    /// Lo que solo pide la ventana y no es JSON.
+    fn desktop_image(&self, r: &Request) -> Result<Option<Response>> {
+        let ask = |k| query(&r.query, k);
+        Ok(Some(match r.path.as_str() {
+            "/select" => {
+                let map = self.lib.selection(&ask("id"), &ask("what"))?;
+                Response::data("application/octet-stream", "no-store", map)
+            }
+            "/darkroom" => Response::jpeg("no-store", self.darkroom.shown().to_vec()),
+            "/export" => self.exported(r)?,
+            _ => return Ok(None),
+        }))
+    }
+    /// Las imágenes que se hacen para el móvil. En el ordenador no se guarda nada.
+    fn phone_image(&self, r: &Request) -> Result<Option<Response>> {
+        let ask = |k| query(&r.query, k);
+        Ok(Some(match r.path.as_str() {
+            "/canvas" => {
+                let make: Value = serde_json::from_str(&ask("make"))?;
+                let (_, body) = self.lib.canvas_jpeg(&make)?;
+                self.lib.mark_out(Canvas::photos(&make))?;
+                Response::jpeg(A_WHILE, body)
+            }
+            "/layout" => {
+                let n = |k| serde_json::from_str(&ask(k)).unwrap_or(Value::Null);
+                let (layout, _, page, body) = self.lib.layout_page(&n("id"), &n("page"))?;
+                self.lib.mark_out(layout.photos_on(page))?;
+                Response::jpeg(A_WHILE, body)
+            }
+            "/look" => {
+                let look = ask("look").parse().unwrap_or(0);
+                Response::jpeg(FOREVER, self.lib.look_preview(&ask("photo"), look)?)
+            }
+            "/export" => self.exported(r)?,
+            _ => return Ok(None),
+        }))
+    }
+    fn exported(&self, r: &Request) -> Result<Response> {
+        let small = !query(&r.query, "small").is_empty();
+        let body = self.lib.exported(&query(&r.query, "id"), small)?;
+        Ok(Response::jpeg(A_WHILE, body))
+    }
+
+    /// Un archivo de la interfaz, una imagen o el JSON de una ruta.
     fn answer(
         &self,
         r: &Request,
         files: &[(&str, &'static [u8])],
+        image: impl FnOnce(&Self, &Request) -> Result<Option<Response>>,
         route: impl FnOnce(&Value) -> Result<Option<Value>>,
     ) -> Response {
+        let missing = || Error::status(404, "No existe");
         let run = || -> Result<Response> {
+            let mut body = Value::Null;
             if r.method == "GET" {
-                if let Some(f) = r
-                    .path
-                    .starts_with('/')
-                    .then(|| file(files, &r.path))
-                    .flatten()
+                if r.path.starts_with('/')
+                    && let Some(f) = file(files, &r.path)
                 {
                     return Ok(f);
                 }
                 if let Some((kind, id)) =
                     r.path.strip_prefix("/img/").and_then(|p| p.split_once('/'))
                 {
-                    let body = self
-                        .lib
-                        .preview(id, kind)?
-                        .ok_or_else(|| Error::status(404, "No existe"))?;
-                    return Ok(Response {
-                        status: 200,
-                        kind: "image/jpeg",
-                        cache: "private, max-age=31536000, immutable",
-                        cookie: None,
-                        body,
-                    });
+                    let body = self.lib.preview(id, kind)?.ok_or_else(missing)?;
+                    return Ok(Response::jpeg(FOREVER, body));
+                }
+                if let Some(made) = image(self, r)? {
+                    return Ok(made);
                 }
             }
-            let mut body = Value::Null;
             if r.method == "POST" {
                 if !r.content_type.starts_with("application/json") {
                     return Err(Error::status(415, "Se espera JSON"));
                 }
                 body = serde_json::from_slice(&r.body)?;
             }
-            Ok(Response::json(
-                200,
-                &route(&body)?.ok_or_else(|| Error::status(404, "No existe"))?,
-            ))
+            Ok(Response::json(200, &route(&body)?.ok_or_else(missing)?))
         };
-        run().unwrap_or_else(|e| Response::error(e.status, &e.message))
-    }
-
-    /// Un lienzo para el móvil: se le envía el JPEG y en el ordenador no se guarda nada.
-    fn phone_canvas(&self, make: &str) -> Result<Response> {
-        let make: Value = serde_json::from_str(make)?;
-        let (_, body) = self.lib.canvas_jpeg(&make)?;
-        self.lib.mark_out(Canvas::photos(&make))?;
-        Ok(jpeg_for_phone(body))
+        run().into()
     }
 
     /// Lo único que puede hacer un móvil emparejado: ni carpetas, ni exportar, ni abrir programas.
@@ -632,16 +610,6 @@ impl App {
             ("POST", "/api/mobile/forget") => self.mobile.forget(lib, b["id"].as_i64())?,
             _ => return Ok(None),
         }))
-    }
-}
-
-fn jpeg_for_phone(body: Vec<u8>) -> Response {
-    Response {
-        status: 200,
-        kind: "image/jpeg",
-        cache: "private, max-age=600", // la imagen que se ve y la que se descarga son la misma
-        cookie: None,
-        body,
     }
 }
 

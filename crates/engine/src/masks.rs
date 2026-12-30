@@ -1,10 +1,12 @@
 //! Máscaras del retoque: misma matemática que `ui/masks.js`, que dibuja la vista previa.
 //! Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
 use crate::{
-    develop::{Edit, Place, Rgb, clean_tone, get, js_round, lively, tables},
+    develop::{Edit, Place, clean_tone, get, lively, tables},
     error::{Error, Result, err},
     focus,
+    maths::{js_round, limited, smooth},
     recipe::num,
+    rgb::Rgb,
     segment::{self, Map},
 };
 use rayon::prelude::*;
@@ -35,19 +37,11 @@ const MAX_POINTS: usize = 8000;
 /// Lado largo de la rejilla en la que se pinta el pincel.
 const GRID: f64 = 640.;
 
-fn smooth(t: f64) -> f64 {
-    let v = t.clamp(0., 1.);
-    v * v * (3. - 2. * v)
-}
 fn bad() -> Error {
     Error::new("Máscara no válida")
 }
-fn limited(v: Option<&Value>, min: f64, max: f64) -> Result<f64> {
-    let n = v
-        .and_then(Value::as_f64)
-        .filter(|n| n.is_finite())
-        .ok_or_else(bad)?;
-    Ok((n.clamp(min, max) * 1e4).round() / 1e4)
+fn number(v: &Value, min: f64, max: f64) -> Result<Value> {
+    limited(v, min, max, 1e4).map(num).ok_or_else(bad)
 }
 
 /// La forma de una zona, sin su ajuste.
@@ -55,7 +49,7 @@ fn shape(m: &Value, points: &mut usize) -> Result<Edit> {
     let mut c = Edit::new();
     c.insert("type".into(), m["type"].clone());
     let mut put = |k: &str, min, max| -> Result<()> {
-        c.insert(k.into(), num(limited(m.get(k), min, max)?));
+        c.insert(k.into(), number(&m[k], min, max)?);
         Ok(())
     };
     match m["type"].as_str() {
@@ -91,9 +85,9 @@ fn shape(m: &Value, points: &mut usize) -> Result<Edit> {
                 *points += p.len() / 2;
                 let p = p
                     .iter()
-                    .map(|v| Ok(num(limited(Some(v), -1., 2.)?)))
+                    .map(|v| number(v, -1., 2.))
                     .collect::<Result<Vec<_>>>()?;
-                let mut one = json!({ "r": num(limited(s.get("r"), 0.003, 0.5)?), "soft": num(limited(s.get("soft"), 0., 1.)?), "p": p });
+                let mut one = json!({ "r": number(&s["r"], 0.003, 0.5)?, "soft": number(&s["soft"], 0., 1.)?, "p": p });
                 if s["erase"] == true {
                     one["erase"] = json!(true);
                 }
@@ -155,7 +149,7 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
             c.insert("name".into(), json!(name.trim_end()));
         }
         if let Some(a) = m.get("amount").filter(|a| !a.is_null()) {
-            let a = limited(Some(a), 0., 1.)?;
+            let a = limited(a, 0., 1., 1e4).ok_or_else(bad)?;
             if a < 1. {
                 c.insert("amount".into(), num(a));
             }

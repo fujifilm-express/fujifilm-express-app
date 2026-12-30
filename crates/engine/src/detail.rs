@@ -1,6 +1,10 @@
 //! Detalle (claridad, nitidez y ruido) y efectos (viñeta y grano): mismas cuentas que `ui/detail.js`, que dibuja la vista previa.
 //! Los tamaños van en partes del lado largo de la foto entera, para que el JPEG se parezca a lo que se vio.
-use crate::develop::{Edit, Rgb, get};
+use crate::{
+    develop::{Edit, get},
+    maths::smooth,
+    rgb::Rgb,
+};
 use rayon::prelude::*;
 
 const FINE: f64 = 0.0004;
@@ -8,10 +12,6 @@ const WIDE: f64 = 0.012;
 const GRAINS: f64 = 2000.;
 const RINGS: usize = 2048;
 
-pub(crate) fn smooth(t: f64) -> f64 {
-    let v = t.clamp(0., 1.);
-    v * v * (3. - 2. * v)
-}
 pub(crate) fn luma(p: [f32; 3]) -> f32 {
     0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
 }

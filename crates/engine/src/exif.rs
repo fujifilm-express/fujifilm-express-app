@@ -311,7 +311,7 @@ pub fn exif_for_export(jpeg: &[u8], width: u32, height: u32) -> Option<Vec<u8>> 
                 .filter(|e| e.kind == 5)
                 .and_then(|e| t.u32(e.at + 8))
             {
-                puts.push((at as usize, crate::develop::DPI, 4));
+                puts.push((at as usize, crate::rgb::DPI, 4));
                 puts.push((at as usize + 4, 1, 4));
             }
         }

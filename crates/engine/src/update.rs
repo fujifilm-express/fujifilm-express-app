@@ -52,9 +52,6 @@ pub fn latest(answer: &str) -> Option<String> {
 pub fn setup_name(version: &str) -> String {
     format!("fujifilm-express-{version}-windows-x64-setup.exe")
 }
-pub fn release_page(version: &str) -> String {
-    format!("https://github.com/{REPO}/releases/tag/v{version}")
-}
 
 /// Huella del fichero, si la lista está firmada por `key` para esa versión.
 pub fn signed_checksum(
