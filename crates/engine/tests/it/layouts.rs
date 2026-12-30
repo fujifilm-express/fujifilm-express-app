@@ -298,3 +298,44 @@ fn own_templates_are_kept_without_photos() {
     assert_eq!(call(&app, "POST", "/api/templates/delete", gone).0, 400);
     assert_eq!(list(), json!([]));
 }
+#[test]
+fn a_layout_remembers_the_photos_chosen_for_it() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    for (name, day) in [("A", "01"), ("B", "02")] {
+        put(
+            &root.join(format!("{name}.RAF")),
+            &raf(&quadrants(Some(&exif(
+                &format!("2026:11:{day} 10:00:00"),
+                640,
+                6,
+                &classic_chrome(),
+            )))),
+        );
+    }
+    let photos = scan(&app, &root)["photos"].clone();
+    let (a, b) = (photos[0]["id"].clone(), photos[1]["id"].clone());
+    let list = || call(&app, "GET", "/api/layouts", json!(null)).1;
+    let save = |b: Value| call(&app, "POST", "/api/layouts", b);
+    let empty = doc(3, json!([]));
+    let (status, saved) =
+        save(json!({ "name": "Playa", "doc": empty, "picks": [b, "no-existe", a] }));
+    assert_eq!(status, 200, "{saved}");
+    let l = list();
+    assert_eq!(l["layouts"][0]["picks"], json!([b, a]));
+    // Sus datos llegan aunque todavía no estén en ningún marco.
+    assert!(l["photos"][a.as_str().unwrap()]["name"].is_string());
+    // Guardar cambios, también desde una versión que no las conoce, no las pierde.
+    let again = json!({ "id": saved["id"], "rev": saved["rev"], "name": "Playa", "doc": empty });
+    assert_eq!(save(again).0, 200);
+    assert_eq!(list()["layouts"][0]["picks"], json!([b, a]));
+    // Un layout de antes no tiene ninguna.
+    save(json!({ "name": "Otro", "doc": empty }));
+    assert_eq!(list()["layouts"][0]["picks"], json!([]));
+    let many: Vec<Value> = vec![a; 501];
+    assert_eq!(
+        save(json!({ "name": "Muchas", "doc": empty, "picks": many })).0,
+        400
+    );
+    assert_eq!(list()["layouts"].as_array().unwrap().len(), 2);
+}

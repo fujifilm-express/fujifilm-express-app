@@ -2,12 +2,13 @@
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { FORMATS, formatOptions } from './canvas.js';
-import { MAX_PAGES, MAX_PHOTOS, arrange, blank, cardScale, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
+import { blank, cardScale, isHole, isText, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
+const MAX_PICKS = 500; // el mismo tope que `layouts.rs`
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const sizeName = (d) => FORMATS.find((f) => f.w === d.w && f.h === d.h)?.label ?? `${d.w} × ${d.h}`;
 
@@ -55,7 +56,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
 
 /** `kind`: tamaño de las fotos del editor. `opened` avisa al entrar en él y al salir; `tapped`, al tocar un marco. */
 export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped, retouch, looks, chosen = () => [] }) {
-  let layouts = [], extra = {}, templates = [], starting = [], sizes = [], variant = 0, ready = null, asked = 0, reading = null;
+  let layouts = [], extra = {}, templates = [], starting = [];
   // La versión de la galería es la más reciente; las fotos de otras carpetas llegan con los layouts.
   const photo = (id) => state.photos.find((p) => p.id === id) ?? extra[id];
   const say = (t) => { $('y-message').textContent = t; };
@@ -85,7 +86,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
       open.onclick = () => show(l);
       const tools = el('div', 'row');
       const tool = (text, fn) => { const b = Object.assign(el('button', '', text), { onclick: guard(fn) }); b.setAttribute('aria-label', `${text} ${l.name}`); tools.append(b); };
-      tool(tr('Duplicar'), async () => { await api('/api/layouts', { name: tr`${l.name.slice(0, 74)} copia`, doc: l.doc }); await list(); });
+      tool(tr('Duplicar'), async () => { await api('/api/layouts', { name: tr`${l.name.slice(0, 74)} copia`, doc: l.doc, picks: l.picks }); await list(); });
       tool(tr('Borrar'), async () => { if (await sure(tr`¿Borrar el layout «${l.name}»?`, tr('Borrar'), tr('Las fotos y los JPEG exportados no se borran.'))) { await api('/api/layouts/delete', { id: l.id }); await list(); } });
       c.append(open, tools);
       return c;
@@ -95,77 +96,38 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     $('y-list').hidden = true;
     $('y-editor').hidden = false;
     opened?.(true);
-    editor.open(l);
+    editor.open(l, chosen());
   }
 
   $('n-format').append(...formatOptions());
-  $('n-format').onchange = () => { $('n-own').hidden = $('n-format').value !== 'own'; plan(); };
-  $('n-w').onchange = $('n-h').onchange = () => plan();
+  $('n-format').onchange = () => { $('n-own').hidden = $('n-format').value !== 'own'; };
   const page = () => {
     const f = FORMATS.find((x) => x.id === $('n-format').value) ?? { w: Number($('n-w').value), h: Number($('n-h').value) };
     const used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
     return { w: f.w, h: f.h, margin: used('y-margin'), gap: used('y-gap') };
   };
-  /** Una por página, entera y centrada. */
-  function single({ w, h, margin, gap }) {
-    const m = Math.round(Math.min(w, h) * margin / 100);
-    return { ...blank(w, h, starting.length), margin, gap, items: starting.map((p, n) => fitTo(frame(n * w + m, m, w - 2 * m, h - 2 * m, p.id), ...sizes[n])) };
-  }
-  /** Reparte las fotos elegidas y enseña cómo quedan. */
-  function plan() {
-    ready = null;
-    $('n-view').hidden = true;
-    $('n-photos').textContent = '';
-    if (!starting.length || sizes.length !== starting.length || !$('n-form').checkValidity()) return;
-    const auto = starting.length > 1 && $('n-mode').value !== 'one', f = page();
-    ready = auto ? arrange(starting.map((p, n) => ({ id: p.id, w: sizes[n][0], h: sizes[n][1] })), f, variant, $('n-mode').value === 'collage') : single(f);
-    $('n-again').hidden = !auto;
-    $('n-photos').textContent = tr`${plural(starting.length, tr('foto'), tr('fotos'))} en ${plural(ready.pages, tr('página'), tr('páginas'))}`;
-    $('n-view').hidden = false;
-    const k = 150 / ready.h, view = $('n-view');
-    paint(view.firstElementChild, ready, k, (id) => starting.find((p) => p.id === id), src, 'thumb');
-    view.querySelectorAll('i').forEach((i) => i.remove());
-    for (let p = 1; p < ready.pages; p++) view.append(Object.assign(el('i'), { style: `left:${p * ready.w * k}px` }));
-  }
-  $('n-mode').onchange = () => { localStorage.setItem('layout-mode', $('n-mode').value); plan(); };
-  $('n-again').onclick = () => {
-    if (!ready) return;
-    // Otro número de fotos en alguna página; si no lo hay, vale con otras plantillas.
-    const groups = (d) => { const n = Array(d.pages).fill(0); for (const i of d.items) n[pageOf(d, i)]++; return n.join(); }, before = groups(ready);
-    for (let n = 0; n < 20 && (!n || groups(ready) === before); n++) { variant++; plan(); }
-    $('n-view').scrollLeft = 0;
-  };
-  /** Con fotos elegidas, las reparte sola o pone una por página. */
+  /** Un layout en blanco. Con fotos elegidas, son las que enseña la bandeja al entrar. */
   function create(photos = []) {
-    if (photos.length > MAX_PHOTOS) return say(tr`Elige como mucho ${MAX_PHOTOS} fotos; puedes añadir más después`);
-    starting = photos; sizes = []; variant = 0;
-    const many = photos.length > MAX_PAGES, turn = ++asked;
-    $('n-mode').value = localStorage.getItem('layout-mode') ?? 'auto';
-    $('n-mode').namedItem('n-one').disabled = many;
-    if (many && $('n-mode').value === 'one') $('n-mode').value = 'auto';
-    $('n-mode').parentElement.hidden = photos.length < 2;
-    $('n-again').hidden = true;
+    if (photos.length > MAX_PICKS) return say(tr`Elige como mucho ${MAX_PICKS} fotos; puedes añadir más después`);
+    starting = photos;
+    $('n-photos').hidden = !photos.length;
+    $('n-photos').textContent = photos.length === 1 ? tr('1 foto elegida') : tr`${photos.length} fotos elegidas`;
     $('n-name').value = tr`Layout ${new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long' })}`;
     $('n-format').value = localStorage.getItem('layout-format') ?? 'post';
     if ($('n-format').selectedIndex < 0) $('n-format').value = 'post';
     $('n-format').onchange();
     $('n-pages').value = 3;
-    $('n-pages').parentElement.hidden = photos.length > 0;
     $('n-status').textContent = '';
     $('y-create').showModal();
     $('n-name').select();
-    reading = Promise.all(photos.map(natural)).then((all) => { if (turn === asked) { sizes = all; plan(); } }, (e) => { if (turn === asked) $('n-status').textContent = e.message; });
   }
-  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(tr`No puedo leer ${p.name}`)); i.src = src(p, 'thumb'); });
   $('n-form').onsubmit = async (e) => {
     e.preventDefault();
     if ($('n-save').disabled) return;
     $('n-save').disabled = true;
     try {
-      await reading;
-      if (starting.length && !ready) return;
-      const f = page(), d = ready ?? { ...blank(f.w, f.h, Number($('n-pages').value)), margin: f.margin, gap: f.gap };
-      const name = $('n-name').value, { id } = await api('/api/layouts', { name, doc: d });
+      const f = page(), d = { ...blank(f.w, f.h, Number($('n-pages').value)), margin: f.margin, gap: f.gap };
+      const name = $('n-name').value, { id } = await api('/api/layouts', { name, doc: d, picks: starting.map((p) => p.id) });
       localStorage.setItem('layout-format', $('n-format').value);
       await read();
       $('y-create').close();
@@ -184,7 +146,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     const now = editor.current(), l = layouts.find((x) => x.id === now.id);
     if (!now.idle) return;
     if (!l) { await list(); say(tr('El layout abierto se ha borrado en otro dispositivo')); }
-    else if (l.rev > now.rev) { editor.open(l); editor.say(tr('Actualizado con los cambios del otro dispositivo')); }
+    else if (l.rev > now.rev) { editor.open(l, chosen()); editor.say(tr('Actualizado con los cambios del otro dispositivo')); }
     else editor.refresh();
   }
   return {

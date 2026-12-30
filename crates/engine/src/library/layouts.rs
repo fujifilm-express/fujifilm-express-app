@@ -9,12 +9,17 @@ use rusqlite::params;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
+const MAX_PICKS: usize = 500; // el mismo tope que `layouts-view.js`
+
 /// Cada foto va en su fila: si se mueve de carpeta, su marco la sigue; si desaparece de la biblioteca, queda vacío.
 pub const SCHEMA: &str = "
   CREATE TABLE IF NOT EXISTS layouts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
   CREATE TABLE IF NOT EXISTS layout_photos (
     layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, item INTEGER NOT NULL,
     photo TEXT REFERENCES photos(id) ON DELETE SET NULL ON UPDATE CASCADE, PRIMARY KEY (layout, item));
+  CREATE TABLE IF NOT EXISTS layout_picks (
+    layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, place INTEGER NOT NULL,
+    photo TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, PRIMARY KEY (layout, place));
   CREATE TABLE IF NOT EXISTS templates (id INTEGER PRIMARY KEY, name TEXT NOT NULL, doc TEXT NOT NULL);";
 
 impl Library {
@@ -36,8 +41,13 @@ impl Library {
         let mut held = db.prepare(
             "SELECT item, photo FROM layout_photos WHERE layout = ? AND photo IS NOT NULL",
         )?;
+        let mut picked =
+            db.prepare("SELECT photo FROM layout_picks WHERE layout = ? ORDER BY place")?;
         for row in rows {
             let (id, name, updated, doc, rev) = row?;
+            let picks = picked
+                .query_map([id], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
             let mut doc: Value = serde_json::from_str(&doc)?;
             for p in held.query_map([id], |r| {
                 Ok((r.get::<_, i64>(0)? as usize, r.get::<_, String>(1)?))
@@ -48,12 +58,12 @@ impl Library {
                 }
             }
             layouts.push(
-                json!({ "id": id, "name": name, "updated": updated, "rev": rev, "doc": doc }),
+                json!({ "id": id, "name": name, "updated": updated, "rev": rev, "doc": doc, "picks": picks }),
             );
         }
         // Pueden ser de otra carpeta que la abierta, así que sus datos van aparte.
         let mut photos = Map::new();
-        let mut q = db.prepare("SELECT DISTINCT p.id, p.stem, p.size, p.mtime, p.missing, e.settings, p.jpg_at FROM layout_photos l JOIN photos p ON p.id = l.photo LEFT JOIN edits e ON e.photo = p.id")?;
+        let mut q = db.prepare("SELECT p.id, p.stem, p.size, p.mtime, p.missing, e.settings, p.jpg_at FROM photos p LEFT JOIN edits e ON e.photo = p.id WHERE p.id IN (SELECT photo FROM layout_photos UNION SELECT photo FROM layout_picks)")?;
         let rows = q.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -94,7 +104,7 @@ impl Library {
     }
 
     /// Guarda un layout nuevo o, con `id`, los cambios de uno que ya existe. `rev` es la revisión de la que parten:
-    /// si el ordenador y el móvil editan a la vez, ninguno pisa lo del otro.
+    /// si el ordenador y el móvil editan a la vez, ninguno pisa lo del otro. `picks`, solo al crearlo, son las fotos elegidas para él.
     pub fn save_layout(&self, b: &Value) -> Result<Value> {
         let name = title(b)?;
         let layout = Layout::read(&b["doc"])?;
@@ -107,7 +117,19 @@ impl Library {
                     "INSERT INTO layouts (name, updated, doc) VALUES (?, unixepoch(), ?)",
                     params![name, doc],
                 )?;
-                tx.last_insert_rowid()
+                let id = tx.last_insert_rowid();
+                let picks = b["picks"].as_array().map_or(&[][..], Vec::as_slice);
+                if picks.len() > MAX_PICKS {
+                    return err("Hay demasiadas fotos elegidas");
+                }
+                // La que ya no esté en la biblioteca no se enseña, sin más: no llega a usarse en el layout.
+                for (n, photo) in picks.iter().filter_map(Value::as_str).enumerate() {
+                    tx.execute(
+                        "INSERT INTO layout_picks SELECT ?, ?, id FROM photos WHERE id = ?",
+                        params![id, n as i64, photo],
+                    )?;
+                }
+                id
             }
             Some(id) => {
                 let id = id
