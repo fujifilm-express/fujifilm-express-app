@@ -476,6 +476,7 @@ impl App {
             ("GET", "/api/photos") => lib.list(root(&json!(query(&r.query, "root"))).as_deref())?,
             ("POST", "/api/scan") => lib.start_scan(b["path"].as_str().unwrap_or(""))?,
             ("POST", "/api/rate") => lib.rate(b)?,
+            ("POST", "/api/trash") => lib.trash(b, paths::recycle)?,
             ("POST", "/api/recipe") => lib.name_recipe(b)?,
             ("GET", "/api/slots") => lib.slots()?,
             ("POST", "/api/slot") => lib.set_slot(b)?,

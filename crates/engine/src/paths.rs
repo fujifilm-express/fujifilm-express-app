@@ -186,6 +186,109 @@ pub fn open(file: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Manda archivos a la papelera. Si su disco no tiene, no los toca: borrarlos sería para siempre.
+#[cfg(windows)]
+pub fn recycle(files: &[PathBuf]) -> Result<()> {
+    use windows_sys::Win32::{
+        Storage::FileSystem::GetDriveTypeW,
+        UI::{
+            Shell::{
+                FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
+                FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW, SHQUERYRBINFO,
+                SHQueryRecycleBinW,
+            },
+            WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+        },
+    };
+    // Cuántas cosas hay en la papelera del disco de un archivo.
+    let held = |f: &Path| -> Result<i64> {
+        let name = show(f);
+        let drive: String = name.chars().take(3).collect();
+        let none = || {
+            Error::new(
+                "Ese disco no tiene papelera y se borrarían para siempre. Hazlo desde el Explorador si es lo que quieres",
+            )
+        };
+        if !drive.ends_with(":\\") {
+            return Err(none());
+        }
+        let root = wide(&drive);
+        let mut info = SHQUERYRBINFO {
+            cbSize: size_of::<SHQUERYRBINFO>() as u32,
+            i64Size: 0,
+            i64NumItems: 0,
+        };
+        // SAFETY: `root` acaba en cero e `info` lleva su tamaño. 3 = DRIVE_FIXED.
+        let ok = unsafe {
+            GetDriveTypeW(root.as_ptr()) == 3 && SHQueryRecycleBinW(root.as_ptr(), &mut info) == 0
+        };
+        if ok {
+            Ok(info.i64NumItems)
+        } else {
+            Err(none())
+        }
+    };
+    let Some(first) = files.first() else {
+        return Ok(());
+    };
+    let mut before = 0;
+    for (i, f) in files.iter().enumerate() {
+        // Casi siempre están todos en el mismo disco: se pregunta una vez por cada uno.
+        if i == 0 || show(f).get(..3) != show(&files[i - 1]).get(..3) {
+            let n = held(f)?;
+            if i == 0 {
+                before = n;
+            }
+        }
+        if f.as_os_str().len() >= 260 {
+            return err("La ruta es demasiado larga para la papelera de Windows");
+        }
+    }
+    // Rutas separadas por un cero y otro más al final.
+    let from: Vec<u16> = files
+        .iter()
+        .flat_map(|f| wide(&show(f)))
+        .chain([0])
+        .collect();
+    // SAFETY: `from` vive hasta el final de la llamada y la ventana, si hay, es de este programa.
+    let (code, aborted) = unsafe {
+        let mut owner = GetForegroundWindow();
+        let mut pid = 0;
+        GetWindowThreadProcessId(owner, &mut pid);
+        if pid != std::process::id() {
+            owner = std::ptr::null_mut();
+        }
+        let mut op: SHFILEOPSTRUCTW = std::mem::zeroed();
+        op.hwnd = owner;
+        op.wFunc = FO_DELETE;
+        op.pFrom = from.as_ptr();
+        // Si no cupiera en la papelera, Windows pregunta antes de borrar para siempre.
+        op.fFlags =
+            (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING)
+                as u16;
+        let code = SHFileOperationW(&mut op);
+        (code, op.fAnyOperationsAborted != 0)
+    };
+    if code != 0 || aborted {
+        return err("Windows no ha podido borrarlas. Puede que otro programa las tenga abiertas");
+    }
+    if held(first)? <= before {
+        return err("Windows las ha borrado sin pasar por la papelera. No sigo con las demás");
+    }
+    Ok(())
+}
+/// Fuera de Windows solo sirve para las pruebas, con una carpeta que haga de papelera.
+#[cfg(not(windows))]
+pub fn recycle(files: &[PathBuf]) -> Result<()> {
+    let Some(bin) = std::env::var_os("FUJI_TRASH").map(PathBuf::from) else {
+        return err("Borrar fotos solo funciona en Windows");
+    };
+    for f in files {
+        std::fs::rename(f, bin.join(f.file_name().unwrap_or_default()))?;
+    }
+    Ok(())
+}
+
 /// En Windows las rutas no distinguen mayúsculas.
 pub fn lower(p: &Path) -> PathBuf {
     if cfg!(windows) {

@@ -19,7 +19,7 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 
 ## Reglas
 
-1. **Los originales no se tocan.** RAF y JPEG se abren solo para leer. Junto a ellos solo se escribe el `.xmp`, y solo cuando lo pide el usuario.
+1. **Los originales no se tocan.** RAF y JPEG se abren solo para leer. Junto a ellos solo se escribe el `.xmp`, y solo cuando lo pide el usuario. La única excepción es borrar una foto: lo pide el usuario, lo confirma y sus archivos van a la papelera de Windows (`paths::recycle`), nunca se borran para siempre. Las pruebas de borrado usan solo archivos que ellas mismas crean.
 2. Nada pisa un archivo que ya exista: ni la importación ni las exportaciones. Se escribe en un temporal y se renombra.
 3. Una copia de la tarjeta no se da por buena sin releerla y compararla.
 4. La **firma de una receta** (`recipe::signature`) es la clave en las bibliotecas de los usuarios: su formato no puede cambiar.

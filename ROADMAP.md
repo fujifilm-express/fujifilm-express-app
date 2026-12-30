@@ -13,5 +13,6 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 7 | **Ya exportadas** | Saber qué fotos han salido y cuáles faltan, para no repetir ni olvidar ninguna |
 | 8 | **Un flujo claro** | De importar a exportar, en orden y con las fotos elegidas a mano; salida a medida para redes y para papel |
 | 9 | **Capas completas** | Curva, color, desenfoque y neblina en cada capa, zonas invertidas que se comportan como se espera y nombres propios |
+| 10 | **Borrar fotos** | A la papelera de Windows, con su RAF, su JPG y su XMP |
 
 Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.

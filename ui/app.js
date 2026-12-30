@@ -288,7 +288,31 @@ function summary() {
   const n = state.photos.filter((p) => p.pending).length;
   $('export').hidden = !n;
   $('export').textContent = tr`Guardar XMP (${n})`;
+  const out = state.photos.filter((p) => p.rating < 0).length;
+  $('rejects').hidden = !out;
+  $('rejects').textContent = tr`Borrar descartadas (${out})`;
 }
+
+/** Manda fotos a la papelera, tras preguntarlo. Devuelve lo que ha pasado, en una frase, o nada si se cancela. */
+async function trash(photos) {
+  if (!photos.length) return;
+  const ids = photos.map((p) => p.id), n = ids.length;
+  const c = await api('/api/trash', { photos: ids, check: true });
+  const files = [c.raf && `${c.raf} RAF`, c.jpg && `${c.jpg} JPG`].filter(Boolean).join(' + ');
+  const note = [files && tr`A la papelera de Windows: ${files}.`, c.layouts && (c.layouts === 1 ? tr('Se usa en un layout.') : tr`Se usa en ${c.layouts} layouts.`)].filter(Boolean).join(' ');
+  if (!await sure(n === 1 ? tr`¿Borrar ${photos[0].name}?` : tr`¿Borrar ${n} fotos?`, tr('Borrar'), note)) return;
+  await saving;
+  const r = await api('/api/trash', { photos: ids });
+  for (const id of ids) state.selected.delete(id);
+  // En la foto en grande se sigue con la de al lado.
+  if ($('loupe').open && r.deleted) state.current += state.shown[state.current + 1] ? 1 : -1;
+  await load();
+  const done = r.deleted === 1 ? tr('1 foto en la papelera') : tr`${r.deleted} fotos en la papelera`;
+  if (!r.problem) return done;
+  return [r.deleted && done, r.kept.length && tr`Siguen aquí: ${r.kept.slice(0, 3).join(', ')}${r.kept.length > 3 ? '…' : ''}`, r.problem].filter(Boolean).join('. ');
+}
+const trashMany = guard(async (photos) => { const t = await trash(photos); if (t) say(t); });
+const picked = () => state.photos.filter((p) => state.selected.has(p.id));
 
 /** Pasa a `p` en la foto en grande. Si los filtros la ocultan, se deja a la vista hasta volver a la galería. */
 function goTo(p) {
@@ -530,6 +554,10 @@ const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
 const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: async (id) => { await load(); return () => { const p = state.photos.find((x) => x.id === id); if (p && $('loupe').open) goTo(p); $('l-message').textContent = tr('Revelada y guardada'); }; }, keep: async (name, settings) => { await api('/api/recipes', { name, settings: buildRecipe(settings) }); await load(); } });
+$('sel-trash').onclick = () => trashMany(picked());
+$('rejects').onclick = () => { $('menu-folder').hidePopover(); return trashMany(state.photos.filter((p) => p.rating < 0)); };
+const trashThis = inLoupe(async (p) => { const t = await trash([p]); if (!t) return; $('l-message').textContent = t; say(t); });
+$('l-trash').onclick = trashThis;
 $('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
@@ -743,6 +771,7 @@ const step = (n) => { if (state.shown[state.current + n]) { state.current += n; 
 $('l-before').onclick = () => step(-1);
 $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
+  if (e.key === 'Delete' && !document.querySelector('dialog[open]') && document.body.dataset.tab === 'photos' && state.selected.size && !['INPUT', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); return trashMany(picked()); }
   if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -752,6 +781,7 @@ document.onkeydown = (e) => {
   else if (e.key.toLowerCase() === 'q') keepThis();
   else if (e.key.toLowerCase() === 'c') compareThis();
   else if (e.key.toLowerCase() === 'z') zoom.toggle();
+  else if (e.key === 'Delete') trashThis();
   else if (e.key === 'Escape' && zoom.on) zoom.off();
   else return;
   e.preventDefault();

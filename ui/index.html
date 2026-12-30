@@ -14,7 +14,7 @@
   <button id="phone" class="quiet" data-icon="phone" aria-label="Usar en el móvil"></button>
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
-<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="export" hidden></button><button type="button" id="safety">Copias de seguridad</button></div>
+<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="export" hidden></button><button type="button" id="rejects" hidden></button><button type="button" id="safety">Copias de seguridad</button></div>
 <main>
   <aside id="side">
     <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
@@ -55,6 +55,7 @@
       <button id="sel-retouch">Retocar</button>
       <button id="sel-mount">Montar</button>
       <button id="sel-export">Exportar</button>
+      <button id="sel-trash" data-icon="trash" aria-label="Borrar" title="Borrar (Supr)"></button>
       <button id="sel-clear" aria-label="Cancelar selección" title="Cancelar selección" data-icon="close"></button>
     </div>
     <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
@@ -208,13 +209,13 @@
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
     <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-mount">Montar</button><button id="l-export">Exportar</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>
-    <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-canvas">Foto con marco</button><button type="button" id="l-layout">Nuevo layout</button><button type="button" id="l-dark">Cambiar simulación</button><button type="button" id="l-camera">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button></div>
+    <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-canvas">Foto con marco</button><button type="button" id="l-layout">Nuevo layout</button><button type="button" id="l-dark">Cambiar simulación</button><button type="button" id="l-camera">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button><button type="button" id="l-trash">Borrar</button></div>
     <p id="l-message" role="status"></p>
     <div id="l-albums" class="chips"></div><div id="l-tags" class="chips"></div>
     <div id="l-add"><select id="l-album" aria-label="Añadir a un álbum"></select><form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Etiqueta…"></form></div>
     <form id="l-form"><label>Receta<input id="l-recipe" list="recipe-names" maxlength="80"></label><button>Guardar nombre</button><p id="l-version" class="dim"></p></form>
     <dl id="l-settings"></dl>
-    <details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta de la serie · <kbd>C</kbd> comparar la serie · <kbd>Z</kbd> o clic, ampliar · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer · <kbd>Esc</kbd> volver</p></details>
+    <details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>0</kbd> quitar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta de la serie · <kbd>C</kbd> comparar la serie · <kbd>Z</kbd> o clic, ampliar · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer · <kbd>Supr</kbd> borrar · <kbd>Esc</kbd> volver</p></details>
   </div></div>
 </dialog>
 <dialog id="compare">
