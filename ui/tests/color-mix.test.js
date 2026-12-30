@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyMix, cleanMix } from '../color-mix.js';
+import { COLORS, applyMix, cleanMix, mixRail } from '../color-mix.js';
 import { applyTone, cleanEdit, geometryOnly, portable } from '../develop.js';
 
 const one = (rgb, mix) => { const px = Uint8Array.from(rgb); applyMix(px, 3, mix); return [...px]; };
@@ -38,4 +38,15 @@ test('se valida, viaja con la luz y el color, y se aplica después de ellos', ()
 // El motor en Rust comprueba estos mismos valores.
 test('los colores son los que usa la exportación', () => {
   for (const { mix, colors } of JSON.parse(readFileSync(new URL('fixtures/mix.json', import.meta.url)))) for (const [from, to] of colors) assert.deepEqual(one(from, mix), to);
+});
+
+test('la barra de cada control enseña a qué color lleva', () => {
+  const stops = (...a) => [...mixRail(...a).matchAll(/rgb\((\d+) (\d+) (\d+)\)/g)].map((m) => m.slice(1).map(Number));
+  const [cyan, , same, , violet] = stops('blue', [0, 0, 0], 0);
+  assert.deepEqual(same, [0x3f, 0x74, 0xdd], 'en el centro, el color tal cual');
+  assert.ok(cyan[1] > same[1] && violet[0] > same[0], `${cyan} / ${violet}`);
+  const spread = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b), sat = stops('blue', [0, 0, 0], 1);
+  assert.ok(spread(sat[0]) < spread(same) / 4 && spread(sat[4]) > spread(sat[2]));
+  assert.notDeepEqual(stops('blue', [-100, 0, 0], 1)[2], same, 'cuenta con los otros dos controles');
+  for (const [key] of COLORS) assert.equal(new Set(stops(key, [0, 0, 0], 0).map(String)).size, 5, key);
 });

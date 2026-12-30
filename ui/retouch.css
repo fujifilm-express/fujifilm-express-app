@@ -63,6 +63,8 @@
 #r-temperature{--rail:linear-gradient(90deg,#3f7fd0,#5a5a5a,#d99a35)!important}
 #r-tint{--rail:linear-gradient(90deg,#46a052,#5a5a5a,#b84fa6)!important}
 #r-saturation{--rail:linear-gradient(90deg,#666,#a0605c,#ea4038)!important}
+:is(#r-temperature,#r-tint,#r-saturation)::-webkit-slider-runnable-track,#r-mix input::-webkit-slider-runnable-track{height:5px}
+:is(#r-temperature,#r-tint,#r-saturation)::-webkit-slider-thumb,#r-mix input::-webkit-slider-thumb{margin-top:-4px}
 #r-dots{display:flex;justify-content:space-between;margin:6px 0 14px}
 #r-dots button{width:26px;height:26px;min-height:0;padding:3px;border-radius:50%;border:2px solid transparent;background:var(--dot) content-box;position:relative}
 #r-dots button[aria-pressed=true]{border-color:var(--ink)}
