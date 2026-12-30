@@ -4,7 +4,7 @@ import { setupUpdate } from './update-view.js';
 import { buildRecipe, defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
-import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf } from './filter.js';
+import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
@@ -70,7 +70,8 @@ async function load() {
   Object.assign(state, await api('/api/photos?root=' + encodeURIComponent(state.root ?? '')));
   state.families = families(state.recipes, state.photos);
   $('recipe-names').replaceChildren(...state.families.filter((f) => f.named).map((f) => new Option(f.name)));
-  if (!state.edited) $('f-edited').value = '';
+  state.versions = versionsOf(state.photos);
+  if (!state.photos.some((p) => p.edited)) $('f-edited').value = '';
   drawEdited(state);
   options('f-sim', state.recipes.map((r) => r.settings.simulation));
   options('f-lens', state.photos.map((p) => p.lens));
@@ -101,7 +102,7 @@ function render() {
   if (!tags.has(state.tag)) state.tag = null;
   if (!familyOf(state.families, state.recipe)) state.recipe = state.version = null;
   const c = criteria();
-  state.shown = sortByDate(state.photos.filter((p) => matches(p, c, ctx)), $('sort').value === 'old');
+  state.shown = sortByDate(state.photos.filter((p) => p.id === state.also || matches(p, c, ctx)), $('sort').value === 'old');
   const visible = new Set(state.shown.map((p) => p.id));
   for (const id of state.selected) if (!visible.has(id)) state.selected.delete(id); // nunca actuar sobre fotos ocultas
 
@@ -157,6 +158,8 @@ const isOpen = (s) => s.some((p) => state.unfolded.has(p.id));
 const folded = (p) => { const s = state.series.get(p.id); return s && !isOpen(s) ? s : null; };
 const cardOf = (p) => p && document.querySelector(`.card[data-id="${(folded(p)?.[0] ?? p).id}"]`);
 
+const kindOf = (p) => (p.kind === 'developed' ? tr('Revelada') : p.edited ? tr('Editada') : tr('Original'));
+
 function card(p, i) {
   const series = state.series.get(p.id), pile = folded(p), id = p.id;
   if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
@@ -169,9 +172,9 @@ function card(p, i) {
   img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
   const top = el('div', 'top');
   if (p.edit) c.classList.add('edited');
-  if (p.edited) c.classList.add('finished');
   top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
   const look = el('div', 'look', recipeOf(p)?.name ?? tr('Sin datos de receta'));
+  if (p.edited) look.prepend(el('span', 'kind', `${kindOf(p)} · `));
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
   open.append(img, top, look);
   open.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
@@ -242,6 +245,27 @@ function summary() {
   $('export').textContent = tr`Guardar XMP (${n})`;
 }
 
+/** Pasa a `p` en la foto en grande. Si los filtros la ocultan, se deja a la vista hasta volver a la galería. */
+function goTo(p) {
+  if (!state.shown.includes(p)) { state.also = p.id; render(); }
+  state.current = state.shown.indexOf(p);
+  drawLoupe();
+}
+/** La original y sus versiones: lo revelado en la cámara y lo que ha devuelto el editor. */
+function drawVersions(p) {
+  const all = state.versions.get(p.id) ?? [];
+  $('l-versions').hidden = !all.length;
+  $('l-versions').replaceChildren(...all.map((v) => {
+    const b = el('button'), film = recipeOf(v)?.settings.simulation;
+    b.type = 'button'; b.title = v.name;
+    if (v === p) b.setAttribute('aria-current', 'true');
+    b.append(Object.assign(new Image(), { src: src(v, 'thumb'), alt: '' }), el('span', '', kindOf(v)));
+    if (v.kind !== 'edited' && film) b.append(el('small', '', film));
+    b.onclick = () => { goTo(v); $('l-versions').querySelector('[aria-current]')?.focus(); };
+    return b;
+  }));
+}
+
 function drawLoupe() {
   const p = state.shown[state.current];
   if (!p) return $('loupe').close();
@@ -249,7 +273,7 @@ function drawLoupe() {
   zoom.show({ large: src(p, 'large'), full: src(p, 'full') }); $('big').alt = p.name;
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], zoom.on ? 'full' : 'large');
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
-  $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? tr(', editada') : ''})`;
+  $('l-name').textContent = `${p.name} (${p.formats.join(' + ')}${p.edited ? `, ${kindOf(p).toLowerCase()}` : ''})`;
   $('l-count').textContent = tr`${state.current + 1} de ${state.shown.length}`;
   $('l-before').disabled = !state.shown[state.current - 1];
   $('l-after').disabled = !state.shown[state.current + 1];
@@ -262,6 +286,7 @@ function drawLoupe() {
     b.onclick = () => rate(p.rating === n ? 0 : n);
     return b;
   }));
+  drawVersions(p);
   const series = state.series.get(p.id);
   $('l-series').hidden = !series;
   if (series) $('l-series').firstChild.textContent = tr`Serie: ${series.indexOf(p) + 1} de ${series.length}`;
@@ -442,7 +467,7 @@ const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
-const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: () => { $('l-message').textContent = tr('Revelada y guardada'); }, keep: async (name, settings) => { await api('/api/recipes', { name, settings: buildRecipe(settings) }); await load(); } });
+const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: async (id) => { await load(); return () => { const p = state.photos.find((x) => x.id === id); if (p && $('loupe').open) goTo(p); $('l-message').textContent = tr('Revelada y guardada'); }; }, keep: async (name, settings) => { await api('/api/recipes', { name, settings: buildRecipe(settings) }); await load(); } });
 $('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
@@ -634,6 +659,7 @@ $('close').onclick = () => $('loupe').close();
 $('loupe').onclose = () => {
   zoom.off();
   const id = state.shown[state.current]?.id;
+  state.also = null;
   render(); // reaplica filtros tras puntuar
   cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };

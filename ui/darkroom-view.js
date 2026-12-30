@@ -17,10 +17,11 @@ const GROUPS = {
 const PAUSE = 350, KEEP = 24; // espera tras mover un control, en ms, y versiones que se conservan
 const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(locale)}`;
 
-/** `folder()` es la carpeta de exportación, `saved` se llama con cada JPEG guardado y `keep` guarda una receta con nombre. */
+/** `folder()` es la carpeta de exportación; `saved(id)`, con cada JPEG guardado, da lo que hay que hacer al salir, y `keep` guarda una receta con nombre. */
 export function setupDarkroom({ api, state, src, folder, saved, keep }) {
   // `ready` es si la cámara tiene la foto; `shot`, los ajustes de la toma, que se conservan aunque la suelte.
   let photo = null, ready = false, shot = null, exposes = false, now = null, exposure = 0, recipe = null, kelvin = false;
+  let leave = null; // lo que hacer al salir si se ha guardado algo
   let busy = false, waiting = null, before = false, last = null, looks = []; // lo ya revelado, para volver a ello sin esperar
   const zoom = setupZoom($('dk-stage'), $('dk-image'));
   const say = (text, warn = '') => { $('dk-status').textContent = text; $('dk-note').textContent = warn; };
@@ -225,7 +226,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
       const r = await api('/api/darkroom/save', { id: mine.id, ...choice(), dest, root: state.root });
       localStorage.setItem('export-dest', dest);
       if (photo === mine) say(tr`Guardada: ${r.saved}`, sentence(r.notes));
-      saved();
+      leave = await saved(r.photo);
     } catch (x) { if (photo === mine) await fail(x); }
     if (photo === mine) { busy = false; draw(); develop(); }
   };
@@ -237,6 +238,8 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     forget();
     $('dk-image').removeAttribute('src');
     api('/api/darkroom/close', {}).catch(() => {}); // suelta la cámara
+    leave?.();
+    leave = null;
   };
 
   return {

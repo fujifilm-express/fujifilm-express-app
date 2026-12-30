@@ -298,13 +298,26 @@ impl Library {
         let id = b["id"].as_str().unwrap_or("");
         let file = self.raf(id)?;
         let folder = export_folder(b)?;
-        room.render(id, b, true, |sim, jpeg| {
+        let mut out = room.render(id, b, true, |sim, jpeg| {
             Ok(json!(write_new(
                 &folder,
                 &darkroom::stem(&file, sim),
                 jpeg
             )?))
-        })
+        })?;
+        // El JPEG ya está guardado: si no se puede leer, se cuenta, pero no es un fallo del revelado.
+        let name = out["saved"].as_str().unwrap_or("").to_owned();
+        match self.adopt(&folder.join(name), id) {
+            Ok(new) => out["photo"] = json!(new),
+            Err(e) => {
+                if let Some(notes) = out["notes"].as_array_mut() {
+                    notes.push(json!(format!(
+                        "no la he podido añadir a la biblioteca: {e}"
+                    )));
+                }
+            }
+        }
+        Ok(out)
     }
     /// Guarda un lienzo para redes con una o varias fotos.
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {

@@ -37,7 +37,7 @@
       <label>Simulación<select id="f-sim"></select></label>
       <label>Objetivo<select id="f-lens"></select></label>
       <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
-      <label>Origen<select id="f-edited"><option value="">Todas</option><option value="yes">Solo editadas</option><option value="no">Solo originales</option></select></label>
+      <label>Origen<select id="f-edited"><option value="">Todas</option><option value="yes">Reveladas y editadas</option><option value="no">Solo originales</option></select></label>
       <label>Formato<select id="f-format"><option value="">Todos</option><option value="RAF">RAF</option><option value="JPG">JPEG</option></select></label>
       <label>Desde<input type="date" id="f-from"></label>
       <label>Hasta<input type="date" id="f-to"></label>
@@ -179,6 +179,7 @@
   <div class="panel">
     <p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
+    <div id="l-versions" role="group" aria-label="Versiones" hidden></div>
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
     <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-export">Exportar</button><button id="l-canvas">Lienzo</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>

@@ -45,11 +45,30 @@ export function matches(p, c, ctx) {
 
 export const isActive = (c) => Object.values(c).some(Boolean);
 
-/** Ordena por fecha; las fotos sin fecha van siempre al final. */
+/** Versiones de cada foto que tiene alguna: un Map de id, el suyo o el de cualquiera de ellas, a [original, ...versiones]. */
+export function versionsOf(photos) {
+  const byId = new Map(photos.map((p) => [p.id, p])), out = new Map();
+  for (const p of photos) {
+    const first = p.of && byId.get(p.of);
+    if (!first) continue;
+    const all = out.get(first.id) ?? [first];
+    all.push(p);
+    out.set(first.id, all).set(p.id, all);
+  }
+  for (const all of new Set(out.values())) all.splice(1, all.length, ...all.slice(1).sort((a, b) => (a.name < b.name ? -1 : 1)));
+  return out;
+}
+
+/** Ordena por fecha; las fotos sin fecha van siempre al final. Las versiones siguen a su original en los dos sentidos. */
 export function sortByDate(photos, oldestFirst) {
+  const family = versionsOf(photos), first = (p) => family.get(p.id)?.[0] ?? p;
   const key = (p) => `${p.taken ?? ''} ${p.name}`;
   const dir = oldestFirst ? 1 : -1;
-  return photos.toSorted((a, b) => (!a.taken - !b.taken) || (key(a) < key(b) ? -dir : dir));
+  return photos.toSorted((a, b) => {
+    const [x, y] = [first(a), first(b)];
+    if (x === y) return family.get(a.id).indexOf(a) - family.get(b.id).indexOf(b);
+    return (!x.taken - !y.taken) || (key(x) < key(y) ? -dir : dir);
+  });
 }
 
 const SERIES_GAP = 3; // segundos entre una foto y la siguiente
