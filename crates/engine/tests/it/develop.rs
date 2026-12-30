@@ -12,7 +12,7 @@ fn edits_are_cleaned_and_applied() {
     let e = develop::clean(&json!({ "exposure": 9, "angle": 1.04, "turns": -1, "crop": { "x": 0.9, "y": 0, "w": 0.5, "h": 0.5 } })).unwrap().unwrap();
     assert_eq!(Value::Object(e), json!({ "exposure": 2, "angle": 1, "turns": 3, "crop": { "x": 0.5, "y": 0, "w": 0.5, "h": 0.5 } }).as_object().cloned().map(Value::Object).unwrap());
     let px = vec![100u8; 300 * 200 * 3];
-    let j = develop::Rgb { w: 300, h: 200, px }
+    let j = fuji_engine::rgb::Rgb { w: 300, h: 200, px }
         .jpeg(95, true, None)
         .unwrap();
     let e = develop::clean(
@@ -49,7 +49,7 @@ fn export_never_overwrites_nor_enters_the_collection() {
 }
 
 /// Color dominante en un punto (0–1) y tamaño de la imagen.
-fn at(img: &develop::Rgb, fx: f64, fy: f64) -> (String, usize, usize) {
+fn at(img: &fuji_engine::rgb::Rgb, fx: f64, fy: f64) -> (String, usize, usize) {
     let i = ((fy * img.h as f64) as usize * img.w + (fx * img.w as f64) as usize) * 3;
     (
         "RGB"
@@ -85,7 +85,7 @@ fn turns_crops_and_straightens() {
         ),
         ("B".into(), 150, 100)
     );
-    let white = develop::Rgb {
+    let white = fuji_engine::rgb::Rgb {
         w: 300,
         h: 200,
         px: vec![255; 300 * 200 * 3],
@@ -241,7 +241,7 @@ fn the_full_view_is_the_camera_jpeg_or_its_edit() {
 
 #[test]
 fn a_mask_follows_the_photo_and_only_changes_its_area() {
-    let j = develop::Rgb {
+    let j = fuji_engine::rgb::Rgb {
         w: 300,
         h: 200,
         px: vec![100u8; 300 * 200 * 3],
@@ -254,7 +254,7 @@ fn a_mask_follows_the_photo_and_only_changes_its_area() {
         e["masks"] = json!([mask]);
         develop::develop(&j, develop::clean(&e).unwrap().as_ref(), 9999).unwrap()
     };
-    let light = |i: &develop::Rgb, x: usize, y: usize| i.px[(y * i.w + x) * 3] > 130;
+    let light = |i: &fuji_engine::rgb::Rgb, x: usize, y: usize| i.px[(y * i.w + x) * 3] > 130;
     let plain = run(json!({}));
     assert!(light(&plain, 20, 100) && !light(&plain, 280, 100));
     let turned = run(json!({ "turns": 1 }));
@@ -365,7 +365,7 @@ fn styles_are_saved_applied_to_many_photos_and_undone() {
 }
 #[test]
 fn a_photo_without_sky_ignores_its_sky_mask() {
-    let gray = develop::Rgb {
+    let gray = fuji_engine::rgb::Rgb {
         w: 300,
         h: 200,
         px: vec![90; 300 * 200 * 3],

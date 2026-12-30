@@ -5,7 +5,7 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 /// Limpia una ruta escrita a mano. Fuera de Windows (desarrollo en WSL) traduce C:\… a /mnt/c/….
-pub fn normalize(input: &str) -> PathBuf {
+fn normalize(input: &str) -> PathBuf {
     let clean = input.trim().trim_matches('"');
     if cfg!(windows) {
         // «E:» a secas es la carpeta actual de esa unidad, no su raíz.

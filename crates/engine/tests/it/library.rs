@@ -1,8 +1,9 @@
 use crate::support::*;
 use fuji_engine::{
     api::Request,
-    develop::{Rgb, develop},
+    develop::develop,
     library::{Library, convert_wsl_paths},
+    rgb::Rgb,
     xmp,
 };
 use serde_json::{Value, json};

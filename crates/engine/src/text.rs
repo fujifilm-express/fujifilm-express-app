@@ -2,8 +2,8 @@
 //! `ui/layout-text.js` y `ui/layout.css` llevan las mismas medidas; `text.json`, en `ui/tests/fixtures`, las comprueba.
 use crate::{
     canvas::color,
-    develop::Rgb,
     error::{Error, Result, err},
+    rgb::Rgb,
 };
 use ab_glyph_rasterizer::{Point, Rasterizer, point};
 use rustybuzz::{

@@ -1,8 +1,9 @@
 //! Lienzos para redes: coloca de una a cuatro fotos en un tamaño fijo, con marco y fondo.
 //! `ui/canvas.js` hace la misma cuenta para la vista previa; `canvas.json` y `cells.json`, en `ui/tests/fixtures`, las comparan.
 use crate::{
-    develop::{DPI, Rgb, js_round},
     error::{Error, Result, err},
+    maths::js_round,
+    rgb::{DPI, Rgb},
 };
 use serde_json::Value;
 

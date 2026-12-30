@@ -8,12 +8,13 @@ use crate::{
     canvas::Canvas,
     darkroom::{self, Darkroom},
     detail,
-    develop::{self, Edit, Rgb},
+    develop::{self, Edit},
     editors,
     error::{Error, Result, err},
     exif,
     masks::{self, Maps},
     paths,
+    rgb::{self, Rgb},
     segment::{self, Map},
     util::{lock, write_atomic},
     xmp,
@@ -380,8 +381,7 @@ impl Library {
             let hole = sheet.cells()[0];
             let (from, to) = sheet.place(img.w, img.h, hole, (0.5, 0.5));
             // Los píxeles de la foto que de verdad hay en cada pulgada: por debajo de 150 se nota.
-            out["ppi"] =
-                json!((from.2 as f64 / to.2 as f64 * f64::from(develop::DPI)).round() as u32);
+            out["ppi"] = json!((from.2 as f64 / to.2 as f64 * f64::from(rgb::DPI)).round() as u32);
             let mut page = sheet.backdrop(&img)?;
             sheet.paste(&mut page, &img, hole, (0.5, 0.5))?;
             img = page;

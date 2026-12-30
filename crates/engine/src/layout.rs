@@ -2,8 +2,9 @@
 //! `ui/layout.js` encuadra igual en la pantalla; `layout.json`, en `ui/tests/fixtures`, compara las dos cuentas.
 use crate::{
     canvas::{self, Rect, color, cover, side},
-    develop::{Rgb, js_round},
     error::{Error, Result, err},
+    maths::js_round,
+    rgb::Rgb,
     text::Text,
 };
 use serde_json::{Value, json};

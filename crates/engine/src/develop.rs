@@ -1,19 +1,15 @@
-//! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
+//! Retoque: misma matemática que `ui/develop.js`, que dibuja la vista previa.
 use crate::{
     detail, double,
-    error::{Error, Result, err},
-    exif, focus, heal, masks, mix, segment, tone_curve,
-};
-use fast_image_resize::{
-    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
-    images::{Image as Buf, ImageRef},
+    error::{Error, Result},
+    exif, focus, heal, masks,
+    maths::js_round,
+    mix,
+    rgb::Rgb,
+    segment, tone_curve,
 };
 use rayon::prelude::*;
 use serde_json::{Map, Value, json};
-use zune_jpeg::{
-    JpegDecoder,
-    zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
-};
 
 pub type Edit = Map<String, Value>;
 const SLIDERS: [(&str, f64, f64, f64); 20] = [
@@ -38,15 +34,12 @@ const SLIDERS: [(&str, f64, f64, f64); 20] = [
     ("vertical", -100., 100., 1.),
     ("horizontal", -100., 100., 1.),
 ];
-pub fn is_tone(k: &str) -> bool {
+pub(crate) fn is_tone(k: &str) -> bool {
     matches!(k, "mix" | "curve")
         || (!matches!(k, "angle" | "vertical" | "horizontal") && SLIDERS.iter().any(|s| s.0 == k))
 }
 pub(crate) fn get(e: &Edit, k: &str) -> f64 {
     e.get(k).and_then(Value::as_f64).unwrap_or(0.)
-}
-pub(crate) fn js_round(v: f64) -> f64 {
-    (v + 0.5).floor()
 }
 
 /// Una zona que se puede buscar en cualquier foto. Un objeto señalado es de la suya.
@@ -334,79 +327,7 @@ pub(crate) fn tables(e: &Edit) -> [[f32; 256]; 3] {
     })
 }
 
-/// Imagen RGB de 8 bits.
-/// Los puntos por pulgada con que se imprime. En pantalla no cuentan.
-pub(crate) const DPI: u32 = 300;
-pub struct Rgb {
-    pub w: usize,
-    pub h: usize,
-    pub px: Vec<u8>,
-}
 impl Rgb {
-    fn build(w: usize, h: usize, f: impl Fn(usize, usize) -> [u8; 3] + Sync) -> Self {
-        let mut px = vec![0; w * h * 3];
-        px.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
-            for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-                *p = f(x, y);
-            }
-        });
-        Self { w, h, px }
-    }
-    fn at(&self, x: usize, y: usize) -> [u8; 3] {
-        let i = (y * self.w + x) * 3;
-        [self.px[i], self.px[i + 1], self.px[i + 2]]
-    }
-    pub(crate) fn oriented(self, o: u8) -> Self {
-        let (w, h) = (self.w, self.h);
-        let (nw, nh) = if o >= 5 { (h, w) } else { (w, h) };
-        match o {
-            2 => Self::build(nw, nh, |x, y| self.at(w - 1 - x, y)),
-            3 => Self::build(nw, nh, |x, y| self.at(w - 1 - x, h - 1 - y)),
-            4 => Self::build(nw, nh, |x, y| self.at(x, h - 1 - y)),
-            5 => Self::build(nw, nh, |x, y| self.at(y, x)),
-            6 => Self::build(nw, nh, |x, y| self.at(y, h - 1 - x)),
-            7 => Self::build(nw, nh, |x, y| self.at(w - 1 - y, h - 1 - x)),
-            8 => Self::build(nw, nh, |x, y| self.at(w - 1 - y, x)),
-            _ => self,
-        }
-    }
-    pub(crate) fn resized(self, w: usize, h: usize) -> Result<Self> {
-        self.scaled(w, h, FilterType::Lanczos3)
-    }
-    pub(crate) fn shrunk(&self, w: usize, h: usize) -> Result<Self> {
-        self.scale(w, h, FilterType::Lanczos3)
-    }
-    /// Copia de una parte, muy reducida y vuelta a ampliar: un desenfoque amplio y barato.
-    pub(crate) fn blurred(self, w: usize, h: usize) -> Result<Self> {
-        let s = 24. / w.min(h) as f64;
-        let small = |n: usize| js_round(n as f64 * s) as usize;
-        self.resized(small(w), small(h))?
-            .scaled(w, h, FilterType::Mitchell)
-    }
-    fn scaled(self, w: usize, h: usize, filter: FilterType) -> Result<Self> {
-        if (w, h) == (self.w, self.h) {
-            return Ok(self);
-        }
-        self.scale(w, h, filter)
-    }
-    fn scale(&self, w: usize, h: usize, filter: FilterType) -> Result<Self> {
-        let bad = |_| Error::new("No he podido redimensionar la imagen");
-        let src = ImageRef::new(self.w as u32, self.h as u32, &self.px, PixelType::U8x3)
-            .map_err(|_| Error::new("Imagen no válida"))?;
-        let mut dst = Buf::new(w as u32, h as u32, PixelType::U8x3);
-        Resizer::new()
-            .resize(
-                &src,
-                &mut dst,
-                &ResizeOptions::new().resize_alg(ResizeAlg::Convolution(filter)),
-            )
-            .map_err(bad)?;
-        Ok(Self {
-            w,
-            h,
-            px: dst.into_vec(),
-        })
-    }
     /// Gira en el sentido del reloj alrededor del centro y se queda con el recorte (x, y, w, h) del marco fw × fh. Interpolación bicúbica.
     fn placed(&self, place: &Place, (cx, cy, cw, ch): (usize, usize, usize, usize)) -> Self {
         let weights = |t: f64| {
@@ -437,15 +358,6 @@ impl Rgb {
             sum.map(|v| (v + 0.5).clamp(0., 255.) as u8)
         })
     }
-    pub(crate) fn part(&self, (x, y, w, h): (usize, usize, usize, usize)) -> Self {
-        Self::build(w, h, |i, j| self.at(x + i, y + j))
-    }
-    fn cropped(self, (x, y, w, h): (usize, usize, usize, usize)) -> Self {
-        if (x, y, w, h) == (0, 0, self.w, self.h) {
-            return self;
-        }
-        self.part((x, y, w, h))
-    }
     pub(crate) fn tone(&mut self, e: &Edit) {
         if !e.keys().any(|k| is_tone(k)) {
             return;
@@ -471,48 +383,8 @@ impl Rgb {
             mix::apply(&mut self.px, self.w, mix);
         }
     }
-    pub fn jpeg(&self, quality: u8, full_chroma: bool, exif: Option<&[u8]>) -> Result<Vec<u8>> {
-        let bad = |_| Error::new("No he podido guardar el JPEG");
-        let mut out = Vec::new();
-        let mut enc = jpeg_encoder::Encoder::new(&mut out, quality);
-        enc.set_sampling_factor(if full_chroma {
-            jpeg_encoder::SamplingFactor::F_1_1
-        } else {
-            jpeg_encoder::SamplingFactor::F_2_2
-        });
-        enc.set_density(jpeg_encoder::PixelDensity::dpi(DPI as u16));
-        if let Some(x) = exif {
-            enc.add_app_segment(1, x.to_vec()).map_err(bad)?;
-        }
-        enc.encode(
-            &self.px,
-            self.w as u16,
-            self.h as u16,
-            jpeg_encoder::ColorType::Rgb,
-        )
-        .map_err(bad)?;
-        Ok(out)
-    }
 }
 
-/// Decodifica, retoca y reduce un JPEG. max_side limita el lado largo del resultado; nunca amplía.
-fn decode(jpeg: &[u8]) -> Result<Rgb> {
-    let options = DecoderOptions::default()
-        .jpeg_set_out_colorspace(ColorSpace::RGB)
-        .set_max_width(30000)
-        .set_max_height(30000);
-    let mut dec = JpegDecoder::new_with_options(ZCursor::new(jpeg), options);
-    let px = dec
-        .decode()
-        .map_err(|_| Error::new("No puedo leer el JPEG de esta foto"))?;
-    let (w, h) = dec
-        .dimensions()
-        .ok_or_else(|| Error::new("JPEG no válido"))?;
-    if px.len() != w * h * 3 {
-        return err("JPEG no válido");
-    }
-    Ok(Rgb { w, h, px })
-}
 /// La foto entera y derecha, al tamaño en que se busca: el retoque no cambia lo que se encuentra.
 fn searched(img: &Rgb, o: u8) -> Result<Rgb> {
     let scale = (segment::SIDE as f64 / img.w.max(img.h) as f64).min(1.);
@@ -521,7 +393,7 @@ fn searched(img: &Rgb, o: u8) -> Result<Rgb> {
 }
 /// La foto en la que se buscan el cielo, el sujeto y los objetos.
 pub fn search_view(jpeg: &[u8]) -> Result<Rgb> {
-    searched(&decode(jpeg)?, exif::orientation(jpeg))
+    searched(&Rgb::from_jpeg(jpeg)?, exif::orientation(jpeg))
 }
 pub fn selection(jpeg: &[u8], what: &str) -> Result<segment::Map> {
     segment::find(what, &search_view(jpeg)?)
@@ -539,7 +411,7 @@ pub fn develop_with(
     mut maps: masks::Maps,
     second: Option<&[u8]>,
 ) -> Result<Rgb> {
-    let img = decode(jpeg)?;
+    let img = Rgb::from_jpeg(jpeg)?;
     let (w, h) = (img.w, img.h);
     let o = exif::orientation(jpeg);
     let none = Edit::new();
@@ -558,7 +430,7 @@ pub fn develop_with(
     let mut img = img.resized(fit(w), fit(h))?.oriented(o);
     heal::apply(&mut img, e);
     if let (Some(d), Some(second)) = (e.get("double"), second) {
-        let over = decode(second)?.oriented(exif::orientation(second));
+        let over = Rgb::from_jpeg(second)?.oriented(exif::orientation(second));
         double::apply(&mut img, over, d)?;
     }
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));

@@ -1,6 +1,6 @@
 use fuji_engine::{
-    develop::Rgb,
     layout::Layout,
+    rgb::Rgb,
     text::{BASE, LINE, Text},
 };
 use serde_json::{Value, json};

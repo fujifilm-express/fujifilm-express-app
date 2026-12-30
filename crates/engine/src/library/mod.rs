@@ -11,9 +11,9 @@ mod versions;
 
 use crate::{
     collection,
-    develop::Rgb,
     error::{Error, Result, err},
     paths,
+    rgb::Rgb,
     segment::Look,
     update,
     util::{lock, sha},

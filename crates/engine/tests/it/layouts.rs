@@ -1,7 +1,8 @@
 use crate::support::*;
 use fuji_engine::{
-    develop::{self, Rgb},
+    develop,
     layout::{Item, Layout},
+    rgb::Rgb,
 };
 use serde_json::{Value, json};
 use std::fs;

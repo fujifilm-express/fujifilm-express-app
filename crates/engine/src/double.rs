@@ -1,8 +1,9 @@
 //! Doble exposición: misma cuenta que `ui/double.js`, que dibuja la vista previa con las mezclas del navegador.
 use crate::{
-    develop::{Rgb, js_round},
     error::{Error, Result},
+    maths::{js_round, limited},
     recipe::num,
+    rgb::Rgb,
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -26,8 +27,7 @@ pub fn clean(input: Option<&Value>) -> Result<Option<Value>> {
         .filter(|m| matches!(*m, "additive" | "bright" | "dark" | "average"))
         .ok_or_else(bad)?;
     let at = |k: &str, min: f64, max: f64, unit: f64| {
-        let v = d[k].as_f64().filter(|v| v.is_finite()).ok_or_else(bad)?;
-        Ok::<_, Error>(num((v.clamp(min, max) * unit).round() / unit))
+        limited(&d[k], min, max, unit).map(num).ok_or_else(bad)
     };
     let mut out = json!({ "photo": photo, "mode": mode, "amount": at("amount", 0., 100., 1.)?,
         "x": at("x", -1., 1., 1e5)?, "y": at("y", -1., 1., 1e5)?, "size": at("size", 0.2, 5., 1e3)? });

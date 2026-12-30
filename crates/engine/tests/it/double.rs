@@ -1,5 +1,5 @@
 use crate::support::*;
-use fuji_engine::develop::Rgb;
+use fuji_engine::rgb::Rgb;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

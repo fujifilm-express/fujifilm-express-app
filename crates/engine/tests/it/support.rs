@@ -1,7 +1,7 @@
 //! Biblioteca temporal y fotos de mentira con los mismos metadatos que escribe una X-T4.
 use fuji_engine::{
     api::{App, Request},
-    develop::Rgb,
+    rgb::Rgb,
 };
 use serde_json::{Value, json};
 use std::{fs, path::Path, sync::Arc, thread::sleep, time::Duration};

@@ -1,8 +1,10 @@
 //! Corrector de manchas: misma matemática que `ui/heal.js`, que dibuja la vista previa.
 use crate::{
-    develop::{Edit, Rgb},
+    develop::Edit,
     error::{Error, Result},
+    maths::{js_round, limited},
     recipe::num,
+    rgb::Rgb,
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -21,8 +23,7 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
     list.iter()
         .map(|s| {
             let at = |k: &str, min: f64, max: f64| {
-                let v = s[k].as_f64().filter(|v| v.is_finite()).ok_or_else(bad)?;
-                Ok::<_, Error>(num((v.clamp(min, max) * 1e5).round() / 1e5))
+                limited(&s[k], min, max, 1e5).map(num).ok_or_else(bad)
             };
             Ok(
                 json!({ "x": at("x", 0., 1.)?, "y": at("y", 0., 1.)?, "r": at("r", 0.002, 0.08)?,
@@ -62,9 +63,9 @@ pub fn apply(img: &mut Rgb, e: &Edit) {
     for s in spots {
         let get = |k: &str| s[k].as_f64().unwrap_or(0.);
         let (cx, cy, r) = (get("x") * w, get("y") * h, (get("r") * long).max(1.5));
-        let dx = ((get("fx") - get("x")) * w + 0.5).floor() as i64;
-        let dy = ((get("fy") - get("y")) * h + 0.5).floor() as i64;
-        let half = ((r * 0.12 + 0.5).floor() as i64).min(8);
+        let dx = js_round((get("fx") - get("x")) * w) as i64;
+        let dy = js_round((get("fy") - get("y")) * h) as i64;
+        let half = (js_round(r * 0.12) as i64).min(8);
         // Lo que hay que sumar al trozo para que su borde coincida con el de la mancha.
         let rim = round.map(|(c, s)| {
             let (x, y) = ((cx + c * r).floor() as i64, (cy + s * r).floor() as i64);

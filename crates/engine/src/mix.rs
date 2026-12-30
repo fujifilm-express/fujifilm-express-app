@@ -1,7 +1,8 @@
 //! Ajuste por color: mismas cuentas que `ui/color-mix.js`, que dibuja la vista previa.
 use crate::{
-    develop::{Edit, js_round},
+    develop::Edit,
     error::{Error, Result},
+    maths::js_round,
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};

@@ -1,5 +1,5 @@
 use crate::support::*;
-use fuji_engine::{api::Request, canvas::Canvas, develop::Rgb, exif};
+use fuji_engine::{api::Request, canvas::Canvas, exif, rgb::Rgb};
 use serde_json::{Value, json};
 use std::fs;
 

@@ -2,8 +2,8 @@
 //! con EfficientSAM. Van incluidas en el programa:
 //! no usa la red ni envía las fotos a ningún sitio. Su procedencia está en `assets/models/README.md`.
 use crate::{
-    develop::Rgb,
     error::{Error, Result, err},
+    rgb::Rgb,
 };
 use rten::{Model, NodeId, Value, ValueOrView, ValueView};
 use std::sync::OnceLock;
