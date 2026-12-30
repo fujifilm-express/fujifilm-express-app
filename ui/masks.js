@@ -10,7 +10,22 @@ const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
 const bad = () => new Error(tr('Máscara no válida'));
 const num = (v, min, max) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(); return Number(clamp(v, min, max).toFixed(4)) || 0; };
 /** Lo que la app encuentra sola en la foto. */
-export const FINDS = ['sky', 'subject'];
+const FINDS = ['sky', 'subject'];
+/** Lo señalado: `object-x-y` o `object-x0-y0-x1-y1`, en diezmilésimas de la foto derecha y sin recortar. */
+export function spot(what) {
+  const parts = typeof what === 'string' && what.startsWith('object-') ? what.slice(7).split('-') : [], v = parts.map(Number);
+  if (!parts.every((p, n) => /^\d{1,5}$/.test(p) && String(v[n]) === p && v[n] <= 10000)) return null;
+  return v.length === 2 || (v.length === 4 && v[0] < v[2] && v[1] < v[3]) ? v.map((n) => n / 10000) : null;
+}
+/** El nombre de lo señalado: un punto, o las dos esquinas de un recuadro. Nulo si el recuadro no tiene tamaño. */
+export function spotName(points) {
+  const n = points.map(([x, y]) => [x, y].map((v) => Math.round(clamp(v, 0, 1) * 10000)));
+  const at = n.length === 1 ? n[0] : [Math.min(...n.map((p) => p[0])), Math.min(...n.map((p) => p[1])), Math.max(...n.map((p) => p[0])), Math.max(...n.map((p) => p[1]))];
+  const what = `object-${at.join('-')}`;
+  return spot(what) && what;
+}
+/** Una zona que se puede buscar en cualquier foto. Un objeto señalado es de la suya. */
+export const travels = (m) => FINDS.includes(m.what);
 const RANGES = ['lights', 'mids', 'darks'];
 
 /** El nombre que se le ha puesto a una capa, si tiene. */
@@ -29,7 +44,7 @@ export function cleanMasks(list) {
       for (const k of ['rx', 'ry']) c[k] = num(m[k], 0.01, 2);
       c.angle = num(m.angle, -360, 360); c.feather = num(m.feather, 0, 1);
     } else if (m.type === 'brush' || m.type === 'auto') {
-      if (m.type === 'auto') { if (!FINDS.includes(m.what)) throw bad(); c.what = m.what; }
+      if (m.type === 'auto') { if (!FINDS.includes(m.what) && !spot(m.what)) throw bad(); c.what = m.what; }
       if (!Array.isArray(m.strokes)) throw bad();
       c.strokes = m.strokes.map((s) => {
         if (!Array.isArray(s?.p) || !s.p.length || s.p.length % 2) throw bad();

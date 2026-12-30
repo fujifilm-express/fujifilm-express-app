@@ -1,10 +1,12 @@
-//! Selección automática del sujeto y del cielo. Dos redes U²-Net pequeñas, incluidas en el programa:
+//! Selección automática del sujeto y del cielo, con dos redes U²-Net pequeñas, y del objeto que se señale,
+//! con EfficientSAM. Van incluidas en el programa:
 //! no usa la red ni envía las fotos a ningún sitio. Su procedencia está en `assets/models/README.md`.
 use crate::{
     develop::Rgb,
     error::{Error, Result, err},
 };
-use rten::{Model, Value, ValueView};
+use rten::{Model, NodeId, Value, ValueOrView, ValueView};
+use std::sync::OnceLock;
 
 /// Lado largo del mapa.
 pub(crate) const SIDE: usize = 1024;
@@ -52,11 +54,119 @@ impl Map {
         let all: Vec<u8> = size.iter().copied().chain(v).collect();
         rest.is_empty().then(|| Self::read(&all)).flatten()
     }
-    /// Hay algo seleccionado: al menos una parte de cada 500 de la foto.
-    pub fn found(&self) -> bool {
-        self.v.iter().filter(|v| **v > 127).count() * 500 >= self.v.len()
+    /// Hay algo seleccionado: al menos una parte de cada 500 de la foto, o de cada 10 000 si se ha señalado.
+    pub fn found(&self, what: &str) -> bool {
+        let least = if spot(what).is_some() { 10_000 } else { 500 };
+        self.v.iter().filter(|v| **v > 127).count() * least >= self.v.len()
     }
 }
+
+fn failed() -> Error {
+    Error::new("La selección automática ha fallado")
+}
+
+/// Lo señalado en `object-x-y` o `object-x0-y0-x1-y1`, en diezmilésimas de la foto derecha y sin recortar.
+/// Es también su nombre en el retoque y en la caché, así que solo vale una forma de escribirlo.
+pub fn spot(what: &str) -> Option<Vec<f32>> {
+    let list: Option<Vec<f32>> = what
+        .strip_prefix("object-")?
+        .split('-')
+        .map(|n| {
+            let v: u16 = n.parse().ok()?;
+            (v <= 10_000 && v.to_string() == n).then(|| f32::from(v) / 10_000.)
+        })
+        .collect();
+    list.filter(|v| v.len() == 2 || (v.len() == 4 && v[0] < v[2] && v[1] < v[3]))
+}
+
+/// Lado de la entrada de la red de objetos y de lo que responde.
+const LOOK: usize = 1024;
+const ROUGH: usize = 256;
+
+/// Lo que la red ha visto en una foto. Es lo que tarda: después, señalar cada objeto es casi inmediato.
+pub struct Look(Vec<f32>);
+
+/// Mira una foto derecha para poder señalar objetos en ella.
+pub fn look(img: &Rgb) -> Result<Look> {
+    let small = img.shrunk(LOOK, LOOK)?;
+    let mut input = vec![0f32; 3 * LOOK * LOOK];
+    for (n, p) in small.px.as_chunks::<3>().0.iter().enumerate() {
+        for c in 0..3 {
+            input[c * LOOK * LOOK + n] = f32::from(p[c]) / 255.;
+        }
+    }
+    let input = Value::from_shape([1, 3, LOOK, LOOK], input).map_err(|_| failed())?;
+    let model = Model::load_static_slice(include_bytes!("../../../assets/models/object-look.onnx"))
+        .map_err(|_| failed())?;
+    let out = model
+        .run_one(ValueView::from(&input).into(), None)
+        .map_err(|_| failed())?
+        .into_tensor::<f32>()
+        .ok_or_else(failed)?;
+    Ok(Look(out.into_data().to_vec()))
+}
+
+/// El objeto señalado con un punto o con un recuadro.
+pub fn pick(seen: &Look, img: &Rgb, at: &[f32]) -> Result<Map> {
+    static MODEL: OnceLock<Option<Model>> = OnceLock::new();
+    let model = MODEL
+        .get_or_init(|| {
+            Model::load_static_slice(include_bytes!("../../../assets/models/object-pick.onnx")).ok()
+        })
+        .as_ref()
+        .ok_or_else(failed)?;
+    // La red espera dos puntos: con uno solo, el segundo no cuenta.
+    let side = LOOK as f32;
+    let (points, labels) = match *at {
+        [x, y] => ([x * side, y * side, -1., -1.], [1f32, -1.]),
+        [x0, y0, x1, y1] => ([x0 * side, y0 * side, x1 * side, y1 * side], [2., 3.]),
+        _ => return Err(failed()),
+    };
+    let id = |name: &str| model.find_node(name).ok_or_else(failed);
+    let value =
+        |shape: &[usize], data: Vec<f32>| Value::from_shape(shape, data).map_err(|_| failed());
+    let inputs: Vec<(NodeId, ValueOrView)> = vec![
+        (
+            id("image_embeddings")?,
+            value(&[1, 256, 64, 64], seen.0.clone())?.into(),
+        ),
+        (
+            id("batched_point_coords")?,
+            value(&[1, 1, 2, 2], points.to_vec())?.into(),
+        ),
+        (
+            id("batched_point_labels")?,
+            value(&[1, 1, 2], labels.to_vec())?.into(),
+        ),
+    ];
+    let mut out = model
+        .run(inputs, model.output_ids(), None)
+        .map_err(|_| failed())?
+        .into_iter()
+        .filter_map(|v| v.into_tensor::<f32>())
+        .map(|t| t.into_data().to_vec());
+    let (Some(masks), Some(scores)) = (out.next(), out.next()) else {
+        return Err(failed());
+    };
+    let (all, []) = masks.as_chunks::<{ ROUGH * ROUGH }>() else {
+        return Err(failed());
+    };
+    // Propone tres, de más pequeña a más grande o al revés, y dice cuánto se fía de cada una.
+    let best = all
+        .iter()
+        .zip(&scores)
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .ok_or_else(failed)?
+        .0;
+    // El borde se suaviza después de ampliar: antes saldría a escalones.
+    let rough = enlarged(best, ROUGH, img.w, img.h)
+        .into_iter()
+        .map(|v| 1. / (1. + (-v).exp()))
+        .collect::<Vec<_>>();
+    Ok(finished(&rough, img, EDGE))
+}
+/// Hasta dónde se busca el borde de la foto, en partes de su lado largo: el sujeto y el cielo llegan más borrosos.
+const EDGE: usize = 250;
 
 /// El modelo de cada selección, el lado de su entrada y cómo se llama.
 fn model(what: &str) -> Result<(&'static [u8], usize)> {
@@ -66,10 +176,13 @@ fn model(what: &str) -> Result<(&'static [u8], usize)> {
         _ => err("Máscara no válida"),
     }
 }
-/// Busca el cielo (`sky`) o el sujeto (`subject`) en una foto derecha de como mucho `SIDE` píxeles de lado.
+/// Busca el cielo (`sky`), el sujeto (`subject`) o un objeto (`spot`) en una foto derecha de como mucho `SIDE` píxeles de lado.
 pub fn find(what: &str, img: &Rgb) -> Result<Map> {
+    if let Some(at) = spot(what) {
+        return pick(&look(img)?, img, &at);
+    }
     let (data, side) = model(what)?;
-    let bad = || Error::new("La selección automática ha fallado");
+    let bad = failed;
     let small = img.shrunk(side, side)?;
     let mut input = vec![0f32; 3 * side * side];
     for (n, p) in small.px.as_chunks::<3>().0.iter().enumerate() {
@@ -92,21 +205,29 @@ pub fn find(what: &str, img: &Rgb) -> Result<Map> {
     if out.len() != side * side {
         return Err(bad());
     }
-    // Hasta el tamaño de la foto, entre puntos vecinos.
-    let (w, h) = (img.w, img.h);
+    Ok(finished(&enlarged(&out, side, img.w, img.h), img, 100))
+}
+
+/// Un cuadrado de `side` puntos, hasta el tamaño de la foto, entre puntos vecinos.
+fn enlarged(small: &[f32], side: usize, w: usize, h: usize) -> Vec<f32> {
     let at = |n: usize, len: usize| {
         let u = ((n as f32 + 0.5) * side as f32 / len as f32 - 0.5).clamp(0., side as f32 - 1.);
         (u as usize, (u as usize + 1).min(side - 1), u.fract())
     };
-    let mut rough = Vec::with_capacity(w * h);
+    let mut out = Vec::with_capacity(w * h);
     for y in 0..h {
         let (j, j1, b) = at(y, h);
         for x in 0..w {
             let (i, i1, a) = at(x, w);
-            let row = |j: usize| out[j * side + i] * (1. - a) + out[j * side + i1] * a;
-            rough.push(row(j) * (1. - b) + row(j1) * b);
+            let row = |j: usize| small[j * side + i] * (1. - a) + small[j * side + i1] * a;
+            out.push(row(j) * (1. - b) + row(j1) * b);
         }
     }
+    out
+}
+/// El mapa con el borde ajustado al de la foto.
+fn finished(rough: &[f32], img: &Rgb, reach: usize) -> Map {
+    let (w, h) = (img.w, img.h);
     let luma: Vec<f32> = img
         .px
         .as_chunks::<3>()
@@ -116,7 +237,7 @@ pub fn find(what: &str, img: &Rgb) -> Result<Map> {
             (0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])) / 255.
         })
         .collect();
-    let v = snap(&rough, &luma, w, h)
+    let v = snap(rough, &luma, w, h, (w.max(h) / reach).max(1))
         .into_iter()
         .map(|v| match (v.clamp(0., 1.) * 255. + 0.5) as u8 {
             0..3 => 0, // lo que casi no entra o entra casi del todo es ruido de la red
@@ -124,12 +245,11 @@ pub fn find(what: &str, img: &Rgb) -> Result<Map> {
             v => v,
         })
         .collect();
-    Ok(Map { w, h, v })
+    Map { w, h, v }
 }
 
 /// Ajusta el borde, que la red da borroso, al de la foto: filtro guiado (He, Sun y Tang, 2010).
-fn snap(mask: &[f32], guide: &[f32], w: usize, h: usize) -> Vec<f32> {
-    let r = w.max(h) / 100;
+fn snap(mask: &[f32], guide: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     let mean = |v: &[f32]| blur(v, w, h, r);
     let times = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).collect::<Vec<_>>();
     let (mi, mp) = (mean(guide), mean(mask));
@@ -193,7 +313,7 @@ mod tests {
             })
             .collect();
         let m = find("sky", &Rgb { w, h, px }).unwrap();
-        assert!(m.found());
+        assert!(m.found("sky"));
         assert!(m.v[20 * w + 120] > 200 && m.v[140 * w + 120] < 50);
         let copy = Map::read(&m.bytes()).unwrap();
         assert_eq!((copy.w, copy.h, copy.v), (m.w, m.h, m.v));
@@ -231,7 +351,60 @@ mod tests {
             h: 60,
             px: vec![70; 90 * 60 * 3],
         };
-        assert!(!find("subject", &img).unwrap().found());
+        assert!(!find("subject", &img).unwrap().found("subject"));
         assert!(find("otra", &img).is_err());
+    }
+    /// Una pelota roja y una caja azul sobre una mesa.
+    fn table() -> Rgb {
+        let (w, h) = (300usize, 200usize);
+        let px = (0..w * h)
+            .flat_map(|n| {
+                let (x, y) = (n % w, n / w);
+                let far = x.abs_diff(80).pow(2) + y.abs_diff(100).pow(2);
+                if far < 40 * 40 {
+                    [200, 40 + (far / 40) as u8, 40]
+                } else if (180..260).contains(&x) && (70..150).contains(&y) {
+                    [40, 60, 180]
+                } else {
+                    [205, 200, 190]
+                }
+            })
+            .collect();
+        Rgb { w, h, px }
+    }
+    #[test]
+    fn a_pointed_object_is_selected_alone() {
+        let img = table();
+        let seen = look(&img).unwrap();
+        for what in ["object-2667-5000", "object-1000-2500-4300-7500"] {
+            let m = pick(&seen, &img, &spot(what).unwrap()).unwrap();
+            let at = |x: usize, y: usize| m.v[y * 300 + x];
+            assert!(m.found(what), "{what}");
+            assert!(at(80, 100) > 200 && at(55, 100) > 200, "{what}: la pelota");
+            assert!(at(220, 110) < 50 && at(150, 20) < 50, "{what}: lo demás");
+        }
+        let m = find("object-7333-5500", &img).unwrap();
+        assert!(m.v[110 * 300 + 220] > 200 && m.v[100 * 300 + 80] < 50);
+    }
+    #[test]
+    fn a_spot_is_written_in_one_way() {
+        assert_eq!(spot("object-0-10000"), Some(vec![0., 1.]));
+        assert_eq!(spot("object-0-0-5000-2500"), Some(vec![0., 0., 0.5, 0.25]));
+        for bad in [
+            "object",
+            "object-",
+            "object-1",
+            "object-1-2-3",
+            "object-01-2",
+            "object-1-10001",
+            "object-5-5-5-9",
+            "object-9-0-1-5",
+            "object--1-2",
+            "object-1-2-3-4-5",
+            "sky",
+            "object-1-../x",
+        ] {
+            assert!(spot(bad).is_none(), "{bad}");
+        }
     }
 }

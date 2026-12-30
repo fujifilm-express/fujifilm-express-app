@@ -2,17 +2,18 @@
 import { askText } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { icon, iconButton } from './icons.js';
-import { MAX_MASKS, MAX_ZONES } from './masks.js';
+import { MAX_MASKS, MAX_ZONES, spotName } from './masks.js';
 import { fill } from './sliders.js';
 
 const $ = (id) => document.getElementById(id);
-const NAMES = { linear: tr('Lineal'), radial: tr('Radial'), brush: tr('Pincel'), sky: tr('Cielo'), subject: tr('Sujeto') };
+const NAMES = { linear: tr('Lineal'), radial: tr('Radial'), brush: tr('Pincel'), sky: tr('Cielo'), subject: tr('Sujeto'), object: tr('Objeto') };
+const kindOf = (m) => (m.what?.startsWith('object-') ? 'object' : m.what ?? m.type);
 const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); n.setAttribute('class', cls); for (const k in at) n.setAttribute(k, at[k]); return n; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** `find` busca el cielo o el sujeto. `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
 export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, find, leaveCrop }) {
-  let sel = null, zone = null, fresh = false, erase = false, pointer = null, drawing = false;
+  let sel = null, zone = null, fresh = false, erase = false, pointer = null, drawing = false, aim = null;
   const list = () => edit()?.masks ?? [], current = () => (sel === null ? null : list()[sel] ?? null);
   /** La zona que se está moviendo o pintando: la primera de la capa, que es la capa misma, u otra de las suyas. */
   const part = () => { const m = current(); return zone === null ? m : m?.zones?.[zone] ?? null; };
@@ -23,8 +24,21 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   const at = (e) => { const b = $('r-fit').getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
 
   function select(n, z = null) {
+    rest();
     sel = n; zone = z; fresh = false; erase = false; pointer = null;
     $('r-show').setAttribute('aria-pressed', false);
+  }
+  /** Deja de señalar. Falso si no se estaba señalando. */
+  function rest() {
+    if (!aim) return false;
+    aim = null;
+    $('r-status').textContent = '';
+    aiming();
+    return true;
+  }
+  function aiming() {
+    $('r-add').querySelector('[data-what=object]').setAttribute('aria-pressed', !!aim);
+    draw(true);
   }
   const paints = (m) => m?.type === 'brush' || m?.type === 'auto';
   const make = {
@@ -41,6 +55,15 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     if (how && (layer.zones?.length ?? 0) >= MAX_ZONES) { $('r-status').textContent = tr`Caben ${MAX_ZONES} zonas por capa`; return; }
     if (!how && list().length >= MAX_MASKS) { $('r-status').textContent = tr`Caben ${MAX_MASKS} capas por foto.`; return; }
     leaveCrop();
+    if (b.dataset.what === 'object') {
+      if (aim && !how) { rest(); return; }
+      aim = { how, layer, photo: photoNow() };
+      $('r-status').textContent = tr('Pulsa un objeto o rodéalo con un recuadro');
+      aiming();
+      find('object').catch(() => {}); // va mirando la foto; si falla, se dirá al señalar
+      return;
+    }
+    rest();
     const auto = b.dataset.mask === 'auto', photo = photoNow();
     $('r-status').textContent = '';
     if (auto) {
@@ -53,7 +76,10 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       $('r-status').textContent = failed;
       if (failed) return;
     }
-    const e = edit(), own = { type: b.dataset.mask, ...(auto && { what: b.dataset.what }), ...make[b.dataset.mask]() };
+    put({ type: b.dataset.mask, ...(auto && { what: b.dataset.what }), ...make[b.dataset.mask]() }, how, layer);
+  }
+  function put(own, how, layer) {
+    const e = edit();
     if (how) {
       if (!list().includes(layer)) return; // se ha borrado mientras se buscaba
       (layer.zones ??= []).push({ ...own, ...(how === 'less' && { less: true }) });
@@ -61,6 +87,20 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     } else { (e.masks ??= []).push({ ...own, tone: {} }); select(e.masks.length - 1); }
     fresh = true;
     sync(); settle();
+  }
+  /** Busca el objeto que hay en un punto o dentro de un recuadro. Si no hay ninguno, se puede seguir señalando. */
+  async function point(points) {
+    const mine = aim, what = spotName(points);
+    if (!what || mine.busy) return;
+    mine.busy = true;
+    $('r-status').textContent = tr`Buscando ${tr('el objeto')}…`;
+    let failed = '';
+    try { await find(what); } catch (e) { failed = e.message; }
+    mine.busy = false; mine.box = null;
+    if (aim !== mine || photoNow() !== mine.photo) return; // se ha dejado, o ya es otra foto
+    if (failed) { $('r-status').textContent = failed; draw(true); return; }
+    rest();
+    put({ type: 'auto', what, strokes: [] }, mine.how, mine.layer);
   }
   for (const b of $('r-add').children) {
     b.onclick = () => add(b);
@@ -94,7 +134,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       return box;
     };
     // La última capa se aplica encima de las demás: va arriba, y la foto, abajo del todo.
-    const rows = list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1, text = x.name ?? (x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`); if (n === sel) names.on = text; return row(k, text, n, x); });
+    const rows = list().map((x, n) => { const k = kindOf(x), i = names[k] = (names[k] ?? 0) + 1, text = x.name ?? (x.what && k !== 'object' && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`); if (n === sel) names.on = text; return row(k, text, n, x); });
     const kept = $('r-masks').contains(document.activeElement) && document.activeElement.className.includes('eye') ? [...$('r-masks').querySelectorAll('.eye')].indexOf(document.activeElement) : -1;
     $('r-masks').replaceChildren(...rows.reverse(), row('photo', tr('Toda la foto'), null));
     $('r-masks').querySelectorAll('.eye')[kept]?.focus();
@@ -123,11 +163,11 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   /** Las zonas de la capa, si tiene más de una. */
   function zones(m) {
     const row = (z, n) => {
-      const text = NAMES[z.what ?? z.type], box = Object.assign(document.createElement('div'), { className: `layer zone${n === zone ? ' on' : ''}` });
+      const text = NAMES[kindOf(z)], box = Object.assign(document.createElement('div'), { className: `layer zone${n === zone ? ' on' : ''}` });
       const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: () => { leaveCrop(); select(sel, n); sync(); } });
       pick.setAttribute('aria-pressed', n === zone);
       pick.setAttribute('aria-label', n === null ? text : z.less ? tr`Restar ${text}` : tr`Sumar ${text}`);
-      pick.append(icon(z.less ? 'minus' : 'plus'), icon(z.what ?? z.type), Object.assign(document.createElement('span'), { textContent: text }));
+      pick.append(icon(z.less ? 'minus' : 'plus'), icon(kindOf(z)), Object.assign(document.createElement('span'), { textContent: text }));
       box.append(pick);
       if (n !== null) { const b = iconButton('trash', tr`Borrar ${text}`, () => { select(sel, n); drop(); }); b.classList.add('tool'); box.append(b); }
       return box;
@@ -191,11 +231,17 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   /** Coloca los tiradores sobre la foto. */
   function draw(on) {
     const m = part(), box = $('r-marks');
-    box.toggleAttribute('hidden', !on || !m || !view());
+    box.toggleAttribute('hidden', !on || !(m || aim) || !view());
     if (box.hasAttribute('hidden')) return;
     const v = view(), k = v.w / ($('r-fit').clientWidth || 1), out = [];
     box.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
     const dot = ([cx, cy], id, label) => { const d = svg('circle', 'dot', { cx, cy, r: 8 * k, 'data-h': id }); d.append(svg('title', '', {})); d.firstChild.textContent = label; out.push(d); };
+    if (aim) {
+      const area = svg('rect', 'area', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'aim' });
+      const r = aim.box && svg('rect', 'line', { x: Math.min(aim.box[0], aim.box[2]) * v.w, y: Math.min(aim.box[1], aim.box[3]) * v.h, width: Math.abs(aim.box[2] - aim.box[0]) * v.w, height: Math.abs(aim.box[3] - aim.box[1]) * v.h });
+      box.replaceChildren(area, ...(r ? [r] : []));
+      return;
+    }
     // Se mueve arrastrando en cualquier sitio; los tiradores van encima.
     if (!paints(m)) out.push(svg('rect', 'grab', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'move' }));
     const full = m.invert ? 'line soft' : 'line', none = m.invert ? 'line' : 'line soft'; // la línea continua marca el lado con todo el efecto
@@ -232,9 +278,32 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     // Durante un trazo el elemento pulsado no puede cambiar: perdería el puntero.
     if (drawing) { for (const n of [...box.children]) if (n !== drawing) n.remove(); box.append(...out.filter((n) => n.dataset.h !== 'paint')); } else box.replaceChildren(...out);
   }
+  /** Un clic señala un punto; arrastrar rodea el objeto. */
+  function trace(down) {
+    down.preventDefault();
+    const mine = aim, [x, y] = at(down);
+    if (mine.busy) return;
+    const cut = (e) => at(e).map((v) => clamp(v, 0, 1));
+    const move = (e) => {
+      if (aim !== mine) return end(e);
+      if (!mine.box && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) return;
+      mine.box = [x, y, ...cut(e)];
+      draw(true);
+    };
+    const end = (e) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      if (aim !== mine) return;
+      if (e.type !== 'pointerup') { mine.box = null; draw(true); return; }
+      const [a, b, c, d] = mine.box ?? [];
+      // Con la foto girada, el recuadro de la pantalla no va recto en la foto: valen sus cuatro esquinas.
+      point(mine.box ? [toPhoto(a, b), toPhoto(c, b), toPhoto(c, d), toPhoto(a, d)] : [toPhoto(x, y)]);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  }
   const box = $('r-marks');
   box.onpointerdown = (down) => {
     const id = down.target.dataset.h, m = part();
+    if (id === 'aim' && down.button === 0) { trace(down); return; }
     if (!id || !m || down.button > 0) return;
     down.preventDefault();
     const start = structuredClone(m), [sx, sy] = at(down), from = toPhoto(sx, sy), W = base().width, H = base().height, l = long();
@@ -271,11 +340,11 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); drawing = false; refresh(); settle(); };
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   };
-  box.addEventListener('pointermove', (e) => { if (!paints(part()) || drawing) return; pointer = at(e); draw(true); });
+  box.addEventListener('pointermove', (e) => { if (aim || !paints(part()) || drawing) return; pointer = at(e); draw(true); });
   box.addEventListener('pointerleave', () => { if (!drawing && pointer) { pointer = null; draw(true); } });
 
   return {
-    current, select, draw, sync: panel,
+    current, select, draw, sync: panel, rest, aiming: () => !!aim,
     /** Tras deshacer, la máscara elegida puede ya no estar. */
     drop: () => { if (sel !== null) drop(); },
     keep: () => { if (sel !== null && !list()[sel]) select(null); if (!part()) zone = null; fresh = false; },

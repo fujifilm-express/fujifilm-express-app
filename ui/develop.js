@@ -2,7 +2,7 @@ import { tr } from './i18n.js';
 import { applyMix, cleanMix } from './color-mix.js';
 import { cleanDouble } from './double.js';
 import { cleanSpots } from './heal.js';
-import { cleanMasks } from './masks.js';
+import { cleanMasks, travels } from './masks.js';
 import { cleanCurve, curveAt } from './tone-curve.js';
 
 // Matemática del retoque. La ejecutan el navegador (vista previa) y el servidor (exportación): mismo resultado en ambos.
@@ -84,12 +84,12 @@ export function cleanEdit(input) {
 export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
 /** Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano. */
 export function portable(edit) {
-  const masks = (edit?.masks ?? []).filter((m) => m.type === 'auto' && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map(({ zones, ...m }) => { const found = (zones ?? []).filter((z) => z.type === 'auto').map((z) => ({ ...z, strokes: [] })); return { ...m, strokes: [], ...(found.length && { zones: found }) }; });
+  const masks = (edit?.masks ?? []).filter((m) => travels(m) && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map(({ zones, ...m }) => { const found = (zones ?? []).filter(travels).map((z) => ({ ...z, strokes: [] })); return { ...m, strokes: [], ...(found.length && { zones: found }) }; });
   return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
 }
 /** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */
 export function restyle(edit, look) {
-  const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => m.type !== 'auto')];
+  const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => !travels(m))];
   return structuredClone({ ...geometryOnly(edit), ...tone, ...(masks.length && { masks }) });
 }
 /** El encuadre, las manchas tapadas y la doble exposición: la foto sin luz, color ni máscaras. */
