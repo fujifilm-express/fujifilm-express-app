@@ -221,20 +221,22 @@ fn the_full_view_is_the_camera_jpeg_or_its_edit() {
     let jpeg = quadrants(None);
     put(&root.join("A.RAF"), &raf(&jpeg));
     let id = scan(&app, &root)["photos"][0]["id"].clone();
-    let full = || {
+    let view = |kind: &str| {
         let r = app.desktop_request(&fuji_engine::api::Request {
             method: "GET".into(),
-            path: format!("/img/full/{}", id.as_str().unwrap()),
+            path: format!("/img/{kind}/{}", id.as_str().unwrap()),
             ..Default::default()
         });
         assert_eq!(r.status, 200);
         r.body.to_vec()
     };
+    let full = || view("full");
     assert_eq!(full(), jpeg);
     let edit = json!({ "id": id, "edit": { "turns": 1 } });
     assert_eq!(call(&app, "POST", "/api/edit", edit).0, 200);
     let turned = develop::develop(&full(), None, usize::MAX).unwrap();
     assert_eq!((turned.w, turned.h), (200, 300));
+    assert_eq!(view("untouched"), jpeg, "sin el retoque");
 }
 
 #[test]

@@ -471,7 +471,7 @@ impl Library {
             "thumb" => 480,
             "medium" => 1200, // los layouts en el móvil, con muchas fotos a la vez
             "large" | "base" => 2400,
-            "full" => usize::MAX, // para ampliar
+            "full" | "untouched" => usize::MAX, // para ampliar, con el retoque o sin él
             _ => return Ok(None),
         };
         let known = self
@@ -482,9 +482,11 @@ impl Library {
             return Ok(None);
         }
         let (file, stamp) = self.picture(id)?;
-        let settings = self.edit_of(id)?.filter(|_| kind != "base");
+        let settings = self
+            .edit_of(id)?
+            .filter(|_| !matches!(kind, "base" | "untouched"));
         // Entera ocupa mucho para guardarla en la caché. Sin retoque es el JPEG de la cámara tal cual.
-        if kind == "full" {
+        if max == usize::MAX {
             let jpeg = exif::read_jpeg(&file)?;
             let Some(mut edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok())
             else {

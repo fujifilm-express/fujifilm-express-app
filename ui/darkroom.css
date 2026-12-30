@@ -7,10 +7,12 @@
 #dk-left .head{display:flex;justify-content:space-between;align-items:center;margin-top:20px}
 #dk-sims,#dk-recipes{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;margin-top:var(--s2)}
 #dk-left .pick{min-height:28px}#dk-left small{margin-left:auto;padding-right:var(--s1);color:var(--faint);font-size:var(--f1)}
+#dk-left small.slot{flex:none;width:1.8em;margin:0;padding:0;color:var(--dim)}
 #dk-filter{margin-top:var(--s2)}#dk-filter button{font-size:var(--f1)}
 
 #dk-stage{grid-area:stage;position:relative;grid-template:minmax(0,1fr)/minmax(0,1fr);min-height:0;overflow:hidden;user-select:none}
 #dk-stage:not(.zoom) .zoomable{padding:var(--s4)}
+#dk-fit{position:absolute;pointer-events:none}#dk-old{overflow:hidden}#dk-old img{position:absolute;max-width:none}#dk-fit .line-split{pointer-events:auto}
 #dk-tag,#dk-say{position:absolute;left:var(--s3);bottom:var(--s3);max-width:70%;padding:var(--s1) 10px;background:var(--glass);border-radius:var(--pill);color:var(--ink);font-size:var(--f2);pointer-events:none}
 #dk-say{left:auto;right:var(--s3);display:flex;gap:var(--s2);border-radius:var(--r3)}#dk-say p{margin:0}#dk-say:not(:has(p:not(:empty))){display:none}
 #darkroom.working #dk-stage::before{content:'';position:absolute;z-index:1;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent) 0/40% 100% no-repeat;animation:sweep 1.1s linear infinite}
