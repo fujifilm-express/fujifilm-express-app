@@ -16,7 +16,7 @@ setupIcons();
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupLanguage($('f-lang'));
-const state = { photos: [], recipes: [], slots: [], albums: [], shown: [], current: -1, tab: 'photos', slot: null, series: new Map() };
+const state = { photos: [], recipes: [], slots: [], albums: [], looks: [], shown: [], current: -1, tab: 'photos', slot: null, series: new Map() };
 const src = (p, kind) => `/img/${kind}/${p.id}?v=${p.version}`;
 const plural = (n, one, many) => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 
@@ -62,7 +62,7 @@ $('pair').onsubmit = async (e) => {
 
 async function load() {
   const id = state.shown[state.current]?.id;
-  Object.assign(state, await api('/api/photos'));
+  Object.assign(state, ...await Promise.all([api('/api/photos'), api('/api/looks')]));
   state.families = families(state.recipes, state.photos);
   $('app').hidden = $('nav').hidden = false;
   choices('f-album', tr('Todos'), state.albums.map((a) => [a.name, a.id]));
@@ -233,6 +233,7 @@ function drawViewer() {
   $('v-album').replaceChildren(new Option(tr('Añadir a un álbum…'), ''), ...state.albums.filter((a) => !a.rule && !p.albums.includes(a.id)).map((a) => new Option(a.name, a.id)), new Option(tr('Nuevo álbum…'), 'new'));
   chips($('v-tags'), p.tags, tr('la etiqueta'), guard(async (tag) => { await api('/api/tags', { photos: [p.id], tag, add: false }); await load(); }));
   drawSeries(p);
+  drawLooks(p);
   $('v-stars').replaceChildren(...[-1, 1, 2, 3, 4, 5].map((n) => {
     const on = n > 0 ? p.rating >= n : p.rating === -1;
     const b = el('button', (n < 0 ? 'no' : '') + (on ? ' on' : ''), n > 0 ? '★' : '✕');
@@ -265,6 +266,44 @@ function drawSeries(p) {
     return b;
   }));
   $('v-strip').querySelector('[aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+// Estilos: la foto en pequeño con cada uno. Los crea el ordenador, en la pantalla de retoque.
+let looking = '';
+async function drawLooks(p) {
+  const box = $('v-looks');
+  if (box.hidden) { looking = ''; return; }
+  const key = p.id + state.looks.map((l) => l.id + l.mark + l.name);
+  if (looking !== key) {
+    looking = key;
+    box.scrollLeft = 0;
+    box.replaceChildren(...!state.looks.length ? [el('p', '', tr('Guarda estilos al retocar en el ordenador y aplícalos aquí.'))]
+      : [{ id: 0, name: tr('Sin estilo'), mark: '', edit: {} }, ...state.looks].map((look) => {
+        const b = el('button');
+        b.dataset.look = look.id;
+        b.append(Object.assign(el('img'), { alt: '', src: `/look?photo=${p.id}&look=${look.id}&v=${p.version}${look.mark}` }), el('span', '', look.name));
+        b.onclick = guard(() => dress(p.id, look));
+        return b;
+      }));
+  }
+  if (!state.looks.length) return;
+  let used = null;
+  try { ({ look: used } = await api(`/api/look?photo=${p.id}`)); } catch (e) { say(e.message); }
+  if (looking === key) for (const b of box.children) b.setAttribute('aria-pressed', Number(b.dataset.look) === used);
+}
+async function dress(id, look) {
+  const box = $('v-looks');
+  if (box.inert) return;
+  box.inert = true;
+  try {
+    const { before } = await api('/api/edit/paste', { photos: [id], edit: look.edit });
+    await load();
+    say(look.id ? tr`Estilo «${look.name}»` : tr('Sin estilo'), guard(async () => {
+      say('');
+      await api('/api/edit', before[0]);
+      await load();
+      say(tr('Deshecho'));
+    }));
+  } finally { box.inert = false; }
 }
 /** Puntúa varias seguidas. Devuelve lo hecho, para deshacerlo, y el error si alguna no se ha podido guardar. */
 async function rateAll(changes) {
@@ -328,7 +367,15 @@ stage.onpointerup = (e) => {
   } else if (!stage.classList.contains('zoom') && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) step(dx < 0 ? 1 : -1);
 };
 $('v-close').onclick = () => history.back();
-$('v-info').onclick = () => { $('v-details').hidden = !$('v-details').hidden; $('v-info').setAttribute('aria-expanded', !$('v-details').hidden); };
+// Info y estilos comparten sitio: abrir uno cierra el otro.
+const drawers = { 'v-info': 'v-details', 'v-style': 'v-looks' };
+for (const b of Object.keys(drawers)) $(b).onclick = () => {
+  for (const [other, panel] of Object.entries(drawers)) {
+    $(panel).hidden = other !== b || !$(panel).hidden;
+    $(other).setAttribute('aria-expanded', !$(panel).hidden);
+  }
+  drawLooks(state.shown[state.current]);
+};
 $('f-series').checked = localStorage.getItem('series') !== 'no';
 $('f-series').onchange = () => { localStorage.setItem('series', $('f-series').checked ? '' : 'no'); drawGrid(); };
 $('v-advance').checked = localStorage.getItem('advance') === '1';
@@ -375,7 +422,13 @@ function part(name) {
   $('y-parts').scrollTop = 0;
 }
 for (const b of $('y-tabs').children) b.onclick = () => part(b.dataset.part);
+const looks = {
+  get any() { return state.looks.length > 0; },
+  options: () => state.looks.map((l) => new Option(l.name, l.id)),
+  byId: (id) => state.looks.find((l) => l.id === Number(id)),
+};
 const layouts = setupLayouts({
+  looks: () => looks,
   api, state, src, kind: 'medium', exportPages: makePages, back: () => history.back(),
   context: () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) }),
   tapped: (item) => { if (item) part(isHole(item) ? 'tray' : 'frame'); },

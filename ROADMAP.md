@@ -9,5 +9,6 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 3 | **Máscaras más cómodas** | Sumar y restar zonas en una misma capa, ordenar las capas y ver la zona solo cuando ayuda |
 | 4 | **Tándem con Lightroom y Capture One** | Lo revelado y lo que vuelve del editor aparece junto a su original, listo para retocar y llevar a un layout |
 | 5 | **Retocar desde el layout** | Corregir una foto o dar el mismo estilo a todas sin salir del carrusel |
+| 6 | **Estilos en el móvil** | Ver la foto con cada estilo y aplicarlo desde el sofá, también a un layout entero |
 
 Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.

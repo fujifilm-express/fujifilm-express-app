@@ -225,9 +225,53 @@ impl Library {
         for row in rows {
             let (id, name, settings) = row?;
             let edit: Value = serde_json::from_str(&settings).unwrap_or_default();
-            looks.push(json!({ "id": id, "name": name, "edit": edit }));
+            looks.push(
+                json!({ "id": id, "name": name, "edit": edit, "mark": edit_tag(Some(&settings)) }),
+            );
         }
         Ok(json!({ "looks": looks }))
+    }
+    /// Cuál de los estilos lleva una foto: su número, 0 si no lleva ninguno o null si tiene un retoque propio.
+    pub fn look_of(&self, id: &str) -> Result<Value> {
+        self.file(id)?;
+        let own = develop::portable(self.edit(id)?.unwrap_or_default());
+        if own.is_empty() {
+            return Ok(json!({ "look": 0 }));
+        }
+        let own = Value::Object(own);
+        let all = self.looks()?;
+        let same = all["looks"]
+            .as_array()
+            .and_then(|l| l.iter().find(|l| l["edit"] == own));
+        Ok(json!({ "look": same.map(|l| &l["id"]) }))
+    }
+    /// Cómo quedaría una foto con un estilo, en pequeño y sin cambiarla. El 0 le quita el que tenga.
+    pub fn look_preview(&self, id: &str, look: i64) -> Result<Vec<u8>> {
+        let look: Edit = if look == 0 {
+            Edit::new()
+        } else {
+            let settings: Option<String> = self
+                .db()
+                .query_row("SELECT settings FROM looks WHERE id = ?", [look], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            let settings = settings.ok_or_else(|| Error::status(404, "Ese estilo ya no existe"))?;
+            serde_json::from_str(&settings)?
+        };
+        let edit = develop::restyle(self.edit(id)?.unwrap_or_default(), &look);
+        // El cielo y el sujeto se buscan en la foto entera, como al exportar; el resto sale de una vista reducida.
+        let mut maps = Maps::new();
+        for what in masks::wanted(&edit) {
+            if !maps.contains_key(what) {
+                let jpeg = exif::read_jpeg(&self.picture(id)?.0)?;
+                maps.insert(what.to_owned(), self.found_in(id, &jpeg, what)?);
+            }
+        }
+        let base = self
+            .preview(id, "base")?
+            .ok_or_else(|| Error::status(404, "No existe"))?;
+        develop::develop_with(&base, Some(&edit), 320, maps)?.jpeg(80, false, None)
     }
     /// Guarda un retoque con nombre. Solo cambia uno que ya exista si `replaces` lo señala.
     pub fn save_look(&self, b: &Value) -> Result<Value> {

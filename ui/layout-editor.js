@@ -160,11 +160,11 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
           : doc.items.length ? '' : tr('Elige una plantilla o arrastra una foto.');
     markUsed();
   }
-  // Retoque de las fotos sin salir del layout; solo en el ordenador. Cambia la foto, no el layout: Ctrl Z no lo toca.
+  // Retoque de las fotos sin salir del layout; en el móvil, solo los estilos. Cambia la foto, no el layout: Ctrl Z no lo toca.
   let styled = null; // cómo estaba cada foto antes del último estilo
   function drawStyle(has) {
-    if (!retouch) return;
-    $('y-retouch').hidden = !has;
+    if (retouch) $('y-retouch').hidden = !has;
+    if (!looks) return;
     $('y-style').hidden = !looks.any || !used().length;
     $('y-look').replaceChildren(new Option(tr('Para todas las fotos…'), ''), ...looks.options());
     $('y-look-undo').disabled = !styled?.length;
@@ -177,8 +177,8 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const p = sel !== null && !isText(item()) && photo(item().photo);
     if (p) retouch(p, used, async () => { styled = null; await renew(); });
   }
-  if (retouch) {
-    $('y-retouch').onclick = edit;
+  if (retouch) $('y-retouch').onclick = edit;
+  if (looks) {
     $('y-look').onchange = safely(async () => {
       const look = looks.byId($('y-look').value), photos = used();
       if (!look) return;
