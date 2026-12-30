@@ -84,7 +84,7 @@ main{flex:1;display:flex;min-height:0}
 .stage{flex:1;min-width:0;display:grid;place-items:center}
 :is(#loupe,#compare) .stage{position:relative;grid-template:minmax(0,1fr)/minmax(0,1fr);overflow:hidden;user-select:none}
 .zoomable{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;touch-action:none}
-.stage.loading .zoomable{cursor:progress}.stage.zoom .zoomable{position:absolute;max-width:none;max-height:none;cursor:grab}.stage.zoom .zoomable:active{cursor:grabbing}
+.zoomable.soon{width:100%;height:100%}.stage.loading .zoomable{cursor:progress}.stage.zoom .zoomable{position:absolute;max-width:none;max-height:none;cursor:grab}.stage.zoom .zoomable:active{cursor:grabbing}
 #loupe .panel>p{margin-bottom:2px}#l-date,#l-out,#l-exif,#l-message{color:var(--dim);font-size:var(--f2)}#l-warn{color:var(--warn)}
 #l-stars{display:flex;gap:2px;margin:var(--s2) -6px}#l-stars button{width:var(--control);padding:0;background:none;border-color:transparent;color:var(--faint);font-size:var(--f5)}#l-stars button:hover{color:var(--text)}#l-stars button.on{color:var(--accent)}
 #l-actions{display:flex;gap:6px;margin-bottom:var(--s4)}#l-actions button:not(.icon){flex:1;padding:0 var(--s1)}
