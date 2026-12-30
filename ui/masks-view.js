@@ -1,0 +1,143 @@
+// Máscaras en la pantalla de retoque: elegirlas, moverlas sobre la foto y pintar.
+import { MAX_MASKS } from './masks.js';
+
+const $ = (id) => document.getElementById(id);
+const NAMES = { linear: 'Degradado', radial: 'Radial', brush: 'Pincel' };
+const svg = (tag, cls, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); n.setAttribute('class', cls); for (const k in at) n.setAttribute(k, at[k]); return n; };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** `view` pasa de los píxeles de la pantalla a los de la foto y al revés; `settle` apunta el cambio para deshacer. */
+export function setupMasks({ edit, view, base, refresh, sync, settle }) {
+  let sel = null, fresh = false, erase = false, pointer = null, drawing = false;
+  const list = () => edit()?.masks ?? [], current = () => (sel === null ? null : list()[sel] ?? null);
+  const long = () => Math.max(base().width, base().height);
+  /** Punto de la foto (0–1) desde uno de la vista (0–1). */
+  const toPhoto = (x, y) => { const v = view(), [bx, by] = v.toBase(x * v.w, y * v.h); return [bx / base().width, by / base().height]; };
+  const toView = (x, y) => view().toView(x * base().width, y * base().height);
+  const at = (e) => { const b = $('r-fit').getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+
+  function select(n) {
+    sel = n; fresh = false; erase = false; pointer = null;
+    $('r-show').setAttribute('aria-pressed', false);
+  }
+  const make = {
+    linear: () => { const [x0, y0] = toPhoto(0.5, 0.15), [x1, y1] = toPhoto(0.5, 0.55); return { x0, y0, x1, y1 }; },
+    radial: () => { const [x, y] = toPhoto(0.5, 0.5), r = Math.min(view().w, view().h) * 0.3 / long(); return { x, y, rx: r, ry: r, angle: 0, feather: 0.5 }; },
+    brush: () => ({ strokes: [] }),
+  };
+  for (const b of document.querySelectorAll('[data-mask]')) b.onclick = () => {
+    if (!view() || !base()) return;
+    if (list().length >= MAX_MASKS) { $('r-status').textContent = `Caben ${MAX_MASKS} máscaras por foto.`; return; }
+    if ($('r-crop-toggle').getAttribute('aria-pressed') === 'true') $('r-crop-toggle').click();
+    const e = edit();
+    (e.masks ??= []).push({ type: b.dataset.mask, ...make[b.dataset.mask](), tone: {} });
+    select(e.masks.length - 1);
+    fresh = true;
+    sync(); settle();
+  };
+
+  function panel() {
+    const m = current(), names = {};
+    $('r-masks').hidden = !list().length;
+    const chip = (text, n) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: () => { select(n); sync(); } }); b.setAttribute('aria-pressed', n === sel); return b; };
+    $('r-masks').replaceChildren(chip('Toda la foto', null), ...list().map((x, n) => { names[x.type] = (names[x.type] ?? 0) + 1; return chip(`${NAMES[x.type]} ${names[x.type]}`, n); }));
+    $('r-mask').hidden = !m;
+    if (!m) return;
+    const brush = m.type === 'brush';
+    $('r-size-row').hidden = $('r-erase').hidden = !brush;
+    $('r-feather-row').hidden = m.type === 'linear';
+    if (m.type === 'radial') $('r-feather').value = Math.round(m.feather * 100);
+    $('r-range').value = m.range ?? '';
+    $('r-invert').setAttribute('aria-pressed', !!m.invert);
+    $('r-erase').setAttribute('aria-pressed', erase);
+    numbers();
+  }
+  function numbers() { $('rv-size').textContent = `${Number($('r-size').value).toLocaleString('es')} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
+  $('r-size').oninput = () => { numbers(); draw(true); };
+  $('r-feather').oninput = () => { numbers(); const m = current(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
+  $('r-feather').onchange = settle;
+  $('r-range').onchange = () => { const m = current(); if ($('r-range').value) m.range = $('r-range').value; else delete m.range; refresh(); settle(); };
+  $('r-invert').onclick = () => { const m = current(); if (m.invert) delete m.invert; else m.invert = true; sync(); settle(); };
+  $('r-erase').onclick = () => { erase = !erase; panel(); draw(true); };
+  $('r-show').onclick = () => { fresh = false; $('r-show').setAttribute('aria-pressed', $('r-show').getAttribute('aria-pressed') !== 'true'); refresh(); };
+  $('r-drop').onclick = () => { edit().masks.splice(sel, 1); if (!list().length) delete edit().masks; select(null); sync(); settle(); };
+
+  /** Coloca los tiradores sobre la foto. */
+  function draw(on) {
+    const m = current(), box = $('r-marks');
+    box.toggleAttribute('hidden', !on || !m || !view());
+    if (box.hasAttribute('hidden')) return;
+    const v = view(), k = v.w / ($('r-fit').clientWidth || 1), out = [];
+    box.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
+    const dot = ([cx, cy], id, label) => { const d = svg('circle', 'dot', { cx, cy, r: 8 * k, 'data-h': id }); d.append(svg('title', '', {})); d.firstChild.textContent = label; out.push(d); };
+    if (m.type === 'linear') {
+      const a = toView(m.x0, m.y0), b = toView(m.x1, m.y1), dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, far = v.w + v.h;
+      const across = ([x, y], cls) => out.push(svg('line', cls, { x1: x - dy / n * far, y1: y + dx / n * far, x2: x + dy / n * far, y2: y - dx / n * far }));
+      across(a, 'line'); across(b, 'line soft');
+      out.push(svg('line', 'hit', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'data-h': 'move' }), svg('line', 'line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
+      dot(a, 'a', 'Hasta aquí, todo el efecto'); dot(b, 'b', 'Desde aquí, nada');
+    } else if (m.type === 'radial') {
+      const c = toView(m.x, m.y), l = long(), t = m.angle * Math.PI / 180, W = base().width, H = base().height;
+      const point = (x, y) => toView(m.x + (Math.cos(t) * x - Math.sin(t) * y) * l / W, m.y + (Math.sin(t) * x + Math.cos(t) * y) * l / H);
+      const e = point(m.rx, 0), s = point(0, m.ry), turn = Math.atan2(e[1] - c[1], e[0] - c[0]) * 180 / Math.PI;
+      const ring = (cls, f, at) => out.push(svg('ellipse', cls, { cx: c[0], cy: c[1], rx: m.rx * l * f, ry: m.ry * l * f, transform: `rotate(${turn} ${c[0]} ${c[1]})`, ...at }));
+      ring('hit', 1, { 'data-h': 'move' }); ring('line', 1);
+      if (m.feather < 0.98) ring('line soft', 1 - m.feather);
+      dot(e, 'x', 'Ancho y giro'); dot(s, 'y', 'Alto');
+    } else {
+      out.push(svg('rect', 'area', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'paint' }));
+      if (pointer) {
+        const r = $('r-size').value / 100 * long(), at = { cx: pointer[0] * v.w, cy: pointer[1] * v.h };
+        out.push(svg('circle', 'line', { ...at, r }), svg('circle', 'line soft', { ...at, r: r * (1 - $('r-feather').value / 100) }));
+      }
+    }
+    // Durante un trazo el elemento pulsado no puede cambiar: perdería el puntero.
+    if (drawing) { for (const n of [...box.children]) if (n !== drawing) n.remove(); box.append(...out.filter((n) => n.dataset.h !== 'paint')); } else box.replaceChildren(...out);
+  }
+  const box = $('r-marks');
+  box.onpointerdown = (down) => {
+    const id = down.target.dataset.h, m = current();
+    if (!id || !m || down.button > 0) return;
+    down.preventDefault();
+    const start = structuredClone(m), [sx, sy] = at(down), from = toPhoto(sx, sy), W = base().width, H = base().height, l = long();
+    let stroke = null;
+    if (id === 'paint') {
+      drawing = down.target;
+      stroke = { r: $('r-size').value / 100, soft: $('r-feather').value / 100, p: from.map((v) => Number(v.toFixed(4))) };
+      if (erase !== down.altKey) stroke.erase = true;
+      m.strokes.push(stroke);
+      if (!Object.keys(m.tone).length) fresh = true;
+      refresh();
+    }
+    const move = (e) => {
+      const [vx, vy] = at(e), [x, y] = toPhoto(vx, vy), dx = x - from[0], dy = y - from[1], now = current();
+      pointer = [vx, vy];
+      if (stroke) {
+        const [px, py] = stroke.p.slice(-2);
+        if (Math.hypot((x - px) * W, (y - py) * H) < Math.max(stroke.r * 0.15, 0.002) * l) return draw(true);
+        stroke.p.push(Number(clamp(x, -1, 2).toFixed(4)), Number(clamp(y, -1, 2).toFixed(4)));
+      } else if (now.type === 'linear') {
+        for (const [p, on] of [[0, id !== 'b'], [1, id !== 'a']]) if (on) { now[`x${p}`] = start[`x${p}`] + dx; now[`y${p}`] = start[`y${p}`] + dy; }
+      } else if (id === 'move') { now.x = start.x + dx; now.y = start.y + dy; } else {
+        const ax = (x - now.x) * W, ay = (y - now.y) * H, r = clamp(Math.hypot(ax, ay) / l, 0.01, 2);
+        if (id === 'y') now.ry = r;
+        else { now.rx = r; if (start.rx === start.ry && !e.shiftKey && start.angle === 0) now.ry = r; else now.angle = Math.atan2(ay, ax) * 180 / Math.PI; }
+      }
+      refresh();
+    };
+    const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); drawing = false; refresh(); settle(); };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  };
+  box.addEventListener('pointermove', (e) => { if (current()?.type !== 'brush' || drawing) return; pointer = at(e); draw(true); });
+  box.addEventListener('pointerleave', () => { if (!drawing && pointer) { pointer = null; draw(true); } });
+
+  return {
+    current, select, draw, sync: panel,
+    /** Tras deshacer, la máscara elegida puede ya no estar. */
+    keep: () => { if (sel !== null && !list()[sel]) select(null); fresh = false; },
+    /** Al mover un control se deja de enseñar en rojo, para ver el efecto. */
+    touched: () => { fresh = false; },
+    /** La máscara que hay que enseñar en rojo: recién puesta o si se ha pedido. */
+    tinted: () => (fresh || $('r-show').getAttribute('aria-pressed') === 'true' ? current() : null),
+  };
+}

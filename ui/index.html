@@ -202,18 +202,29 @@
   <div id="vs-grid" tabindex="-1" autofocus></div>
 </dialog>
 <dialog id="retouch">
-  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas>
+  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" hidden></svg>
     <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div></div>
   <div class="panel">
     <button id="r-close" aria-label="Cerrar">✕</button>
     <h2 id="r-title"></h2><p id="r-status" role="status"></p>
+    <div class="row"><button id="r-undo" data-icon="undo" aria-label="Deshacer"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer"></button><button id="r-before">Ver antes</button></div>
+    <h3>Añadir máscara</h3>
+    <div class="row"><button data-mask="linear">Degradado</button><button data-mask="radial">Radial</button><button data-mask="brush">Pincel</button></div>
+    <div id="r-masks" class="row" role="group" aria-label="Qué se ajusta" hidden></div>
+    <div id="r-mask" hidden>
+      <label class="slider" id="r-size-row"><span>Tamaño</span><output id="rv-size"></output><input id="r-size" type="range" min="0.5" max="30" step="0.5" value="8"></label>
+      <label class="slider" id="r-feather-row"><span>Suavidad</span><output id="rv-feather"></output><input id="r-feather" type="range" min="0" max="100" step="1" value="60"></label>
+      <div class="row"><button id="r-erase" aria-pressed="false">Borrador</button>
+        <select id="r-range" aria-label="A qué tonos afecta"><option value="">Todos los tonos</option><option value="lights">Solo luces</option><option value="mids">Solo medios</option><option value="darks">Solo sombras</option></select>
+        <button id="r-invert" aria-pressed="false">Invertir</button><button id="r-show" aria-pressed="false">Ver máscara</button><button id="r-drop" data-icon="trash" aria-label="Borrar la máscara"></button></div>
+    </div>
     <h3>Luz</h3><div id="r-luz"></div>
     <h3>Color</h3><div id="r-color"></div>
-    <h3>Encuadre</h3><div id="r-encuadre"></div>
+    <div id="r-frame"><h3>Encuadre</h3><div id="r-encuadre"></div>
     <div class="row"><button id="r-crop-toggle">Recortar</button>
       <select id="r-ratio" aria-label="Proporción"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select>
-      <button id="r-turn">Girar 90°</button></div>
-    <div class="row"><button id="r-save">Guardar</button><button id="r-before">Ver antes</button><button id="r-reset">Restablecer</button></div>
+      <button id="r-turn">Girar 90°</button></div></div>
+    <div class="row" id="r-end"><button id="r-save">Guardar</button><button id="r-reset">Restablecer</button></div>
   </div>
 </dialog>
 <dialog id="canvas">

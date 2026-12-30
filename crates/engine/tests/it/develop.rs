@@ -199,3 +199,32 @@ fn the_full_view_is_the_camera_jpeg_or_its_edit() {
     let turned = develop::develop(&full(), None, usize::MAX).unwrap();
     assert_eq!((turned.w, turned.h), (200, 300));
 }
+
+#[test]
+fn a_mask_follows_the_photo_and_only_changes_its_area() {
+    let j = develop::Rgb {
+        w: 300,
+        h: 200,
+        px: vec![100u8; 300 * 200 * 3],
+    }
+    .jpeg(95, true, None)
+    .unwrap();
+    // Aclara la mitad izquierda de la foto sin girar.
+    let mask = json!({ "type": "linear", "x0": 0.4, "y0": 0.5, "x1": 0.6, "y1": 0.5, "tone": { "exposure": 1.5 } });
+    let run = |mut e: Value| {
+        e["masks"] = json!([mask]);
+        develop::develop(&j, develop::clean(&e).unwrap().as_ref(), 9999).unwrap()
+    };
+    let light = |i: &develop::Rgb, x: usize, y: usize| i.px[(y * i.w + x) * 3] > 130;
+    let plain = run(json!({}));
+    assert!(light(&plain, 20, 100) && !light(&plain, 280, 100));
+    let turned = run(json!({ "turns": 1 }));
+    assert_eq!((turned.w, turned.h), (200, 300));
+    assert!(light(&turned, 100, 20) && !light(&turned, 100, 280));
+    let part = run(json!({ "crop": { "x": 0.5, "y": 0, "w": 0.5, "h": 1 } }));
+    assert!(!light(&part, 75, 100));
+    // Lo que no es válido se rechaza y lo que no cambia nada no se guarda.
+    assert!(develop::clean(&json!({ "masks": [{ "type": "otra", "tone": {} }] })).is_err());
+    let idle = json!({ "masks": [{ "type": "brush", "strokes": [], "tone": { "exposure": 1 } }] });
+    assert_eq!(develop::clean(&idle).unwrap(), None);
+}
