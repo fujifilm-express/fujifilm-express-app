@@ -1,7 +1,7 @@
 //! Retoque: misma matemática que public/develop.js, que dibuja la vista previa.
 use crate::{
     error::{Error, Result, err},
-    exif, masks,
+    exif, masks, segment,
 };
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
@@ -212,6 +212,9 @@ impl Rgb {
     pub(crate) fn resized(self, w: usize, h: usize) -> Result<Self> {
         self.scaled(w, h, FilterType::Lanczos3)
     }
+    pub(crate) fn shrunk(&self, w: usize, h: usize) -> Result<Self> {
+        self.scale(w, h, FilterType::Lanczos3)
+    }
     /// Copia de una parte, muy reducida y vuelta a ampliar: un desenfoque amplio y barato.
     pub(crate) fn blurred(self, w: usize, h: usize) -> Result<Self> {
         let s = 24. / w.min(h) as f64;
@@ -223,6 +226,9 @@ impl Rgb {
         if (w, h) == (self.w, self.h) {
             return Ok(self);
         }
+        self.scale(w, h, filter)
+    }
+    fn scale(&self, w: usize, h: usize, filter: FilterType) -> Result<Self> {
         let bad = |_| Error::new("No he podido redimensionar la imagen");
         let src = ImageRef::new(self.w as u32, self.h as u32, &self.px, PixelType::U8x3)
             .map_err(|_| Error::new("Imagen no válida"))?;
@@ -335,7 +341,7 @@ impl Rgb {
 }
 
 /// Decodifica, retoca y reduce un JPEG. max_side limita el lado largo del resultado; nunca amplía.
-pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
+fn decode(jpeg: &[u8]) -> Result<Rgb> {
     let options = DecoderOptions::default()
         .jpeg_set_out_colorspace(ColorSpace::RGB)
         .set_max_width(30000)
@@ -350,15 +356,37 @@ pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb>
     if px.len() != w * h * 3 {
         return err("JPEG no válido");
     }
+    Ok(Rgb { w, h, px })
+}
+/// Busca el cielo o el sujeto en la foto entera: el retoque no cambia lo que se encuentra.
+fn select(img: &Rgb, o: u8, what: &str) -> Result<segment::Map> {
+    let scale = (segment::SIDE as f64 / img.w.max(img.h) as f64).min(1.);
+    let fit = |n: usize| (js_round(n as f64 * scale) as usize).max(1);
+    let small = img.shrunk(fit(img.w), fit(img.h))?;
+    segment::find(what, &small.oriented(o))
+}
+pub fn selection(jpeg: &[u8], what: &str) -> Result<segment::Map> {
+    select(&decode(jpeg)?, exif::orientation(jpeg), what)
+}
+/// Revela el JPEG de la cámara con un retoque, reducido a `max_side` de lado largo.
+pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
+    let img = decode(jpeg)?;
+    let (w, h) = (img.w, img.h);
     let o = exif::orientation(jpeg);
     let none = Edit::new();
     let e = edit.unwrap_or(&none);
+    let mut maps = masks::Maps::new();
+    for what in masks::wanted(e) {
+        if !maps.contains_key(what) {
+            maps.insert(what.to_owned(), select(&img, o, what)?);
+        }
+    }
     let (ow, oh) = if o >= 5 { (h, w) } else { (w, h) };
     let full = crop_pixels(frame_size(ow, oh, e), e);
     let scale = (max_side as f64 / full.2.max(full.3) as f64).min(1.);
     let fit = |n: usize| (js_round(n as f64 * scale) as usize).max(1);
     // Reducir antes de girar: menos píxeles que mover.
-    let mut img = Rgb { w, h, px }.resized(fit(w), fit(h))?.oriented(o);
+    let mut img = img.resized(fit(w), fit(h))?.oriented(o);
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
     img = img.oriented([1, 6, 3, 8][get(e, "turns") as usize & 3]);
     let crop = crop_pixels(frame, e);
@@ -369,7 +397,7 @@ pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb>
     };
     img.tone(e);
     let degrees = get(e, "turns") * 90. + get(e, "angle");
-    masks::apply(&mut img, e, base, degrees, frame, crop);
+    masks::apply(&mut img, e, &maps, base, degrees, frame, crop);
     Ok(img)
 }
 

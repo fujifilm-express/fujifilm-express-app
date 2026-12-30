@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanEdit, geometryOnly, toneOnly } from '../develop.js';
-import { MAX_MASKS, applyMasks, placing, toneWeight, weigher } from '../masks.js';
+import { MAX_MASKS, applyMasks, placing, readMap, toneWeight, weigher } from '../masks.js';
 
 const linear = { type: 'linear', x0: 0.5, y0: 0.2, x1: 0.5, y1: 0.8, tone: { exposure: 1 } };
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ${b}`);
@@ -10,7 +10,7 @@ const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ${b}`
 // El motor en Rust comprueba estos mismos valores: la vista previa y el JPEG exportado deben coincidir.
 test('los pesos son los que usa la exportación', () => {
   const { areas, tones } = JSON.parse(readFileSync(new URL('fixtures/masks.json', import.meta.url)));
-  for (const { w, h, mask, points } of areas) { const f = weigher(mask, w, h); for (const [x, y, v] of points) near(f(x, y), v, 0.001); }
+  for (const { w, h, mask, map, points } of areas) { const f = weigher(mask, w, h, map); for (const [x, y, v] of points) near(f(x, y), v, 0.001); }
   for (const [range, l, v] of tones) near(toneWeight(range, l), v, 0.001);
 });
 test('cada máscara actúa donde debe y la inversa es lo contrario', () => {
@@ -51,4 +51,13 @@ test('se validan y se guardan solo las que cambian algo', () => {
   for (const bad of [{ type: 'otra', tone: { exposure: 1 } }, { ...linear, x0: NaN }, { ...linear, range: 'x' }, { type: 'brush', strokes: [{ r: 0.1, soft: 1, p: [1] }], tone: { exposure: 1 } }]) assert.throws(() => cleanEdit({ masks: [bad] }), /Máscara/);
   assert.throws(() => cleanEdit({ masks: Array(MAX_MASKS + 1).fill(linear) }), /máscaras/);
   assert.deepEqual([toneOnly(e), geometryOnly({ ...e, turns: 1 })], [{ exposure: 0.5 }, { turns: 1 }]);
+});
+test('una máscara automática cubre lo que encontró el motor, y el borrador la corrige', () => {
+  const map = readMap(Uint8Array.from([2, 0, 1, 0, 255, 0]).buffer), sky = { type: 'auto', what: 'sky', strokes: [], tone: { exposure: 1 } };
+  assert.deepEqual([map.w, map.h, [...map.v]], [2, 1, [255, 0]]);
+  const f = weigher(sky, 200, 100, map);
+  assert.deepEqual([f(10, 50), f(100, 50), f(190, 50)], [1, 0.5, 0]);
+  assert.equal(weigher({ ...sky, strokes: [{ r: 0.5, soft: 0, erase: true, p: [0.2, 0.5] }] }, 200, 100, map)(10, 50), 0);
+  assert.deepEqual(cleanEdit({ masks: [sky] }).masks, [sky]);
+  assert.throws(() => cleanEdit({ masks: [{ ...sky, what: 'otra' }] }));
 });

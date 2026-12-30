@@ -402,6 +402,11 @@ const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { awa
 $('l-retouch').onclick = inLoupe((p) => openRetouch({
   name: p.name, url: src(p, 'base'), current: p.edit,
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); await load(); },
+  find: async (what) => {
+    const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);
+    if (!r.ok) throw new Error((await r.json()).error);
+    return r.arrayBuffer();
+  },
 }));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });

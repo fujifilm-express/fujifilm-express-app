@@ -194,6 +194,21 @@ impl App {
     }
 
     pub fn desktop_request(self: &Arc<Self>, r: &Request) -> Response {
+        if r.method == "GET" && r.path == "/select" {
+            return match self
+                .lib
+                .selection(&query(&r.query, "id"), &query(&r.query, "what"))
+            {
+                Ok(body) => Response {
+                    status: 200,
+                    kind: "application/octet-stream",
+                    cache: "no-store",
+                    cookie: None,
+                    body,
+                },
+                Err(e) => Response::error(e.status, &e.message),
+            };
+        }
         self.answer(r, DESKTOP, |b| self.desktop(r, b))
     }
     pub fn mobile_request(self: &Arc<Self>, r: &Request) -> Response {

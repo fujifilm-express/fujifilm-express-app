@@ -4,9 +4,23 @@ use crate::{
     develop::{Edit, Rgb, clean_tone, get, js_round, tables},
     error::{Error, Result, err},
     recipe::num,
+    segment::Map,
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};
+use std::collections::HashMap;
+
+/// Lo que la app ha encontrado en la foto: `sky` y `subject`.
+pub type Maps = HashMap<String, Map>;
+
+/// Selecciones automáticas que usa un retoque.
+pub fn wanted(e: &Edit) -> impl Iterator<Item = &str> {
+    let list = e.get("masks").and_then(Value::as_array);
+    list.into_iter()
+        .flatten()
+        .filter(|m| m["type"] == "auto")
+        .filter_map(|m| m["what"].as_str())
+}
 
 const MAX_MASKS: usize = 12;
 const MAX_POINTS: usize = 8000;
@@ -60,7 +74,13 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
                 put("angle", -360., 360.)?;
                 put("feather", 0., 1.)?;
             }
-            Some("brush") => {
+            Some(kind @ ("brush" | "auto")) => {
+                if kind == "auto" {
+                    if !matches!(m["what"].as_str(), Some("sky" | "subject")) {
+                        return Err(bad());
+                    }
+                    c.insert("what".into(), m["what"].clone());
+                }
                 let mut strokes = Vec::new();
                 for s in m["strokes"].as_array().ok_or_else(bad)? {
                     let p = s["p"].as_array().ok_or_else(bad)?;
@@ -78,7 +98,7 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
                     }
                     strokes.push(one);
                 }
-                empty = strokes.is_empty() && m["invert"] != true;
+                empty = kind == "brush" && strokes.is_empty() && m["invert"] != true;
                 c.insert("strokes".into(), json!(strokes));
             }
             _ => return Err(bad()),
@@ -132,7 +152,7 @@ struct Mask {
     invert: bool,
 }
 impl Mask {
-    fn new(m: &Value, w: f64, h: f64) -> Self {
+    fn new(m: &Value, w: f64, h: f64, maps: &Maps) -> Self {
         let n = |k: &str| m[k].as_f64().unwrap_or(0.);
         let long = w.max(h);
         let area = match m["type"].as_str() {
@@ -155,7 +175,13 @@ impl Mask {
                     soft: n("feather").max(0.001),
                 }
             }
-            _ => brush(&m["strokes"], w / long, h / long, GRID / long),
+            _ => brush(
+                &m["strokes"],
+                w / long,
+                h / long,
+                long,
+                m["what"].as_str().and_then(|k| maps.get(k)),
+            ),
         };
         Self {
             area,
@@ -196,12 +222,17 @@ impl Mask {
     }
 }
 
-fn brush(strokes: &Value, ax: f64, ay: f64, k: f64) -> Area {
+/// Los trazos, sobre lo que ha encontrado la app si la máscara es automática.
+fn brush(strokes: &Value, ax: f64, ay: f64, long: f64, map: Option<&Map>) -> Area {
+    let size = map.map_or(GRID, |m| m.w.max(m.h) as f64);
     let side = |a: f64| (js_round(a * GRID) as usize).max(1);
-    let (w, h) = (side(ax), side(ay));
-    let mut grid = vec![0f32; w * h];
+    let (w, h) = map.map_or((side(ax), side(ay)), |m| (m.w, m.h));
+    let k = size / long;
+    let mut grid = map.map_or(vec![0f32; w * h], |m| {
+        m.v.iter().map(|v| f32::from(*v) / 255.).collect()
+    });
     for s in strokes.as_array().into_iter().flatten() {
-        let r = s["r"].as_f64().unwrap_or(0.) * GRID;
+        let r = s["r"].as_f64().unwrap_or(0.) * size;
         let inner = r * (1. - s["soft"].as_f64().unwrap_or(0.));
         let p: Vec<f64> = s["p"]
             .as_array()
@@ -213,7 +244,7 @@ fn brush(strokes: &Value, ax: f64, ay: f64, k: f64) -> Area {
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|c| [c[0] * ax * GRID, c[1] * ay * GRID])
+            .map(|c| [c[0] * ax * size, c[1] * ay * size])
             .collect();
         let mut cover = vec![0f32; w * h];
         for (n, b) in p.iter().enumerate() {
@@ -271,6 +302,7 @@ fn tone_weight(range: Option<&str>, l: f64) -> f64 {
 pub(crate) fn apply(
     img: &mut Rgb,
     e: &Edit,
+    maps: &Maps,
     base: (usize, usize),
     degrees: f64,
     frame: (usize, usize),
@@ -284,7 +316,7 @@ pub(crate) fn apply(
         .into_iter()
         .flatten()
     {
-        let (mask, range) = (Mask::new(m, bw, bh), m["range"].as_str());
+        let (mask, range) = (Mask::new(m, bw, bh, maps), m["range"].as_str());
         let none = Edit::new();
         let tone = m["tone"].as_object().unwrap_or(&none);
         let (t, sat) = (tables(tone), 1. + get(tone, "saturation") / 100.);
@@ -326,7 +358,18 @@ mod tests {
             serde_json::from_str(include_str!("../../../ui/tests/fixtures/masks.json")).unwrap();
         for case in f["areas"].as_array().unwrap() {
             let (w, h) = (case["w"].as_f64().unwrap(), case["h"].as_f64().unwrap());
-            let m = Mask::new(&case["mask"], w, h);
+            let mut maps = Maps::new();
+            if let Some(v) = case["map"]["v"].as_array() {
+                let n = |k: &str| case["map"][k].as_u64().unwrap() as usize;
+                let v = v.iter().map(|v| v.as_u64().unwrap() as u8).collect();
+                let map = Map {
+                    w: n("w"),
+                    h: n("h"),
+                    v,
+                };
+                maps.insert(case["mask"]["what"].as_str().unwrap().into(), map);
+            }
+            let m = Mask::new(&case["mask"], w, h, &maps);
             for p in case["points"].as_array().unwrap() {
                 let n = |i: usize| p[i].as_f64().unwrap();
                 let got = m.weight(n(0), n(1));

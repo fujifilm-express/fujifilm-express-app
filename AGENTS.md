@@ -12,6 +12,7 @@ Una capa no puede depender de otra superior.
 | `apps/fujifilm-express` | La ventana de Windows (Tauri). Solo conecta el motor con el sistema |
 | `ui` | Interfaz del ordenador y del móvil: HTML, CSS y JavaScript sin dependencias ni compilación |
 | `assets/app-icon` | Icono |
+| `assets/models` | Modelos que buscan el sujeto y el cielo, con su origen y licencia |
 | `packaging/windows` | Instalador (NSIS) y `package.ps1` |
 
 La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único que escucha en la red es `mobile.rs`, apagado al arrancar.

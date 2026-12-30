@@ -1,12 +1,18 @@
-import { applyMasks, placing } from './masks.js';
+import { applyMasks, placing, readMap } from './masks.js';
 import { setupMasks } from './masks-view.js';
 import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, toneOnly, geometryOnly, turnCrop } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIZE = 1500; // lado largo de la vista previa
-let base, edit, saved, cropping, before, pending, frame, view, onSave, past = [], next = [], settled;
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
+let base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find });
+/** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
+async function find(what) {
+  const own = maps, answer = own[what] ? null : await onFind(what);
+  if (answer) own[what] = readMap(answer);
+  refresh();
+}
 /** Lo que mueven los controles de luz y color: la foto o la máscara elegida. */
 const target = (s) => (s.group === 'Encuadre' ? edit : masks.current()?.tone ?? edit);
 
@@ -75,7 +81,7 @@ function draw() {
   applyTone(pixels.data, 4, e);
   const degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: base.width, h: base.height };
   view = { ...placing(size, degrees, frame, crop), w: crop.w, h: crop.h };
-  applyMasks(pixels.data, size, degrees, frame, crop, e.masks ?? [], before ? null : masks.tinted());
+  applyMasks(pixels.data, size, degrees, frame, crop, e.masks ?? [], before ? null : masks.tinted(), maps);
   ctx.putImageData(pixels, 0, 0);
   // El lienzo se ajusta al hueco sin deformarse; el marco de recorte se coloca encima.
   const room = $('r-stage').getBoundingClientRect(), z = Math.min((room.width - 40) / crop.w, (room.height - 40) / crop.h);
@@ -145,8 +151,8 @@ $('retouch').oncancel = (e) => { e.preventDefault(); leave(); };
 $('retouch').onclose = () => { base = null; };
 addEventListener('resize', refresh);
 
-export async function openRetouch({ name, url, current, save }) {
-  onSave = save;
+export async function openRetouch({ name, url, current, save, find: ask }) {
+  onSave = save; onFind = ask; maps = {};
   saved = current ?? {};
   edit = structuredClone(saved);
   settled = JSON.stringify(edit); past = []; next = [];
@@ -166,7 +172,11 @@ export async function openRetouch({ name, url, current, save }) {
   const ctx = base.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, base.width, base.height);
-  $('r-status').textContent = '';
+  const photo = base, wanted = new Set((edit.masks ?? []).filter((m) => m.what).map((m) => m.what));
+  $('r-status').textContent = wanted.size ? 'Cargando las máscaras…' : '';
   refresh();
+  let failed = '';
+  try { await Promise.all([...wanted].map(find)); } catch (e) { failed = e.message; }
+  if (wanted.size && base === photo) $('r-status').textContent = failed;
 }
 export { toneOnly };

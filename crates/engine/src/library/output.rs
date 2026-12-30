@@ -102,6 +102,18 @@ impl Library {
         Ok(json!({ "sent": 0, "written": xmp["written"], "errors": xmp["errors"] }))
     }
 
+    /// Lo que cubre una selección automática, `sky` o `subject`, para la vista previa del retoque.
+    pub fn selection(&self, id: &str, what: &str) -> Result<Vec<u8>> {
+        let map = develop::selection(&exif::read_jpeg(&self.file(id)?)?, what)?;
+        if !map.found() {
+            return err(match what {
+                "sky" => "No encuentro cielo en esta foto",
+                _ => "No encuentro un sujeto claro en esta foto",
+            });
+        }
+        Ok(map.bytes())
+    }
+
     fn edit_of(&self, id: &str) -> Result<Option<String>> {
         Ok(self
             .db()
