@@ -2,6 +2,7 @@ import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { needs, placing, readMap, warp } from './masks.js';
 import { autoLight, neutral } from './auto-light.js';
+import { setupBeforeAfter } from './before-after.js';
 import { setupDouble } from './double-view.js';
 import { setupHeal } from './heal-view.js';
 import { drawStrip } from './film-strip.js';
@@ -28,6 +29,7 @@ const second = setupDouble({ edit: () => edit, view: () => view, base: () => bas
 /** La copia `n` de la foto con lo que va antes de la luz: manchas tapadas y doble exposición. */
 const ground = (n) => second.photo(spots.photo(copies, n), n, groundKey(n)), groundKey = (n) => JSON.stringify([turn, n, edit.spots, second.key()]);
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
+const versus = setupBeforeAfter({ box: $('r-fit'), button: $('r-before'), free: () => !cropping && !before && copies.length > 0, whole: (on) => { before = on; refresh(); }, refresh: () => refresh() });
 /** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
   const own = maps, answer = own[what] ? null : await onFind(what);
@@ -156,6 +158,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && zoom.hold(true)) { e.preventDefault(); return; }
   if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
   if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
+    if (e.key.toLowerCase() === 'y') { e.preventDefault(); versus.toggle(); return; }
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
     if (e.key.toLowerCase() === 'o' && masks.current()) { e.preventDefault(); $('r-show').click(); return; }
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
@@ -199,19 +202,23 @@ function draw(full) {
     const c = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
     Object.assign($('r-crop').style, { left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` });
   };
+  /** La foto encuadrada, dibujada en `to`. */
+  const framed = (from, to) => {
+    const ctx = to.getContext('2d', { willReadFrequently: to === film });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(own.w / 2 - crop.x, own.h / 2 - crop.y);
+    ctx.rotate(degrees * Math.PI / 180);
+    if (own.flip) ctx.scale(-1, 1);
+    ctx.drawImage(from, -from.width / 2, -from.height / 2);
+    return ctx;
+  };
   const job = {
     key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps,
     bent: (next.bent || degrees % 90 !== 0) && { key: healed, pixels: () => pixelsOf(photo, healed) },
     pixels() {
       if (next.bent) return warp(pixelsOf(photo, healed), size, degrees, own, crop);
       film.width = crop.w; film.height = crop.h;
-      const ctx = film.getContext('2d', { willReadFrequently: true });
-      ctx.imageSmoothingQuality = 'high';
-      ctx.translate(own.w / 2 - crop.x, own.h / 2 - crop.y);
-      ctx.rotate(degrees * Math.PI / 180);
-      if (own.flip) ctx.scale(-1, 1);
-      ctx.drawImage(photo, -photo.width / 2, -photo.height / 2);
-      return ctx.getImageData(0, 0, crop.w, crop.h).data;
+      return framed(photo, film).getImageData(0, 0, crop.w, crop.h).data;
     },
   };
   const finish = (data) => {
@@ -219,6 +226,12 @@ function draw(full) {
     if (canvas.width !== crop.w || canvas.height !== crop.h) { canvas.width = crop.w; canvas.height = crop.h; }
     canvas.getContext('2d').putImageData(new ImageData(data, crop.w, crop.h), 0, 0);
     if (!hid && !tint) drawHistogram($('r-histogram'), data);
+    versus.draw(JSON.stringify([turn, n, degrees, own, crop]), crop.w, crop.h, (to) => {
+      const raw = copies[n];
+      if (!next.bent) return framed(raw, to);
+      const data = photo === raw ? pixelsOf(photo, healed) : raw.getContext('2d').getImageData(0, 0, raw.width, raw.height).data;
+      to.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(warp(data, size, degrees, own, crop)), crop.w, crop.h), 0, 0);
+    });
     placed = key;
     place();
   };
@@ -279,11 +292,6 @@ $('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('reto
 $('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); settle(); };
 for (const [id, move] of [['r-turn', turned], ['r-flip', flipped]]) $(id).onclick = () => { edit = move(edit); sync(); settle(); };
 $('r-reset').onclick = () => { edit = {}; masks.select(null); $('r-ratio').value = ''; setCropping(false); settle(); };
-const compare = (on) => () => { before = on; refresh(); };
-$('r-before').onpointerdown = compare(true);
-$('r-before').onpointerup = $('r-before').onpointerleave = $('r-before').onblur = compare(false);
-$('r-before').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true)(); };
-$('r-before').onkeyup = compare(false);
 /** Lo guardado es una copia: los controles cambian `edit` sin crear otro, y lo que se toque mientras se guarda sigue pendiente. */
 async function keep() {
   const now = snapshot(edit);
@@ -316,7 +324,7 @@ $('r-next').onclick = () => go(1);
 const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); spots.clear(); second.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); turn++; };
 addEventListener('resize', refresh);
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */

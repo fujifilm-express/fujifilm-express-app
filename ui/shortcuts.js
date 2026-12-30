@@ -20,7 +20,7 @@ export const SCREENS = {
     [[SHIFT, DRAG], tr('Mover solo una')], [[CTRL, 'Z'], tr('Deshacer')],
   ],
   retouch: [
-    [['Z', '/', CLICK], tr('Ampliar')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [['F'], tr('Solo la foto')],
+    [['Z', '/', CLICK], tr('Ampliar')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [['Y'], tr('Antes y después')], [['F'], tr('Solo la foto')],
     [['O'], tr('Ver la zona de la capa')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
     [[CTRL, 'Z'], tr('Deshacer')], [[CTRL, SHIFT, 'Z'], tr('Rehacer')], [[CTRL, '←', '→'], tr('Guardar y cambiar de foto')],
   ],
