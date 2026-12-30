@@ -6,7 +6,10 @@ use fuji_engine::{
 };
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use tauri::{
     Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -37,6 +40,9 @@ fn fatal(message: &str) -> ! {
     std::process::exit(1)
 }
 
+/// Se ha pedido cerrar y la interfaz está guardando lo que quede a medias. Si no contesta, el segundo intento cierra.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
 /// Los botones y el arrastre de la barra, que dibuja la interfaz (`ui/window-bar.js`). Contesta si está maximizada.
 fn window(w: &WebviewWindow, what: &str) -> tauri::Result<Response> {
     match what {
@@ -45,6 +51,9 @@ fn window(w: &WebviewWindow, what: &str) -> tauri::Result<Response> {
         "maximize" => w.maximize()?,
         "drag" => w.start_dragging()?,
         "close" => w.close()?,
+        // La interfaz contesta al aviso de cierre: todo guardado, o el usuario prefiere quedarse.
+        "leave" => w.destroy()?,
+        "stay" => LEAVING.store(false, Ordering::Relaxed),
         "state" => {}
         _ => return Ok(Response::error(400, "Petición no válida")),
     }
@@ -150,9 +159,10 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            if let WindowEvent::CloseRequested { api, .. } = e
-                && w.state::<Arc<App>>().busy()
-            {
+            let WindowEvent::CloseRequested { api, .. } = e else {
+                return;
+            };
+            if w.state::<Arc<App>>().busy() {
                 let answer = rfd::MessageDialog::new()
                     .set_title("Fujifilm Express")
                     .set_description(say(
@@ -162,8 +172,14 @@ fn main() {
                     .set_buttons(rfd::MessageButtons::YesNo)
                     .show();
                 if answer != rfd::MessageDialogResult::Yes {
-                    api.prevent_close();
+                    return api.prevent_close();
                 }
+            }
+            if !LEAVING.swap(true, Ordering::Relaxed)
+                && let Some(page) = w.app_handle().get_webview_window(w.label())
+                && page.eval("dispatchEvent(new Event('leave-app'))").is_ok()
+            {
+                api.prevent_close();
             }
         })
         .run(tauri::generate_context!());

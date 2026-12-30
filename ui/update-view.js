@@ -2,7 +2,7 @@
 import { tr } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 const AUTO = 'checkUpdates';
-let api, about, latest;
+let api, about, ready, latest;
 
 const say = (t) => { $('u-message').textContent = t; };
 
@@ -22,6 +22,7 @@ async function check() {
   try { show(await api('/api/update')); } catch (e) { say(e.message); } finally { $('u-check').disabled = false; }
 }
 async function install() {
+  if (!await ready()) return;
   for (const id of ['u-install', 'u-check']) $(id).disabled = true;
   say(tr('Descargando y comprobando la firma…'));
   try {
@@ -34,7 +35,7 @@ async function install() {
 }
 
 export function setupUpdate(options) {
-  ({ api, about } = options);
+  ({ api, about, ready } = options);
   $('update').hidden = false;
   $('update').textContent = $('u-version').textContent = about.version;
   $('update').onclick = () => $('updater').showModal();

@@ -1,4 +1,5 @@
 import { askText, sure, tell as warnOf } from './ask.js';
+import { askWindow } from './window-bar.js';
 import { split } from './split.js';
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { icon, setupIcons, setupMenus } from './icons.js';
@@ -8,7 +9,7 @@ import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, 
 import { setupPhone } from './phone-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf, outLabel } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
-import { leaveDocked, openRetouch, useLibrary, useLooks } from './retouch-view.js';
+import { leaveDocked, openRetouch, saveOpen, useLibrary, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
 import { setupLooks } from './looks-view.js';
 import { nearby } from './film-strip.js';
@@ -622,6 +623,15 @@ const STEPS = {
   export: () => exporter.open(),
   camera: (photo) => guard(PANES[pane])(photo),
 };
+/** Antes de cerrar la app o de actualizarla: guarda lo que esté a medias. Falso si no se ha podido y se prefiere seguir. */
+async function readyToLeave() {
+  if (layouts.editing() && !await layouts.leave()) return false;
+  return await saveOpen() || sure(tr('¿Salir y perder los últimos cambios?'), tr('Salir'), tr('No se han podido guardar.'));
+}
+addEventListener('leave-app', async () => {
+  let leave = true;
+  try { leave = await readyToLeave(); } finally { await askWindow(leave ? 'leave' : 'stay'); }
+});
 /** Cambia de paso. En Cámara, `part` elige el apartado; si no, sigue en el último. */
 async function showTab(name, part, photo = null) {
   if (name !== 'layouts' && layouts.editing() && !await layouts.leave()) return;
@@ -791,7 +801,7 @@ document.onkeydown = (e) => {
 // En la app de escritorio, las carpetas se eligen con la ventana de Windows.
 const about = await api('/api/app').catch(() => ({ native: false }));
 const { native } = about;
-if (native) setupUpdate({ api, about });
+if (native) setupUpdate({ api, about, ready: readyToLeave });
 $('m-firewall').hidden = !native;
 // En qué carpeta ha quedado lo exportado.
 for (const b of document.querySelectorAll('[data-open]')) b.onclick = async () => { try { await api('/api/open-folder', { path: $(b.dataset.open).value }); } catch (e) { warnOf(e.message); } };
