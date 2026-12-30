@@ -6,7 +6,7 @@ const PATHS = {
   left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   front: 'M12 19V5M6 11l6-6 6 6', back: 'M12 5v14M6 13l6 6 6-6', center: 'M12 3v6M12 15v6M3 12h6M15 12h6', whole: 'M4 4h16v16H4zM4 9h16M4 15h16',
   shape: 'M4 16V8h16v8zM4 4h3M17 4h3M4 20h3M17 20h3', fill: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5', clear: 'M4 5h16v14H4zM9 9l6 6M15 9l-6 6',
-  frame: 'M4 4h16v16H4zM12 8v8M8 12h8', text: 'M5 7V5h14v2M12 5v14M9 19h6', 'align-left': 'M4 6h16M4 12h10M4 18h13',
+  pencil: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', frame: 'M4 4h16v16H4zM12 8v8M8 12h8', text: 'M5 7V5h14v2M12 5v14M9 19h6', 'align-left': 'M4 6h16M4 12h10M4 18h13',
   'align-center': 'M4 6h16M7 12h10M5 18h14', 'align-right': 'M4 6h16M10 12h10M7 18h13', keep: 'M6 4h12v16l-6-4-6 4z', phone: 'M7 3h10v18H7zM11 18h2', print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', edit: 'M4 20l1-4L16 5l3 3L8 19z',
   dropper: 'M14 7l3 3M12.5 5.5l6 6M17 3.5a2.1 2.1 0 0 1 3.5 3.5L17 10.5 13.5 7zM14 8.5 5.5 17 4 20l3-1.5L15.5 10', eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', 'eye-off': 'M4 4l16 16M9.5 6.3A9 9 0 0 1 12 6c6 0 10 6 10 6a18 18 0 0 1-3 3.4M6 8.2A18 18 0 0 0 2 12s4 6 10 6a10 10 0 0 0 4-.8',
   'window-max': 'M6 6h12v12H6z', 'window-restore': 'M5 9h10v10H5zM9 9V5h10v10h-4',

@@ -1,4 +1,5 @@
 // Máscaras en la pantalla de retoque: elegirlas, moverlas sobre la foto y pintar.
+import { askText } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { icon, iconButton } from './icons.js';
 import { MAX_MASKS, MAX_ZONES } from './masks.js';
@@ -71,15 +72,16 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     }
   }
 
+  let last = {}; // el último clic en la lista: al redibujarse, el navegador no ve el doble clic
   function panel() {
     const m = current(), names = {};
     const row = (kind, text, n, layer) => {
       const box = Object.assign(document.createElement('div'), { className: `layer${n === sel ? ' on' : ''}${layer?.off ? ' off' : ''}` });
-      const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: () => { leaveCrop(); select(n); sync(); } });
+      const pick = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', onclick: () => { const again = layer && last.n === n && performance.now() - last.at < 450; last = { n, at: performance.now() }; if (again) { rename(n, text); return; } leaveCrop(); select(n); sync(); } });
       pick.setAttribute('aria-pressed', n === sel);
       if (layer) {
         box.dataset.n = n;
-        pick.title = tr('Arrastra para cambiar el orden');
+        pick.title = tr`${text}. Doble clic para cambiarle el nombre, arrastra para cambiar el orden`;
         pick.onkeydown = (e) => { if (!e.altKey || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); if (!shift(n, n + (e.key === 'ArrowUp' ? 1 : -1))) return; settle(); $('r-masks').querySelector(`[data-n="${n + (e.key === 'ArrowUp' ? 1 : -1)}"] .pick`)?.focus(); };
       }
       pick.append(icon(kind), Object.assign(document.createElement('span'), { textContent: text }));
@@ -92,12 +94,12 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       return box;
     };
     // La última capa se aplica encima de las demás: va arriba, y la foto, abajo del todo.
-    const rows = list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1, text = x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`; if (n === sel) names.on = text; return row(k, text, n, x); });
+    const rows = list().map((x, n) => { const k = x.what ?? x.type, i = names[k] = (names[k] ?? 0) + 1, text = x.name ?? (x.what && i === 1 ? NAMES[k] : `${NAMES[k]} ${i}`); if (n === sel) names.on = text; return row(k, text, n, x); });
     const kept = $('r-masks').contains(document.activeElement) && document.activeElement.className.includes('eye') ? [...$('r-masks').querySelectorAll('.eye')].indexOf(document.activeElement) : -1;
     $('r-masks').replaceChildren(...rows.reverse(), row('photo', tr('Toda la foto'), null));
     $('r-masks').querySelectorAll('.eye')[kept]?.focus();
     $('r-layer').textContent = names.on ?? tr('Toda la foto');
-    $('r-mask').hidden = !m;
+    $('r-mask').hidden = $('r-name').hidden = !m;
     if (!m) return;
     const p = part();
     zones(m);
@@ -105,11 +107,19 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     $('r-feather-row').hidden = p.type === 'linear';
     if (p.type === 'radial') $('r-feather').value = Math.round(p.feather * 100);
     $('r-range').value = m.range ?? '';
-    $('r-invert').setAttribute('aria-pressed', !!m.invert);
+    $('r-invert').setAttribute('aria-pressed', !!p.invert);
     $('r-erase').setAttribute('aria-pressed', erase); $('r-draw').setAttribute('aria-pressed', !erase);
     $('r-amount').value = Math.round((m.amount ?? 1) * 100);
     numbers();
   }
+  /** Pone nombre a una capa. */
+  async function rename(n, text) {
+    const m = list()[n], name = m && await askText(tr('Nombre de la capa'), { value: text });
+    if (!name || name === text || !list().includes(m)) return;
+    m.name = [...name].slice(0, 40).join('');
+    sync(); settle();
+  }
+  $('r-name').onclick = () => rename(sel, $('r-layer').textContent);
   /** Las zonas de la capa, si tiene más de una. */
   function zones(m) {
     const row = (z, n) => {
@@ -151,7 +161,8 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   $('r-feather').oninput = () => { numbers(); const m = part(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
   $('r-feather').onchange = settle;
   $('r-range').onchange = () => { const m = current(); if ($('r-range').value) m.range = $('r-range').value; else delete m.range; refresh(); settle(); };
-  $('r-invert').onclick = () => { const m = current(); if (m.invert) delete m.invert; else m.invert = true; sync(); settle(); };
+  // Se enseña en rojo hasta tocar un control: así se ve qué lado ha quedado.
+  $('r-invert').onclick = () => { const m = part(); if (m.invert) delete m.invert; else m.invert = true; fresh = true; sync(); settle(); };
   $('r-draw').onclick = () => { erase = false; panel(); draw(true); };
   $('r-erase').onclick = () => { erase = true; panel(); draw(true); };
   $('r-amount').oninput = () => { const m = current(), v = $('r-amount').value / 100; if (v < 1) m.amount = v; else delete m.amount; fresh = false; numbers(); refresh(); };
@@ -185,23 +196,32 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     const v = view(), k = v.w / ($('r-fit').clientWidth || 1), out = [];
     box.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
     const dot = ([cx, cy], id, label) => { const d = svg('circle', 'dot', { cx, cy, r: 8 * k, 'data-h': id }); d.append(svg('title', '', {})); d.firstChild.textContent = label; out.push(d); };
+    // Se mueve arrastrando en cualquier sitio; los tiradores van encima.
+    if (!paints(m)) out.push(svg('rect', 'grab', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'move' }));
+    const full = m.invert ? 'line soft' : 'line', none = m.invert ? 'line' : 'line soft'; // la línea continua marca el lado con todo el efecto
     if (m.type === 'linear') {
       const a = toView(m.x0, m.y0), b = toView(m.x1, m.y1), W = base().width, H = base().height, far = v.w + v.h;
       // En ángulo recto sobre la foto: con la perspectiva corregida, en pantalla puede no serlo.
       const px = (m.y1 - m.y0) * H, py = (m.x0 - m.x1) * W, s = long() / 100 / (Math.hypot(px, py) || 1);
       const across = ([x, y], [mx, my], cls) => { const c = toView(mx + px * s / W, my + py * s / H), dx = c[0] - x, dy = c[1] - y, n = far / (Math.hypot(dx, dy) || 1); out.push(svg('line', cls, { x1: x - dx * n, y1: y - dy * n, x2: x + dx * n, y2: y + dy * n })); };
-      across(a, [m.x0, m.y0], 'line'); across(b, [m.x1, m.y1], 'line soft');
-      out.push(svg('line', 'hit', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'data-h': 'move' }), svg('line', 'line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
-      dot(a, 'a', tr('Hasta aquí, todo el efecto')); dot(b, 'b', tr('Desde aquí, nada'));
+      across(a, [m.x0, m.y0], full); across(b, [m.x1, m.y1], none);
+      out.push(svg('line', 'line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
+      const [all, nothing] = [tr('Hasta aquí, todo el efecto'), tr('Desde aquí, nada')];
+      dot(a, 'a', m.invert ? nothing : all); dot(b, 'b', m.invert ? all : nothing);
     } else if (m.type === 'radial') {
       const c = toView(m.x, m.y), l = long(), t = m.angle * Math.PI / 180, W = base().width, H = base().height;
       const point = (x, y) => toView(m.x + (Math.cos(t) * x - Math.sin(t) * y) * l / W, m.y + (Math.sin(t) * x + Math.cos(t) * y) * l / H);
-      const e = point(m.rx, 0), s = point(0, m.ry), turn = Math.atan2(e[1] - c[1], e[0] - c[0]) * 180 / Math.PI;
+      const e = point(m.rx, 0), turn = Math.atan2(e[1] - c[1], e[0] - c[0]) * 180 / Math.PI;
       const bent = (f) => `M${Array.from({ length: 72 }, (_, i) => point(m.rx * f * Math.cos(i * Math.PI / 36), m.ry * f * Math.sin(i * Math.PI / 36)).join(' ')).join('L')}Z`;
       const ring = (cls, f, at) => out.push(v.bent ? svg('path', cls, { d: bent(f), ...at }) : svg('ellipse', cls, { cx: c[0], cy: c[1], rx: m.rx * l * f, ry: m.ry * l * f, transform: `rotate(${turn} ${c[0]} ${c[1]})`, ...at }));
-      ring('hit', 1, { 'data-h': 'move' }); ring('line', 1);
-      if (m.feather < 0.98) ring('line soft', 1 - m.feather);
-      dot(e, 'x', tr('Ancho y giro')); dot(s, 'y', tr('Alto'));
+      const soft = m.feather < 0.98;
+      ring(soft ? none : 'line', 1);
+      if (soft) ring(full, 1 - m.feather);
+      // El giro va aparte, fuera de la elipse: tirar de un lado solo cambia ese lado.
+      const away = Math.hypot(e[0] - c[0], e[1] - c[1]) || 1, knob = [0, 1].map((i) => e[i] + (e[i] - c[i]) / away * 34 * k);
+      out.push(svg('line', 'line', { x1: e[0], y1: e[1], x2: knob[0], y2: knob[1] }));
+      for (const n of [1, -1]) { dot(point(m.rx * n, 0), 'x', tr('Ancho. Con Mayús, sin deformar')); dot(point(0, m.ry * n), 'y', tr('Alto. Con Mayús, sin deformar')); }
+      dot(knob, 'turn', tr('Girar'));
     } else {
       out.push(svg('rect', 'area', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'paint' }));
       if (pointer) {
@@ -237,9 +257,14 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       } else if (now.type === 'linear') {
         for (const [p, on] of [[0, id !== 'b'], [1, id !== 'a']]) if (on) { now[`x${p}`] = start[`x${p}`] + dx; now[`y${p}`] = start[`y${p}`] + dy; }
       } else if (id === 'move') { now.x = start.x + dx; now.y = start.y + dy; } else {
-        const ax = (x - now.x) * W, ay = (y - now.y) * H, r = clamp(Math.hypot(ax, ay) / l, 0.01, 2);
-        if (id === 'y') now.ry = r;
-        else { now.rx = r; if (start.rx === start.ry && !e.shiftKey && start.angle === 0) now.ry = r; else now.angle = Math.atan2(ay, ax) * 180 / Math.PI; }
+        const ax = (x - now.x) * W, ay = (y - now.y) * H, t = now.angle * Math.PI / 180;
+        if (id === 'turn') now.angle = Math.atan2(ay, ax) * 180 / Math.PI;
+        else {
+          // Solo cuenta lo que se aleja del centro por su eje.
+          const [key, other] = id === 'x' ? ['rx', 'ry'] : ['ry', 'rx'], far = Math.abs(id === 'x' ? Math.cos(t) * ax + Math.sin(t) * ay : Math.cos(t) * ay - Math.sin(t) * ax);
+          now[key] = clamp(far / l, 0.01, 2);
+          now[other] = e.shiftKey ? clamp(start[other] * now[key] / start[key], 0.01, 2) : start[other];
+        }
       }
       refresh();
     };

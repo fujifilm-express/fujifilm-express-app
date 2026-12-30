@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDetail, applyEffects, blurred } from '../detail.js';
 import { applyTone } from '../develop.js';
-import { applyMasks, warp } from '../masks.js';
+import { applyFocus } from '../focus.js';
+import { applyMasks, focusLayers, warp } from '../masks.js';
 import { setupPaint } from '../retouch-paint.js';
 import { keepMasks, packMasks, setupStrips, split } from '../retouch-strips.js';
 
@@ -17,8 +18,8 @@ const start = () => ({ exposure: 0.3, saturation: 20, vignette: -40, grain: 30, 
 const sky = () => ({ w: 45, h: 30, v: Uint8Array.from({ length: 45 * 30 }, (_, i) => (i < 600 ? 255 : i % 90)) });
 function direct(edit, place, maps, tint) {
   const e = structuredClone(edit), [base, degrees, frame, crop] = place, n = edit.masks.indexOf(tint);
-  const d = frame.kx ? warp(pixels(W, H), ...place) : pixels(crop.w, crop.h);
-  applyDetail(d, 4, crop.w, crop.h, W, e); applyTone(d, 4, e); applyMasks(d, base, degrees, frame, crop, e.masks, e.masks[n] ?? null, maps);
+  const d = frame.kx ? warp(pixels(W, H), ...place) : pixels(crop.w, crop.h), raw = d.slice();
+  applyDetail(d, 4, crop.w, crop.h, W, e); applyFocus(d, 4, raw, crop.w, crop.h, W, focusLayers(e, ...place, e.masks, maps)); applyTone(d, 4, e); applyMasks(d, base, degrees, frame, crop, e.masks, e.masks[n] ?? null, maps);
   return applyEffects(d, 4, crop, crop, W, e);
 }
 
@@ -57,6 +58,7 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   tint = edit.masks[2]; await check('en rojo', 2); tint = null;
   edit.masks[1].range = 'darks'; await check('otros tonos', 1);
   edit.clarity = 40; edit.sharpen = 60; await check('detalle', null); delete edit.clarity; await check('otro detalle', 0);
+  edit.masks[1].tone.blur = 90; edit.masks[2].tone.clarity = 60; edit.mist = 40; await check('desenfoque por capas', 1); edit.masks[1].tone.blur = 50; await check('menos desenfoque', 1); edit.masks[1].tone.mix = { green: [30, 20, 10] }; await check('color en una capa', 1);
   edit.masks = structuredClone(edit.masks); edit.masks[2].strokes.pop(); await check('al deshacer', 2);
   delete edit.sharpen; degrees = 3; await check('girada', 2);
   frame = { ...size, kx: 0.002, ky: 0.001 }; await check('con perspectiva', null); edit.denoise = 20; edit.clarity = -30; await check('con perspectiva y detalle', 0);

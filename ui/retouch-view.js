@@ -13,7 +13,7 @@ import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill } from './sliders.js';
-import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, turned } from './develop.js';
+import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, inLayer, turned } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
@@ -30,10 +30,11 @@ async function find(what) {
   if (answer) own[what] = readMap(answer);
   refresh();
 }
-const mix = setupMix({ edit: () => edit, refresh: () => { changed(); refresh(); }, settle: () => settle() });
-const bend = setupCurve({ edit: () => edit, refresh: () => { changed(); refresh(); }, settle: () => settle() });
-/** Lo que mueven los controles de luz y color: la foto o la máscara elegida. */
-const target = (s) => (!['Luz', 'Color'].includes(s.group) ? edit : masks.current()?.tone ?? edit);
+/** Lo que se está ajustando: la capa elegida o toda la foto. */
+const own = () => masks.current()?.tone ?? edit, moved = () => { masks.touched(); changed(); refresh(); };
+const mix = setupMix({ edit: own, refresh: moved, settle: () => settle() });
+const bend = setupCurve({ edit: own, refresh: moved, settle: () => settle() });
+const target = (s) => (inLayer(s) ? own() : edit);
 
 const same = (a, b) => JSON.stringify(cleanEdit(a)) === JSON.stringify(cleanEdit(b));
 const refresh = () => { pending ??= requestAnimationFrame(() => { pending = null; draw(false); }); };
@@ -96,14 +97,14 @@ addEventListener('pointerdown', (e) => {
 const OPEN = 'retoque-secciones', kept = JSON.parse(localStorage.getItem(OPEN) ?? '{}');
 const SECTIONS = [...document.querySelectorAll('#r-adjust details')].map((box) => {
   const summary = box.querySelector('summary'), name = box.dataset.name;
-  const keys = { 'Por color': ['mix'], Curva: ['curve'] }[name] ?? SLIDERS.filter((s) => s.group === name).map((s) => s.key), on = () => (['Luz', 'Color'].includes(name) ? masks.current()?.tone ?? edit : edit);
-  const button = iconButton('undo', tr`Restablecer ${summary.textContent}`, (e) => { e.preventDefault(); for (const k of keys) delete on()[k]; sync(); settle(); });
+  const keys = { 'Por color': ['mix'], Curva: ['curve'] }[name] ?? SLIDERS.filter((s) => s.group === name).map((s) => s.key);
+  const button = iconButton('undo', tr`Restablecer ${summary.textContent}`, (e) => { e.preventDefault(); for (const k of keys) delete own()[k]; sync(); settle(); });
   const extra = Object.assign(el('span', 'extra')), more = MORE[name]?.();
   extra.append(button, ...(more ? [more] : []));
   summary.append(extra);
   if (name in kept) box.open = kept[name];
   box.addEventListener('toggle', () => { kept[name] = box.open; localStorage.setItem(OPEN, JSON.stringify(kept)); });
-  return () => { button.hidden = !keys.some((k) => on()[k]); };
+  return () => { button.hidden = !keys.some((k) => own()[k]); };
 });
 const changed = () => { for (const show of SECTIONS) show(); };
 
@@ -113,7 +114,8 @@ function sync() {
   mix.sync();
   bend.sync();
   spots.sync();
-  for (const id of ['r-by-color', 'r-bend', 'r-detail', 'r-effects', 'r-auto', 'r-pick']) $(id).hidden = !!masks.current();
+  for (const id of ['r-auto', 'r-pick']) $(id).hidden = !!masks.current();
+  for (const id of ['r-vignette', 'r-grain']) $(id).parentElement.hidden = !!masks.current();
   if (masks.current()) picking(false);
   $('r-adjust').hidden = !!cropping || spots.active(); $('r-frame').hidden = !cropping;
   $('r-tune').setAttribute('aria-pressed', !cropping && !spots.active()); $('r-crop-toggle').setAttribute('aria-pressed', !!cropping);

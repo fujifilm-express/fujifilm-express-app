@@ -27,9 +27,9 @@ test('la viñeta y el grano caen en el mismo sitio al ampliar una parte', () => 
 test('las curvas no invierten tonos ni con blancos y negros al máximo', () => {
   for (const whites of [-100, 100]) for (const blacks of [-100, 100]) for (const contrast of [-100, 0, 100]) for (const highlights of [-100, 100]) for (const t of toneTables({ whites, blacks, contrast, highlights, shadows: -highlights })) t.forEach((v, i) => assert.ok(!i || v >= t[i - 1] - 1e-4));
 });
-test('las máscaras solo llevan luz y color; los estilos, todo', () => {
-  const all = { whites: 10, vibrance: 20, clarity: 30, sharpen: 40, denoise: 50, vignette: -60, grain: 70 };
-  assert.deepEqual(cleanTone(all), { whites: 10, vibrance: 20 });
+test('las capas llevan todo menos la viñeta y el grano; los estilos, todo', () => {
+  const all = { whites: 10, vibrance: 20, clarity: 30, sharpen: 40, denoise: 50, blur: 60, mist: 30, vignette: -60, grain: 70, mix: { blue: [10, 0, 0] }, curve: [[0, 20], [255, 255]] }, { vignette, grain, ...own } = all;
+  assert.deepEqual(cleanTone(all), own);
   assert.deepEqual(portable(cleanEdit(all)), all);
   assert.equal(cleanEdit({ sharpen: -30, grain: 0 }), null);
 });

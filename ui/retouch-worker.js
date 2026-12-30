@@ -12,9 +12,7 @@ const DO = {
   source: (m) => { source = m.data; },
   warp: (m) => take(warp(source, ...m.at)).slice(),
   strip: (m) => { take(m.data); },
-  blur: (m) => blurred(m.luma, m.kind, m.w, m.h, m.long),
-  fine: (m) => { kept.fine = m.data; },
-  wide: (m) => { kept.wide = m.data; },
+  blur: (m) => blurred(m.from, m.kind, m.w, m.h, m.long),
   clear: () => { source = photo = null; kept = {}; paint.clear(); },
   draw(m) {
     if (m.maps) maps = m.maps;
@@ -23,6 +21,6 @@ const DO = {
   },
 };
 onmessage = ({ data: m }) => {
-  const data = DO[m.what](m);
+  const data = m.what in DO ? DO[m.what](m) : void (kept[m.what] = m.data); // lo demás son desenfoques ya hechos
   if (m.id) postMessage({ id: m.id, data }, data ? [data.buffer] : []);
 };

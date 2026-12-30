@@ -3,6 +3,7 @@
 use crate::{
     develop::{Edit, Place, Rgb, clean_tone, get, js_round, lively, tables},
     error::{Error, Result, err},
+    focus,
     recipe::num,
     segment::Map,
 };
@@ -122,7 +123,9 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
         if let Some(list) = m.get("zones").filter(|z| !z.is_null()) {
             for z in list.as_array().ok_or_else(bad)? {
                 let mut own = shape(z, &mut points)?;
-                if blank(&own) {
+                if z["invert"] == true {
+                    own.insert("invert".into(), json!(true));
+                } else if blank(&own) {
                     continue;
                 }
                 if z["less"] == true {
@@ -143,6 +146,12 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
         }
         if m["off"] == true {
             c.insert("off".into(), json!(true));
+        }
+        let name = m["name"].as_str().unwrap_or_default();
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = name.chars().take(40).collect::<String>();
+        if !name.is_empty() {
+            c.insert("name".into(), json!(name.trim_end()));
         }
         if let Some(a) = m.get("amount").filter(|a| !a.is_null()) {
             let a = limited(Some(a), 0., 1.)?;
@@ -191,33 +200,40 @@ enum Area {
         grid: Vec<f32>,
     },
 }
-struct Mask {
+pub(crate) struct Mask {
     area: Area,
-    /// Las demás zonas, en orden, y si restan.
-    zones: Vec<(Area, bool)>,
+    /// Las demás zonas, en orden: si restan y si van invertidas.
+    zones: Vec<(Area, bool, bool)>,
     invert: bool,
 }
 impl Mask {
-    fn new(m: &Value, w: f64, h: f64, maps: &Maps) -> Self {
+    pub(crate) fn new(m: &Value, w: f64, h: f64, maps: &Maps) -> Self {
         // Una zona automática sin nada encontrado no suma ni resta.
         let known = |z: &&Value| z["what"].as_str().is_none_or(|k| maps.contains_key(k));
         Self {
             area: Area::new(m, w, h, maps),
             zones: zones(m)
                 .filter(known)
-                .map(|z| (Area::new(z, w, h, maps), z["less"] == true))
+                .map(|z| {
+                    let area = Area::new(z, w, h, maps);
+                    (area, z["less"] == true, z["invert"] == true)
+                })
                 .collect(),
             invert: m["invert"] == true,
         }
     }
     /// Peso de 0 a 1 en un punto de la foto, sin contar el tono.
-    fn weight(&self, x: f64, y: f64) -> f64 {
-        let first = self.area.weight(x, y);
-        let v = self.zones.iter().fold(first, |v, (area, less)| {
+    pub(crate) fn weight(&self, x: f64, y: f64) -> f64 {
+        // Cada zona se invierte por su lado, antes de sumar o restar: así restar siempre quita.
+        let one = |area: &Area, invert: bool| {
             let w = area.weight(x, y);
+            if invert { 1. - w } else { w }
+        };
+        let first = one(&self.area, self.invert);
+        self.zones.iter().fold(first, |v, (area, less, invert)| {
+            let w = one(area, *invert);
             if *less { v * (1. - w) } else { v.max(w) }
-        });
-        if self.invert { 1. - v } else { v }
+        })
     }
 }
 impl Area {
@@ -350,7 +366,7 @@ fn brush(strokes: &Value, ax: f64, ay: f64, long: f64, map: Option<&Map>) -> Are
 }
 
 /// Cuánto entra un tono (0–255) en luces, medios o sombras.
-fn tone_weight(range: Option<&str>, l: f64) -> f64 {
+pub(crate) fn tone_weight(range: Option<&str>, l: f64) -> f64 {
     let lights = || smooth((l / 255. - 0.45) / 0.35);
     let darks = || 1. - smooth((l / 255. - 0.2) / 0.35);
     match range {
@@ -386,8 +402,18 @@ pub(crate) fn apply(
             continue;
         }
         let (mask, range) = (Mask::new(m, bw, bh, maps), m["range"].as_str());
-        let none = Edit::new();
-        let tone = m["tone"].as_object().unwrap_or(&none);
+        let Some(tone) = m["tone"].as_object() else {
+            continue;
+        };
+        if tone.keys().all(|k| focus::KEYS.contains(&k.as_str())) {
+            continue; // ya se ha hecho, antes que la luz
+        }
+        // Cada color va por su lado: se calcula la capa entera y luego se mezcla.
+        let full = tone.contains_key("mix").then(|| {
+            let mut full = img.part((0, 0, img.w, img.h));
+            full.tone(tone);
+            full.px
+        });
         let (t, sat) = (tables(tone), 1. + get(tone, "saturation") / 100.);
         let vib = get(tone, "vibrance") / 100.;
         let w = img.w;
@@ -404,6 +430,13 @@ pub(crate) fn apply(
                     let luma = |v: [f64; 3]| 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
                     let old = p.map(f64::from);
                     k *= amount * tone_weight(range, luma(old));
+                    if let Some(full) = &full {
+                        let n = (y * w + x) * 3;
+                        for c in 0..3 {
+                            p[c] = (old[c] + (f64::from(full[n + c]) - old[c]) * k + 0.5) as u8;
+                        }
+                        continue;
+                    }
                     let new: [f64; 3] = std::array::from_fn(|c| f64::from(t[c][p[c] as usize]));
                     let l = luma(new);
                     let sat = sat * lively(vib, new);
@@ -453,6 +486,22 @@ mod tests {
             let got = tone_weight(t[0].as_str(), t[1].as_f64().unwrap());
             assert!((got - t[2].as_f64().unwrap()).abs() < 0.002, "{t}: {got}");
         }
+    }
+    #[test]
+    fn a_layer_keeps_its_name_and_each_zone_its_side() {
+        let round = json!({ "type": "radial", "x": 0.5, "y": 0.5, "rx": 0.1, "ry": 0.1, "angle": 0, "feather": 0 });
+        let mut layer = round.clone();
+        layer["zones"] = json!([round]);
+        layer["zones"][0]["invert"] = json!(true);
+        layer["tone"] = json!({ "blur": 20, "curve": [[0, 30], [255, 255]], "grain": 40 });
+        layer["name"] = json!("  Cara   de Ana ");
+        let out = clean(Some(&json!([layer]))).unwrap();
+        assert_eq!(out[0]["name"], "Cara de Ana");
+        assert_eq!(out[0]["zones"][0]["invert"], true);
+        assert_eq!(
+            out[0]["tone"],
+            json!({ "blur": 20, "curve": [[0, 30], [255, 255]] })
+        );
     }
     #[test]
     fn hidden_and_faint_layers() {

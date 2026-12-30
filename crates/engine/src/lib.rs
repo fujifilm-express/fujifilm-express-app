@@ -9,6 +9,7 @@ pub mod develop;
 pub mod editors;
 pub mod error;
 pub mod exif;
+mod focus;
 mod heal;
 pub mod importer;
 pub mod layout;

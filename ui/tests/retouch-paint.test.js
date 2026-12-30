@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyDetail, applyEffects } from '../detail.js';
 import { applyTone } from '../develop.js';
-import { applyMasks, weigher } from '../masks.js';
+import { applyFocus } from '../focus.js';
+import { applyMasks, focusLayers, weigher } from '../masks.js';
 import { setupPace, setupPaint } from '../retouch-paint.js';
 
 const W = 90, H = 60, size = { w: W, h: H }, crop = { x: 4, y: 3, w: 70, h: 50 };
@@ -15,7 +16,7 @@ const start = () => ({ exposure: 0.3, saturation: 20, masks: [
   { type: 'brush', strokes: [stroke(0.1), stroke(0.5)], invert: true, tone: { temperature: 50 } },
 ] });
 /** La cuenta entera, sin nada guardado: copias nuevas de todo. */
-const direct = (edit, maps, degrees) => { const e = structuredClone(edit), d = photo.slice(); applyDetail(d, 4, crop.w, crop.h, W, e); applyTone(d, 4, e); applyMasks(d, size, degrees, size, crop, e.masks, null, structuredClone(maps)); return applyEffects(d, 4, crop, crop, W, e); };
+const direct = (edit, maps, degrees) => { const e = structuredClone(edit), d = photo.slice(); applyDetail(d, 4, crop.w, crop.h, W, e); applyFocus(d, 4, photo, crop.w, crop.h, W, focusLayers(e, size, degrees, size, crop, e.masks, structuredClone(maps))); applyTone(d, 4, e); applyMasks(d, size, degrees, size, crop, e.masks, null, structuredClone(maps)); return applyEffects(d, 4, crop, crop, W, e); };
 
 test('lo guardado da lo mismo que calcularlo todo, se cambie lo que se cambie', () => {
   const paint = setupPaint(), edit = start();
@@ -32,6 +33,8 @@ test('lo guardado da lo mismo que calcularlo todo, se cambie lo que se cambie', 
   edit.clarity = 40; check('claridad', 2); check('claridad sin elegir', null);
   edit.clarity = -30; edit.grain = 50; check('otra claridad y grano', 2);
   edit.vignette = -40; delete edit.clarity; check('viñeta sin claridad', 2); edit.clarity = 20;
+  edit.masks[2].tone.blur = 70; check('desenfoque en una capa', 2); edit.masks[1].tone.mist = 60; check('neblina en otra', 2); edit.masks[1].tone.sharpen = 50; check('nitidez en otra', 1);
+  edit.blur = 30; check('desenfoque de toda la foto', 1); edit.masks[2].tone.curve = [[0, 40], [255, 230]]; check('curva en una capa', 2); edit.masks[0].tone.mix = { red: [50, 40, -20] }; check('color en una capa', 0);
   degrees = 3; check('girada', 2);
   maps = { sky: { ...map(), v: map().v.reverse() } }; turn++; check('otra foto', 1);
   edit.masks.shift(); check('borrada', 1); check('ninguna elegida', null);

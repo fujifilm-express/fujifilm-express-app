@@ -1,8 +1,12 @@
 // Detalle (claridad, nitidez y ruido) y efectos (viñeta y grano). crates/engine/src/detail.rs hace las mismas cuentas al exportar.
 // Los tamaños van en partes del lado largo de la foto entera: así la vista previa y el JPEG se parecen a cualquier tamaño.
 const FINE = 0.0004, WIDE = 0.012, GRAINS = 2000;
+/** Los desenfoques en color: los niveles del control, cada uno el doble del anterior, y el resplandor de la neblina. */
+export const LEVELS = ['soft0', 'soft1', 'soft2', 'soft3', 'soft4'], GLOW = 'glow';
+const SIGMA = { fine: FINE, wide: WIDE, soft0: 0.001, soft1: 0.002, soft2: 0.004, soft3: 0.008, soft4: 0.016, glow: 0.03 };
+export const inColor = (kind) => kind === GLOW || LEVELS.includes(kind);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
+export const smooth = (t) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
 
 export const hasDetail = (e) => !!(e.clarity || e.sharpen || e.denoise);
 export const hasEffects = (e) => !!(e.vignette || e.grain);
@@ -54,9 +58,24 @@ export function blur(src, w, h, sigma) {
   }
   return big;
 }
-/** Los desenfoques que hacen falta para un detalle, y el de cada uno. Solo dependen de la foto. */
-export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity ? ['wide'] : [])];
-export const blurred = (luma, kind, w, h, long) => blur(luma, w, h, long * (kind === 'fine' ? FINE : WIDE));
+/** Los desenfoques que hacen falta para un ajuste, y el de cada uno. Solo dependen de la foto. */
+export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity ? ['wide'] : []), ...LEVELS.slice(0, Math.ceil((e.blur ?? 0) / 100 * LEVELS.length)), ...(e.mist ? [GLOW] : [])];
+/** Un desenfoque: de la luz de la foto o, los que van en color, de sus píxeles, y entonces da tres valores por punto. */
+export function blurred(from, kind, w, h, long, channels = 4) {
+  if (!inColor(kind)) return blur(from, w, h, long * SIGMA[kind]);
+  const out = new Uint8ClampedArray(w * h * 3), one = new Float32Array(w * h);
+  for (let c = 0; c < 3; c++) {
+    for (let n = 0, i = c; n < one.length; n++, i += channels) one[n] = from[i];
+    const soft = blur(one, w, h, long * SIGMA[kind]);
+    for (let n = 0, i = c; n < one.length; n++, i += 3) out[i] = soft[n];
+  }
+  return out;
+}
+/** Lo que suman nitidez, ruido y claridad en un punto: `near` y `far`, lo que se aparta de su desenfoque fino y del ancho (`wide`). */
+export function delta(near, far, wide, S, N, C, T) {
+  const a = near < 0 ? -near : near, q = near * near / (T * T), m = wide / 127.5 - 1, m2 = m * m; // lo pequeño es ruido; lo grande, un borde
+  return S * near * a / (a + 2) - N * near / (1 + q * q) + C * far / (1 + (far < 0 ? -far : far) / 60) * (1 - m2 * m2);
+}
 /** Aplica el detalle, en el mismo búfer. `long` es el lado largo de la foto entera a esta escala; `kept` guarda los desenfoques de estos píxeles. */
 export function applyDetail(data, channels, w, h, long, e, kept = {}) {
   const px = new Uint8Array(data.buffer, data.byteOffset, data.length), S = (e.sharpen ?? 0) / 100 * 1.6, N = (e.denoise ?? 0) / 100, C = (e.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
@@ -64,12 +83,7 @@ export function applyDetail(data, channels, w, h, long, e, kept = {}) {
   const [A, B] = ['fine', 'wide'].map((k) => (blursFor(e, long).includes(k) ? kept[k] ??= blurred(L, k, w, h, long) : null));
   if (!A && !B) return data;
   for (let n = 0, i = 0; n < L.length; n++, i += channels) {
-    let d = 0;
-    if (A) {
-      const v = L[n] - A[n], a = v < 0 ? -v : v, q = v * v / (T * T);
-      d = S * v * a / (a + 2) - N * v / (1 + q * q); // lo pequeño es ruido; lo grande, un borde
-    }
-    if (B) { const v = L[n] - B[n], m = B[n] / 127.5 - 1, m2 = m * m; d += C * v / (1 + (v < 0 ? -v : v) / 60) * (1 - m2 * m2); }
+    const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T);
     for (let c = i; c < i + 3; c++) { const v = px[c] + d + 0.5; px[c] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
   }
   return data;
