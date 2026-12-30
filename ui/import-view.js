@@ -17,10 +17,18 @@ export function remaining(samples, total) {
   return s < 60 ? tr('Queda menos de un minuto') : tr`Quedan unos ${Math.ceil(s / 60)} min`;
 }
 
+// Con qué se buscó: si los campos cambian mientras busca, lo encontrado ya no vale.
+const FIELDS = ['i-source', 'i-dest', 'i-backup'];
+let asked = null;
+const moved = () => !!asked && FIELDS.some((id, i) => $(id).value !== asked[i]);
+
 const label = (c) => (c.camera ? tr`${c.name} (por cable)` : c.path);
 /** Lo encontrado vale para el origen y el destino con los que se buscó. */
 function stale() {
   if ($('i-days').hidden) return;
+  outdated();
+}
+function outdated() {
   $('i-days').hidden = $('i-start').hidden = $('i-more').hidden = true;
   message(tr('Has cambiado el origen o el destino: pulsa Buscar fotos.'));
 }
@@ -97,6 +105,9 @@ function count() {
 function draw(s) {
   const busy = s.phase === 'reading' || s.phase === 'copying';
   $('i-read').disabled = busy;
+  // Al copiar, los campos dicen adónde va: no se pueden cambiar.
+  for (const x of $('i-form').querySelectorAll('input, [data-pick]')) x.disabled = s.phase === 'copying';
+  for (const x of $('i-cards').querySelectorAll('button')) x.disabled = s.phase === 'copying';
   $('i-days').hidden = $('i-start').hidden = s.phase !== 'ready';
   if (s.phase !== 'ready') $('i-more').hidden = true;
   $('i-see').hidden = s.phase !== 'done' || !s.copied;
@@ -107,7 +118,7 @@ function draw(s) {
     pace = [...pace.filter((x) => at - x.at < SPAN && x.bytes <= s.bytes), { at, bytes: s.bytes }];
     message([tr`Copiando y verificando: ${s.done} de ${s.total} archivos, ${size(s.bytes)} de ${size(s.totalBytes)}`, remaining(pace, s.totalBytes)].filter(Boolean).join('. '));
   } else pace = [];
-  if (s.phase === 'ready') drawDays(s);
+  if (s.phase === 'ready') { drawDays(s); if (moved()) outdated(); }
   if (s.phase === 'failed') message(s.error, true);
   if (s.phase === 'done') {
     const lines = [`${plural(s.copied, tr('archivo copiado y verificado'), tr('archivos copiados y verificados'))}.`];
@@ -154,6 +165,7 @@ export function setupImport(options) {
     }
   });
   $('i-form').onsubmit = action(async () => {
+    asked = FIELDS.map((id) => $(id).value);
     localStorage.setItem('import-dest', $('i-dest').value);
     localStorage.setItem('import-backup', $('i-backup').value);
     message('');
