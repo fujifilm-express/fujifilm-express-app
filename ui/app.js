@@ -6,7 +6,7 @@ import { setupUpdate } from './update-view.js';
 import { buildRecipe, defaults, parseRecipeText } from './options.js';
 import { settingRows, drawSettings, slotName as nameOfSlot, fillForm, readForm, syncForm } from './recipe-view.js';
 import { setupPhone } from './phone-view.js';
-import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf } from './filter.js';
+import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf, versionsOf, outLabel } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { openRetouch, useLooks } from './retouch-view.js';
 import { portable } from './develop.js';
@@ -90,7 +90,7 @@ function options(id, values) {
   if ($(id).selectedIndex < 0) $(id).value = '';
 }
 
-const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-from', 'f-to'];
+const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out', 'f-from', 'f-to'];
 const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.recipe, version: state.version, warn: $('f-warn').checked, ...Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()])) });
 const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
 const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
@@ -317,6 +317,7 @@ function drawLoupe() {
   $('l-before').disabled = !state.shown[state.current - 1];
   $('l-after').disabled = !state.shown[state.current + 1];
   $('l-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : tr('Sin fecha');
+  $('l-out').textContent = outLabel(p);
   $('l-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('l-warn').textContent = [...p.warnings, p.reducedRange && tr`Hecha en ${p.reducedRange}: con ISO ${p.iso} la cámara no llega a ${r.settings.dynamicRange}`].filter(Boolean).join(' · ');
   $('l-stars').replaceChildren(...[1, 2, 3, 4, 5, -1].map((n) => {
@@ -554,10 +555,12 @@ function openExport(photos) {
 $('l-export').onclick = inLoupe((p) => openExport([p]));
 $('sel-export').onclick = () => openExport(state.shown.filter((p) => state.selected.has(p.id)));
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
-const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }) });
+const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }).then((r) => { fresh = false; return r; }) });
+let fresh = true; // falso si un lienzo ha exportado fotos y la galería aún no lo sabe
+$('canvas').addEventListener('close', guard(async () => { if (fresh) return; fresh = true; await load(); }));
 $('l-canvas').onclick = inLoupe((p) => openLayout([p]));
 $('sel-canvas').onclick = () => openLayout(state.shown.filter((p) => state.selected.has(p.id)));
-const layouts = setupLayouts({ api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
+const layouts = setupLayouts({ api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, done: load, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
 const SECTIONS = { photos: document.querySelector('main'), camera: $('cam'), layouts: $('layouts') };
 const PANES = {
   importer: () => importing.open(),
@@ -605,6 +608,7 @@ $('x-form').onsubmit = async (e) => {
   }
   $('x-start').disabled = false;
   $('x-folder').hidden = !done;
+  if (done) load().catch((err) => say(err.message)); // ya constan como exportadas
   $('x-status').textContent = errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
 };
 const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').value = dest; await openFolder(dest); }),
@@ -664,7 +668,7 @@ $('e-delete').onclick = editorAction(async () => {
   await load();
 });
 
-for (const id of ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
+for (const id of ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
 let typing;
 $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
 $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {

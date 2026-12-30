@@ -134,6 +134,9 @@ impl Layout {
                 && i.y + i.h as i64 + r > 0
         })
     }
+    pub fn photos_on(&self, page: usize) -> impl Iterator<Item = &str> {
+        self.on_page(page).filter_map(|i| i.photo.as_deref())
+    }
     pub fn blank(&self) -> Rgb {
         canvas::plain(self.w, self.h, self.background)
     }

@@ -4,7 +4,7 @@ import { dayLabel } from './filter.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
-const SELECTS = ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format'];
+const SELECTS = ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out'];
 
 /** `extra`: filtros puestos en la barra lateral, como { text, clear }. */
 export function drawActive(extra, redraw) {

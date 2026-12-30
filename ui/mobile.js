@@ -2,7 +2,7 @@ import { askText } from './ask.js';
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { setupIcons } from './icons.js';
 import { defaults, parseRecipeText } from './options.js';
-import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf } from './filter.js';
+import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf, outLabel } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
@@ -91,7 +91,7 @@ function choices(id, all, rows) {
 /** Las fotos seguidas van juntas, salvo al elegir fotos: ahí hay que verlas todas. */
 function group() { state.series = $('f-series').checked && !picked ? seriesOf(state.shown) : new Map(); }
 const cellOf = (id) => document.querySelector(`.cell[data-id="${state.series.get(id)?.[0].id ?? id}"]`);
-const FILTERS = ['f-text', 'f-rating', 'f-album', 'f-tag', 'f-recipe'];
+const FILTERS = ['f-text', 'f-rating', 'f-out', 'f-album', 'f-tag', 'f-recipe'];
 // Con miles de fotos, cada miniatura nace vacía y se rellena al acercarse a la vista.
 const fills = new WeakMap(), near = new IntersectionObserver((list) => {
   for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); fills.get(e.target)(); }
@@ -224,6 +224,7 @@ function drawViewer() {
   for (const n of [1, -1]) if (state.shown[state.current + n]) new Image().src = src(state.shown[state.current + n], 'large');
   $('v-name').textContent = tr`${p.name} · ${state.current + 1} de ${state.shown.length}`;
   $('v-date').textContent = p.taken ? `${dayLabel(dayOf(p))}, ${timeOf(p)}` : tr('Sin fecha');
+  $('v-out').textContent = outLabel(p);
   $('v-exif').textContent = [p.lens, p.focal && `${p.focal} mm`, p.aperture && `f/${p.aperture}`, p.shutter && `${p.shutter} s`, p.iso && `ISO ${p.iso}`].filter(Boolean).join(' · ');
   $('v-warn').textContent = p.warnings.join(' · ');
   $('v-recipe').textContent = r?.name ?? tr('Sin datos de receta');
@@ -405,6 +406,7 @@ async function makeCanvas(items, canvas) {
   const make = { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), canvas };
   const url = `/canvas?v=${items.map((i) => i.photo.version).join()}&make=${encodeURIComponent(JSON.stringify(make))}`;
   await request(url, undefined, (r) => r.blob());
+  load().catch(() => {}); // ya constan como exportadas
   if (!$('canvas').open) return { message: '' };
   $('k-img').src = $('k-download').href = url; // la dirección real, no un blob: así funciona «Guardar en Fotos»
   $('k-download').download = `${items[0].photo.name}${items.length > 1 ? tr`_${items.length}fotos` : ''}_${canvas.w}x${canvas.h}.jpg`;
@@ -463,6 +465,7 @@ async function makePages({ id, name, doc, photo }) {
     $('g-pages').append(box);
     made++;
   }
+  if (made) load().catch(() => {});
   $('g-status').textContent = [failed.length || total > 1 ? tr`${made} de ${plural(total, tr('página lista'), tr('páginas listas'))}.` : '', ...failed].filter(Boolean).join(' ');
 }
 $('g-close').onclick = () => $('ready').close();

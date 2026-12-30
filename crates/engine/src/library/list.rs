@@ -171,6 +171,10 @@ impl Library {
         let edits: HashMap<String, String> = pairs(&db, "SELECT photo, settings FROM edits")?
             .into_iter()
             .collect();
+        let out: HashMap<String, i64> = db
+            .prepare("SELECT photo, at FROM outputs")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
         let collections = collection::albums(&db)?;
         drop(db);
 
@@ -273,6 +277,24 @@ impl Library {
                 "edit": edit.and_then(|e| serde_json::from_str::<Value>(e).ok()), "albums": albums.remove(&p.id).unwrap_or_default(), "tags": tags.remove(&p.id).unwrap_or_default(),
                 "reducedRange": reduced, "rating": p.rating.unwrap_or(0), "ratingPending": p.raf && p.rating.is_some() && p.rating != p.exported,
             }));
+        }
+        // Exportar una versión cuenta para todo el disparo: vale la fecha más reciente de todas.
+        let shot = |p: &Value| {
+            p["of"]
+                .as_str()
+                .or(p["id"].as_str())
+                .unwrap_or("")
+                .to_owned()
+        };
+        let mut last: HashMap<String, i64> = HashMap::new();
+        for p in &photos {
+            if let Some(at) = p["id"].as_str().and_then(|id| out.get(id)) {
+                let seen = last.entry(shot(p)).or_insert(*at);
+                *seen = (*seen).max(*at);
+            }
+        }
+        for p in &mut photos {
+            p["out"] = json!(last.get(&shot(p)));
         }
         groups.sort_by_key(|g| std::cmp::Reverse(g.count));
         // Dos recetas sin nombre pueden coincidir en simulación y WB: aclara la diferencia.

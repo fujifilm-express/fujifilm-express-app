@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf } from '../filter.js';
+import { matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf, outLabel } from '../filter.js';
 
 const photo = (o) => ({ id: 'x', name: 'DSCF0001', folder: '2026/2026-11-28', taken: '2026:11:28 16:42:00', lens: 'XF35', camera: 'X-T4', iso: 160, rating: 0, warnings: [], recipe: 'r', albums: [], tags: [], ...o });
 const ctx = { recipes: new Map([['r', { id: 'r', name: 'Verano', settings: { simulation: 'Acros+R' } }]]),
@@ -66,4 +66,13 @@ test('las versiones siguen a su original en los dos sentidos', () => {
   const all = versionsOf(list);
   assert.deepEqual([...all.keys()].sort(), ['a', 'v1', 'v2']);
   assert.equal(ids(all.get('v1')), 'a v1 v2');
+});
+test('exportadas: por filtro, en un álbum automático y con su fecha', () => {
+  const out = photo({ out: new Date(2026, 11, 30, 23, 30).getTime() }), fresh = photo({ out: null });
+  assert.ok(matches(out, { out: 'yes' }, ctx) && !matches(fresh, { out: 'yes' }, ctx));
+  assert.ok(matches(fresh, { out: 'no' }, ctx) && !matches(out, { out: 'no' }, ctx));
+  const albums = new Map([[3, { id: 3, name: 'Por publicar', rule: { rating: '4', out: 'no' } }]]);
+  assert.ok(matches({ ...fresh, rating: 5 }, { album: 3 }, { ...ctx, albums }) && !matches({ ...out, rating: 5 }, { album: 3 }, { ...ctx, albums }));
+  assert.match(outLabel(out), /30/);
+  assert.equal(outLabel(fresh), '');
 });

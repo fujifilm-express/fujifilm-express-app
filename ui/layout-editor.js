@@ -2,7 +2,7 @@
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
-import { dayOf, matches, shortDay, sortByDate, timeOf } from './filter.js';
+import { dayOf, matches, outLabel, shortDay, sortByDate, timeOf } from './filter.js';
 import { iconButton } from './icons.js';
 import { openCalendar } from './collection-view.js';
 import { paint } from './layouts-view.js';
@@ -238,7 +238,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   let day = null, found = [], loaded = 0;
   function sought(withDay = true, format = $('y-format').value) {
     const album = $('y-album').value, only = withDay ? day : null;
-    const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : { format }) };
+    const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : format === 'fresh' ? { format: 'JPG', out: 'no' } : { format }) };
     const ctx = context();
     return sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, ctx)), false);
   }
@@ -247,7 +247,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
   function thumb(p) {
     const b = el('button'), img = Object.assign(new Image(), { loading: 'lazy', alt: p.name, src: src(p, 'thumb'), draggable: false });
-    b.title = [p.name, p.formats.join(' + '), p.edited && tr('editada'), timeOf(p)].filter(Boolean).join(' · '); b.dataset.id = p.id;
+    b.title = [p.name, p.formats.join(' + '), p.edited && tr('editada'), timeOf(p), outLabel(p)].filter(Boolean).join(' · '); b.dataset.id = p.id;
     b.append(img);
     // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
     // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.

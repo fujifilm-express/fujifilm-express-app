@@ -250,9 +250,9 @@ impl Library {
                 stem
             }
         };
-        Ok(
-            json!({ "name": self.publish(&folder, &file(&stem, page), &data, &b["lot"])?, "stem": stem }),
-        )
+        let name = self.publish(&folder, &file(&stem, page), &data, &b["lot"])?;
+        self.mark_out(layout.photos_on(page))?;
+        Ok(json!({ "name": name, "stem": stem }))
     }
 }
 

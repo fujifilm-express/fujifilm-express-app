@@ -340,3 +340,57 @@ fn a_photo_without_sky_ignores_its_sky_mask() {
     masked["masks"] = json!([{ "type": "auto", "what": "sky", "invert": true, "strokes": [], "tone": { "exposure": 1 } }]);
     assert!(draw(&plain) == draw(&masked));
 }
+#[test]
+fn a_photo_knows_when_it_went_out() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    for n in 1..=4 {
+        photo(&root.join(format!("{n}.jpg")), n);
+    }
+    let v = scan(&app, &root);
+    let id = |n: usize| {
+        let name = json!(n.to_string());
+        let all = v["photos"].as_array().unwrap();
+        all.iter().find(|p| p["name"] == name).unwrap()["id"].clone()
+    };
+    let gone = || {
+        let v = scan(&app, &root);
+        let mut names: Vec<String> = v["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["out"].is_i64())
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names.concat()
+    };
+    assert_eq!(gone(), "");
+    let post = |path: &str, mut b: Value| {
+        b["dest"] = json!(out);
+        b["root"] = json!(root);
+        call(&app, "POST", path, b)
+    };
+    assert_eq!(post("/api/export-jpeg", json!({ "id": id(1) })).0, 200);
+    assert_eq!(gone(), "1");
+    // Una exportación que falla no cuenta.
+    assert_eq!(
+        post("/api/export-jpeg", json!({ "id": id(2), "quality": 5 })).0,
+        400
+    );
+    assert_eq!(gone(), "1");
+    // De un layout, solo las fotos de la página que sale.
+    let item = |n: usize, x: i64| json!({ "photo": id(n), "x": x, "y": 0, "w": 300, "h": 300, "fx": 0.5, "fy": 0.5, "zoom": 1 });
+    let doc = json!({ "w": 400, "h": 500, "pages": 2, "background": "#ffffff", "items": [item(3, 10), item(4, 450)] });
+    let made = call(
+        &app,
+        "POST",
+        "/api/layouts",
+        json!({ "name": "L", "doc": doc }),
+    );
+    assert_eq!(made.0, 200, "{}", made.1);
+    let page = json!({ "id": made.1["id"], "page": 1 });
+    let r = post("/api/export-layout", page);
+    assert_eq!(r.0, 200, "{}", r.1);
+    assert_eq!(gone(), "14");
+}

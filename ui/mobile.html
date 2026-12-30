@@ -30,7 +30,7 @@
       <p id="y-info"><span id="y-hint"></span> <span id="y-status" role="status"></span></p>
       <div id="y-tabs"><button data-part="tray">Fotos</button><button data-part="frame">Marco</button><button data-part="page">Página</button></div>
       <div id="y-parts">
-        <div data-part="tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="JPG">JPEG</option><option value="">Todas</option><option value="RAF">RAF</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span></div><div id="y-photos"></div></div>
+        <div data-part="tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="JPG">JPEG</option><option value="">Todas</option><option value="RAF">RAF</option><option value="fresh">Sin exportar</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span></div><div id="y-photos"></div></div>
         <div data-part="frame"><p id="y-no-frame" class="dim">Toca un marco para cambiarlo.</p>
           <section id="y-frame"><h2 id="y-frame-title"></h2><div id="y-type" hidden></div>
           <label class="slider">Tamaño <output id="y-zoom-value"></output><input id="y-zoom" type="range" min="0.1" max="4" step="0.01"></label>
@@ -58,7 +58,7 @@
   <div id="v-stage"><img id="v-img" alt=""></div>
   <div id="v-details" hidden>
     <button id="v-canvas" class="main">Lienzo</button>
-    <p id="v-date"></p><p id="v-exif"></p><p id="v-warn"></p>
+    <p id="v-date"></p><p id="v-out"></p><p id="v-exif"></p><p id="v-warn"></p>
     <h3>Álbumes</h3><div id="v-albums" class="chips"></div><select id="v-album" aria-label="Añadir a un álbum"></select>
     <h3>Etiquetas</h3><div id="v-tags" class="chips"></div>
     <form id="v-tag"><input id="v-tag-name" maxlength="80" list="tag-names" aria-label="Nueva etiqueta" placeholder="Etiqueta…"><button aria-label="Añadir etiqueta">+</button></form><datalist id="tag-names"></datalist>
@@ -73,6 +73,7 @@
 <dialog id="filters">
   <div class="bar"><button type="button" id="f-close" class="leave" aria-label="Volver" data-icon="left"></button><h2>Filtros</h2></div>
   <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
+  <label>Exportación<select id="f-out"><option value="">Todas</option><option value="no">Sin exportar</option><option value="yes">Ya exportadas</option></select></label>
   <label>Álbum<select id="f-album"></select></label>
   <label>Etiqueta<select id="f-tag"></select></label>
   <label>Receta<select id="f-recipe"></select></label>

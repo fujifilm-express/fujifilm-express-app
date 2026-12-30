@@ -15,12 +15,31 @@ use std::{
 };
 
 pub const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS exports (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, lot TEXT NOT NULL);";
+    id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, lot TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS outputs (
+    photo TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, at INTEGER NOT NULL);";
 /// JPEG que se recuerdan y tandas que se enseñan.
 const KEPT: i64 = 400;
 const SHOWN: usize = 60;
 
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
 impl Library {
+    /// Apunta cuándo se exportó cada foto, sola o dentro de un lienzo o un layout, para poder filtrarlas.
+    pub fn mark_out<'a>(&self, photos: impl IntoIterator<Item = &'a str>) -> Result<()> {
+        let (db, at) = (self.db(), now());
+        for id in photos {
+            db.execute(
+                "INSERT INTO outputs SELECT id, ?2 FROM photos WHERE id = ?1 ON CONFLICT DO UPDATE SET at = ?2",
+                params![id, at],
+            )?;
+        }
+        Ok(())
+    }
     /// Guarda un JPEG con un nombre libre y lo apunta. Los que llevan el mismo `lot` se enseñan juntos, como un carrusel.
     pub(super) fn publish(
         &self,
@@ -31,9 +50,7 @@ impl Library {
     ) -> Result<String> {
         let name = write_new(folder, stem, data)?;
         let file = paths::show(&folder.join(&name));
-        let at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as i64);
+        let at = now();
         let lot = lot
             .as_str()
             .filter(|l| !l.is_empty() && l.len() <= 40)
