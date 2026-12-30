@@ -127,6 +127,9 @@ impl Library {
                 Err(e) => me.scan_state().errors.push(e.message),
                 _ => {}
             }
+            if let Err(e) = me.check_developed() {
+                me.scan_state().errors.push(e.message);
+            }
         });
         Ok(json!({ "root": paths::show(&root) }))
     }
@@ -223,6 +226,20 @@ impl Library {
         }
         tx.commit()?;
         Ok(changed.into_inner())
+    }
+
+    /// Lee un JPEG suelto, que no tiene por qué estar en la colección.
+    pub(super) fn index_jpeg(&self, file: &Path) -> Result<()> {
+        let m = fs::metadata(file)?;
+        let name = paths::show(file);
+        let p = Found {
+            stem: paths::show(&file.with_extension("")),
+            file: name.clone(),
+            raf: None,
+            jpg: Some(name),
+            xmp: None,
+        };
+        self.index(&p, m.len() as i64, mtime_ms(&m), 0)
     }
 
     fn index(&self, p: &Found, size: i64, mtime: f64, jpg_at: i64) -> Result<()> {

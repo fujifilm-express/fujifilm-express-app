@@ -185,6 +185,8 @@ fn edited_photos_join_the_gallery_with_the_recipe_of_their_original() {
     assert_eq!((&e["edited"], &o["edited"]), (&json!(true), &json!(false)));
     assert!(o["recipe"].is_string());
     assert_eq!(e["recipe"], o["recipe"]);
+    assert_eq!((&e["kind"], &e["of"]), (&json!("edited"), &o["id"]));
+    assert_eq!((&o["kind"], &o["of"]), (&json!(null), &json!(null)));
     // Al volver a leer la colección siguen ahí; si la carpeta desaparece, no se pierde lo anotado.
     call(
         &app,
@@ -258,4 +260,79 @@ fn capture_one_exports_are_suggested_next_to_the_collection() {
     let (code, e) = call(&app, "POST", "/api/edited", json!({ "path": d.path() }));
     assert_eq!(code, 400);
     assert!(e["error"].as_str().unwrap().contains("toda tu colección"));
+}
+
+#[test]
+fn an_edited_photo_finds_its_original_by_time_and_name() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("editadas"));
+    let at = |name: &str, taken: &str| {
+        put(
+            name.as_ref(),
+            &quadrants(Some(&exif(taken, 640, 1, &vec![]))),
+        );
+    };
+    let (one, two) = ("2026:11:28 10:00:00", "2026:11:28 10:00:09");
+    let path = |p: &Path, n: &str| p.join(n).to_str().unwrap().to_owned();
+    at(&path(&root, "DSCF1.jpg"), one);
+    at(&path(&root, "DSCF12.jpg"), one);
+    at(&path(&out, "DSCF1 1.jpg"), one);
+    at(&path(&out, "DSCF12-2.jpg"), one);
+    at(&path(&out, "DSCF123.jpg"), one);
+    at(&path(&out, "DSCF1-tarde.jpg"), two);
+    scan(&app, &root);
+    call(&app, "POST", "/api/edited", json!({ "path": out }));
+    let v = scan(&app, &root);
+    let id = |n: &str| find(&v, n).unwrap()["id"].clone();
+    let of = |n: &str| find(&v, n).unwrap()["of"].clone();
+    assert_eq!(of("DSCF1 1"), id("DSCF1"));
+    assert_eq!(of("DSCF12-2"), id("DSCF12"));
+    assert_eq!(of("DSCF123"), json!(null), "es otro número");
+    assert_eq!(of("DSCF1-tarde"), json!(null), "es otra hora");
+}
+
+#[test]
+fn developed_photos_stay_beside_their_original() {
+    let (d, app) = setup();
+    let (root, other, out) = (
+        d.path().join("fotos"),
+        d.path().join("otras"),
+        d.path().join("exportadas"),
+    );
+    let full = exif("2026:11:28 10:00:00", 640, 1, &classic_chrome());
+    put(&root.join("DSCF1.RAF"), &raf(&quadrants(Some(&full))));
+    photo(&other.join("x.jpg"), 1);
+    let id = find(&scan(&app, &root), "DSCF1").unwrap()["id"].clone();
+    let file = out.join("DSCF1_Velvia.jpg");
+    put(&file, &quadrants(Some(&full)));
+    let new = app.lib.adopt(&file, id.as_str().unwrap()).unwrap();
+    let v = scan(&app, &root);
+    let p = find(&v, "DSCF1_Velvia").unwrap();
+    assert_eq!((&p["id"], &p["of"]), (&json!(new), &id));
+    assert_eq!(
+        (&p["kind"], &p["edited"]),
+        (&json!("developed"), &json!(true))
+    );
+    call(&app, "POST", "/api/rate", json!({ "id": new, "rating": 4 }));
+    // Solo sale con su colección.
+    assert!(find(&scan(&app, &other), "DSCF1_Velvia").is_none());
+    // Si la carpeta de lo exportado es también la del editor, no se repite.
+    call(&app, "POST", "/api/edited", json!({ "path": out }));
+    let v = scan(&app, &root);
+    assert_eq!(v["photos"].as_array().unwrap().len(), 2);
+    assert_eq!(find(&v, "DSCF1_Velvia").unwrap()["kind"], "developed");
+    call(&app, "POST", "/api/edited", json!({ "path": "" }));
+    // Con el disco desconectado se oculta, y al volver conserva sus estrellas.
+    let away = d.path().join("fuera");
+    fs::rename(&out, &away).unwrap();
+    assert!(find(&scan(&app, &root), "DSCF1_Velvia").is_none());
+    fs::rename(&away, &out).unwrap();
+    assert_eq!(
+        find(&scan(&app, &root), "DSCF1_Velvia").unwrap()["rating"],
+        4
+    );
+    // Sin el original sigue en la biblioteca.
+    fs::remove_file(root.join("DSCF1.RAF")).unwrap();
+    let v = scan(&app, &root);
+    assert_eq!(find(&v, "DSCF1_Velvia").unwrap()["of"], json!(null));
 }

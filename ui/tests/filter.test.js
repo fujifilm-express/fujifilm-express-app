@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, sortByDate, calendarMonths, seriesOf, coverOf } from '../filter.js';
+import { matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf } from '../filter.js';
 
 const photo = (o) => ({ id: 'x', name: 'DSCF0001', folder: '2026/2026-11-28', taken: '2026:11:28 16:42:00', lens: 'XF35', camera: 'X-T4', iso: 160, rating: 0, warnings: [], recipe: 'r', albums: [], tags: [], ...o });
 const ctx = { recipes: new Map([['r', { id: 'r', name: 'Verano', settings: { simulation: 'Acros+R' } }]]),
@@ -52,4 +52,18 @@ test('formato: una pareja RAF + JPEG cuenta en los dos', () => {
   const both = photo({ formats: ['RAF', 'JPG'] }), raw = photo({ formats: ['RAF'] });
   assert.deepEqual([both, raw].map((p) => [matches(p, { format: 'RAF' }, ctx), matches(p, { format: 'JPG' }, ctx)]), [[true, true], [true, false]]);
   assert.ok(matches(raw, { format: '' }, ctx));
+});
+
+test('las versiones siguen a su original en los dos sentidos', () => {
+  const t = '2026:11:28 10:00:00', list = [
+    photo({ id: 'v2', name: 'DSCF1-Editar', taken: t, edited: true, of: 'a' }), photo({ id: 'b', name: 'DSCF2', taken: t }),
+    photo({ id: 'a', name: 'DSCF1', taken: t }), photo({ id: 'v1', name: 'DSCF1 Velvia', taken: '2026:11:28 11:00:00', edited: true, of: 'a' }),
+    photo({ id: 'x', name: 'Suelta', taken: t, edited: true, of: 'no está' }),
+  ];
+  const ids = (l) => l.map((p) => p.id).join(' ');
+  assert.equal(ids(sortByDate(list, true)), 'a v1 v2 b x');
+  assert.equal(ids(sortByDate(list, false)), 'x b a v1 v2');
+  const all = versionsOf(list);
+  assert.deepEqual([...all.keys()].sort(), ['a', 'v1', 'v2']);
+  assert.equal(ids(all.get('v1')), 'a v1 v2');
 });

@@ -2,7 +2,7 @@
 use super::{
     Library, column, edited_folder, pairs,
     slots::{Slot, slot_list},
-    under, version,
+    under, version, versions,
 };
 use crate::{
     collection,
@@ -11,6 +11,7 @@ use crate::{
     recipe::{self, Recipe},
     util::sha,
 };
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -37,8 +38,8 @@ struct Row {
     signature: Option<String>,
     rating: Option<i64>,
     exported: Option<i64>,
-    /// La ha dejado un editor en su carpeta.
-    edited: bool,
+    /// Es la versión de otra: `developed` si la reveló la cámara y `edited` si la dejó un editor en su carpeta.
+    kind: Option<&'static str>,
 }
 const COLUMNS: &str = "id, stem, raf IS NOT NULL, jpg IS NOT NULL, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, rating, exported, jpg_at";
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
@@ -62,7 +63,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         rating: r.get(16)?,
         exported: r.get(17)?,
         jpg_at: r.get(18)?,
-        edited: false,
+        kind: None,
     })
 }
 
@@ -122,15 +123,33 @@ impl Library {
         if let (Some(folder), Some(r)) = (&edited, root) {
             if let Some(folder) = paths::within(folder, r) {
                 for p in &mut rows {
-                    p.edited = Path::new(&p.stem).starts_with(&folder);
+                    p.kind = Path::new(&p.stem).starts_with(&folder).then_some("edited");
                 }
             } else {
                 rows.extend(
                     under(&db, folder, COLUMNS, false, row)?
                         .into_iter()
-                        .map(|p| Row { edited: true, ..p }),
+                        .map(|p| Row {
+                            kind: Some("edited"),
+                            ..p
+                        }),
                 );
             }
+        }
+        let mut developed = match root {
+            None => HashMap::new(),
+            Some(r) => versions::developed(&db, r)?,
+        };
+        let here: HashSet<String> = rows.iter().map(|p| p.id.clone()).collect();
+        let mut one = db.prepare(&format!(
+            "SELECT {COLUMNS} FROM photos WHERE id = ? AND missing = 0"
+        ))?;
+        for id in developed.keys().filter(|id| !here.contains(*id)) {
+            rows.extend(one.query_row([id], row).optional()?);
+        }
+        drop(one);
+        for p in rows.iter_mut().filter(|p| developed.contains_key(&p.id)) {
+            p.kind = Some("developed");
         }
         let written: HashMap<String, Vec<String>> =
             pairs(&db, "SELECT photo, wanted FROM keywords")?
@@ -198,8 +217,8 @@ impl Library {
         }
         let mut photos = Vec::with_capacity(rows.len());
         // Los editores quitan los datos de Fuji: una editada toma la receta de su original.
-        let mut originals: HashMap<String, Vec<(String, String)>> = HashMap::new();
-        rows.sort_by_key(|p| p.edited);
+        let mut originals = versions::Originals::default();
+        rows.sort_by_key(|p| p.kind.is_some());
         for p in rows {
             let own: Option<Recipe> = p
                 .recipe
@@ -215,20 +234,14 @@ impl Library {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            let sig = sig.or_else(|| {
-                let taken = p.taken.as_ref().filter(|_| p.edited)?;
-                let (_, s) = originals
-                    .get(taken)?
-                    .iter()
-                    .filter(|(name, _)| base.starts_with(name.as_str()))
-                    .max_by_key(|(name, _)| name.len())?;
-                Some(s.clone())
-            });
-            if let (false, Some(t), Some(s)) = (p.edited, &p.taken, &sig) {
-                originals
-                    .entry(t.clone())
-                    .or_default()
-                    .push((base.clone(), s.clone()));
+            let (mut of, mut sig) = (developed.remove(&p.id).flatten(), sig);
+            if let Some(t) = &p.taken {
+                if p.kind.is_none() {
+                    originals.add(t, &base, &p.id, sig.as_ref());
+                } else if let Some((id, s)) = originals.of(t, &base) {
+                    of = of.or_else(|| Some(id.to_owned()));
+                    sig = sig.or_else(|| s.cloned());
+                }
             }
             let g = match &sig {
                 Some(s) => {
@@ -253,7 +266,7 @@ impl Library {
                 .map(|f| f.1)
                 .collect();
             photos.push(json!({
-                "id": p.id, "name": base, "folder": folder, "edited": p.edited,
+                "id": p.id, "name": base, "folder": folder, "edited": p.kind.is_some(), "kind": p.kind, "of": of,
                 "version": version(p.size, p.mtime, p.jpg_at, edit.map(String::as_str)), "formats": formats,
                 "taken": p.taken, "camera": p.camera, "lens": p.lens, "iso": p.iso, "aperture": p.aperture.map(recipe::num), "shutter": p.shutter, "focal": p.focal.map(recipe::num),
                 "warnings": serde_json::from_str::<Value>(&p.warnings).unwrap_or_else(|_| json!([])), "recipe": g.map(|g| &g.id),
