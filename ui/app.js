@@ -93,6 +93,26 @@ const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.reci
 const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
 const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
 
+// La galería puede tener miles de fotos: cada tarjeta nace vacía y se rellena al acercarse a la vista.
+const cards = new Map(); // id de la tarjeta a { box, photos, draw }
+const heads = []; // cabeceras de día, con sus fotos
+let drawn = null; // con qué se hizo la galería que está a la vista
+const near = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) fillCard(e.target); }, { root: $('grid'), rootMargin: '900px' });
+function fillCard(box) {
+  near.unobserve(box);
+  if (!box.firstChild) cards.get(box.dataset.id)?.draw();
+  return box;
+}
+/** Pinta qué está marcado sin rehacer las tarjetas. */
+function drawPicked() {
+  for (const { box, photos } of cards.values()) {
+    const n = photos.filter((p) => state.selected.has(p.id)).length, input = box.querySelector(':scope>input');
+    box.classList.toggle('picked', n > 0);
+    if (input) { input.checked = n === photos.length; input.indeterminate = n > 0 && n < photos.length; }
+  }
+  for (const { button, photos } of heads) button.textContent = photos.every((p) => state.selected.has(p.id)) ? tr('Quitar') : tr('Seleccionar');
+}
+
 function render() {
   const scroll = $('grid').scrollTop;
   const ctx = context();
@@ -122,10 +142,18 @@ function render() {
     state.tag && { text: state.tag, clear: () => { state.tag = null; } },
   ].filter(Boolean), render);
 
+  const grouped = $('series').getAttribute('aria-pressed') === 'true';
+  state.series = grouped ? seriesOf(state.shown) : new Map();
+  // Con las mismas fotos en el mismo orden basta con repintar lo marcado: rehacer miles de tarjetas se nota.
+  const now = { photos: state.photos, grouped, open: [...state.unfolded].join(), ids: state.shown.map((p) => p.id).join() };
+  if (drawn && Object.keys(now).every((k) => now[k] === drawn[k])) { drawPicked(); drawSelection(); return summary(); }
+  drawn = now;
   const cells = [];
   const perDay = Map.groupBy(state.shown, dayOf);
   let last;
-  state.series = $('series').getAttribute('aria-pressed') === 'true' ? seriesOf(state.shown) : new Map();
+  near.disconnect();
+  cards.clear();
+  heads.length = 0;
   state.shown.forEach((p, i) => {
     const day = dayOf(p);
     if (day !== last || !i) { cells.push(dayHeader(day, perDay.get(day))); last = day; }
@@ -146,9 +174,10 @@ function render() {
 function dayHeader(day, photos) {
   const h = el('div', 'day-head');
   if (day) h.dataset.day = day;
-  const all = photos.every((p) => state.selected.has(p.id));
-  const pick = el('button', '', all ? tr('Quitar') : tr('Seleccionar'));
-  pick.onclick = () => { for (const p of photos) state.selected[all ? 'delete' : 'add'](p.id); render(); };
+  const every = () => photos.every((p) => state.selected.has(p.id));
+  const pick = el('button', '', every() ? tr('Quitar') : tr('Seleccionar'));
+  heads.push({ button: pick, photos });
+  pick.onclick = () => { const all = every(); for (const p of photos) state.selected[all ? 'delete' : 'add'](p.id); render(); };
   h.append(el('h2', '', day ? dayLabel(day) : tr('Sin fecha')), el('span', '', `${photos.length} ${photos.length === 1 ? tr('foto') : tr('fotos')}`), pick);
   return h;
 }
@@ -156,37 +185,44 @@ function dayHeader(day, photos) {
 // Una serie cerrada ocupa una sola tarjeta, la de su mejor foto.
 const isOpen = (s) => s.some((p) => state.unfolded.has(p.id));
 const folded = (p) => { const s = state.series.get(p.id); return s && !isOpen(s) ? s : null; };
-const cardOf = (p) => p && document.querySelector(`.card[data-id="${(folded(p)?.[0] ?? p).id}"]`);
+const cardOf = (p) => { const c = p && cards.get((folded(p)?.[0] ?? p).id); return c && fillCard(c.box); };
 
 const kindOf = (p) => (p.kind === 'developed' ? tr('Revelada') : p.edited ? tr('Editada') : tr('Original'));
 
 function card(p, i) {
   const series = state.series.get(p.id), pile = folded(p), id = p.id;
   if (pile) { p = coverOf(pile); i = state.shown.indexOf(p); }
-  const mine = pile ?? [p], count = mine.filter((x) => state.selected.has(x.id)).length, picked = count > 0;
+  const mine = pile ?? [p], picked = mine.some((x) => state.selected.has(x.id));
   const c = el('div', 'card' + (p.rating < 0 ? ' rejected' : '') + (picked ? ' picked' : ''));
   c.dataset.id = pile ? pile[0].id : id;
+  if (p.edit) c.classList.add('edited');
   if (pile) c.classList.add('pile'); else if (series) c.classList.add('unfolded');
+  cards.set(c.dataset.id, { box: c, photos: mine, draw: () => drawCard(c, p, i, series, pile) });
+  near.observe(c);
+  return c;
+}
+
+function drawCard(c, p, i, series, pile) {
+  const mine = pile ?? [p], count = mine.filter((x) => state.selected.has(x.id)).length;
   const open = el('button', 'open');
   const img = el('img');
   img.loading = 'lazy'; img.alt = p.name; img.src = src(p, 'thumb');
   const top = el('div', 'top');
-  if (p.edit) c.classList.add('edited');
   top.append(el('span', '', p.name), el('span', 'stars', stars(p.rating)), el('time', '', timeOf(p)));
   const look = el('div', 'look', recipeOf(p)?.name ?? tr('Sin datos de receta'));
   if (p.edited) look.prepend(el('span', 'kind', `${kindOf(p)} · `));
   if (p.warnings.length) look.prepend(el('span', 'warn', '⚠ '));
   open.append(img, top, look);
   open.onclick = () => { state.current = i; $('loupe').showModal(); drawLoupe(); };
-  const box = Object.assign(el('input'), { type: 'checkbox', checked: count === mine.length, indeterminate: picked && count < mine.length });
+  const box = Object.assign(el('input'), { type: 'checkbox', checked: count === mine.length, indeterminate: count > 0 && count < mine.length });
   box.setAttribute('aria-label', pile ? tr`Seleccionar las ${pile.length} de la serie` : tr`Seleccionar ${p.name}`);
   box.onclick = (e) => {
     // Con Mayús se marca todo el tramo desde la última foto pulsada.
     const from = e.shiftKey && state.anchor ? state.shown.findIndex((x) => x.id === state.anchor) : i;
     for (let n = Math.min(from < 0 ? i : from, i); n <= Math.max(from, i); n++) for (const x of folded(state.shown[n]) ?? [state.shown[n]]) state.selected[box.checked ? 'add' : 'delete'](x.id);
     state.anchor = p.id;
-    render();
-    cardOf(p)?.querySelector('input').focus();
+    drawPicked();
+    drawSelection();
   };
   c.append(open, box);
   if (series && (pile || series[0] === p)) {
@@ -313,7 +349,7 @@ function apply(changes) {
   const show = (rows) => {
     for (const [p, now] of rows) {
       Object.assign(p, now);
-      if (state.shown.includes(p)) cardOf(p)?.replaceWith(card(p, state.shown.indexOf(p)));
+      if (state.shown.includes(p)) cardOf(p)?.replaceWith(fillCard(card(p, state.shown.indexOf(p))));
     }
     summary();
     if ($('loupe').open) drawLoupe();
