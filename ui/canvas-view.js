@@ -1,10 +1,10 @@
 // Ventana de lienzos: de una a cuatro fotos en cada uno, con los mismos ajustes para toda la tanda.
 import { locale, tr } from './i18n.js';
+import { storyGuide } from './story-guide.js';
 import { FORMATS, LAYOUTS, formatOptions, cells, cover, drag, place } from './canvas.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { w: 1080, h: 1350, fit: 'whole', margin: 5, background: '#ffffff', layout: 'one', gap: 2 };
-const STORY_FREE = 0.13; // franja de arriba y de abajo que la interfaz de Instagram suele tapar en una historia
 const LOADING = tr('Cargando…');
 let photos, url, save, action, current, images, loaded, positions, settings, pending, running, over;
 
@@ -107,7 +107,7 @@ $('c-margin').oninput = () => change({ margin: Number($('c-margin').value) });
 $('c-background').onchange = () => change({ background: { white: '#ffffff', black: '#000000', blur: 'blur', color: '#e9e4da' }[$('c-background').value] });
 $('c-color').oninput = () => change({ background: $('c-color').value });
 $('c-safe').onchange = refresh;
-$('c-guides').style.setProperty('--free', `${STORY_FREE * 100}%`);
+$('c-guides').append(storyGuide());
 if ($('c-prev')) { $('c-prev').onclick = () => go(-1); $('c-next').onclick = () => go(1); }
 $('c-close').onclick = () => $('canvas').close();
 $('canvas').onclose = () => { photos = images = loaded = null; running = false; }; // cerrar detiene la tanda tras la foto en curso

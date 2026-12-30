@@ -813,6 +813,7 @@ export const TEXTS = {
   'Negro': 'Black',
   'Otro color de fondo': 'Other background color',
   'Zonas que tapa Instagram': 'Areas Instagram covers',
+  'Solo guía': 'Guide only',
   'Quitar filtros': 'Clear filters',
   'Formato de cada página': 'Format of each page',
   'Ancho': 'Width',
