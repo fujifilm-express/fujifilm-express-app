@@ -1,6 +1,7 @@
 // Editor de un layout: la tira de páginas, las fotos de la biblioteca y los ajustes del marco elegido.
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
+import { storyGuide } from './story-guide.js';
 import { MAX_PAGES, TEMPLATES, applyOwn, applyTemplate, copyPage, fitTo, frame, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { dayOf, matches, outLabel, shortDay, sortByDate, timeOf } from './filter.js';
 import { iconButton } from './icons.js';
@@ -12,7 +13,6 @@ import { setupPreview } from './layout-preview.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIDES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
-const STORY_FREE = 0.13; // lo que la interfaz de Instagram suele tapar arriba y abajo de una historia
 const FORMAT = 'JPG'; // en un layout van las fotos acabadas; las que solo tienen RAF se piden aparte
 const TRAY = 150; // miniaturas de cada tanda; las siguientes llegan al acercarse al final
 
@@ -93,7 +93,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const marks = [];
     for (let p = 0; p < doc.pages; p++) {
       const mark = Object.assign(el('i', `page${p === page ? ' on' : ''}`), { style: `left:${p * doc.w * scale}px;width:${doc.w * scale}px` });
-      if (doc.w * 16 === doc.h * 9 && $('y-safe').checked) { mark.classList.add('story'); mark.style.setProperty('--free', `${STORY_FREE * 100}%`); }
+      if (doc.w * 16 === doc.h * 9 && $('y-safe').checked) mark.append(storyGuide());
       marks.push(mark);
     }
     if (lines.x != null) marks.push(Object.assign(el('i', 'guide'), { style: `left:${lines.x * scale}px;top:0;bottom:0;width:1px` }));

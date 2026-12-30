@@ -10,7 +10,7 @@
   /* Acentos: relleno del botón principal, texto o borde de lo elegido y su fondo */
   --fill:#d6172b;--fill-up:#e6293d;--accent:#ff5a61;--tint:#3a2023;--warn:#f0b84a;--brand:#e6293d;
   /* Encima de una foto o de una página */
-  --shade:#000a;--glass:#111c;--glass-line:#fff5;--vacant:#8883;--dash:#888;--guide:#2f9bff;--covered:#e5a55d4d;
+  --shade:#000a;--glass:#111c;--glass-line:#fff5;--vacant:#8883;--dash:#888;--guide:#2f9bff;--covered:#8889;
   --lift:0 8px 28px #000a;--halo:0 0 4px #000,0 1px 2px #000;
   /* Letra: nota, secundaria, normal, título, página y cifra */
   --f1:11px;--f2:12px;--f3:13px;--f4:15px;--f5:19px;--f6:26px;
