@@ -188,7 +188,11 @@ fn it_changes_only_the_simulation_and_cleans_up() {
         r.load("a", &file).unwrap()["settings"]["simulation"],
         "Classic Chrome"
     );
-    look(&r, json!({ "simulation": "Classic Negative" })).unwrap();
+    look(
+        &r,
+        json!({ "adjust": { "simulation": "Classic Negative" } }),
+    )
+    .unwrap();
     assert!(r.shown().starts_with(&[0xFF, 0xD8]));
     {
         let b = cam.0.lock().unwrap();
@@ -200,7 +204,7 @@ fn it_changes_only_the_simulation_and_cleans_up() {
     }
     // El RAF no se vuelve a enviar, y el perfil parte siempre del de la foto.
     r.load("a", &file).unwrap();
-    look(&r, json!({ "simulation": "Classic Chrome" })).unwrap();
+    look(&r, json!({ "adjust": { "simulation": "Classic Chrome" } })).unwrap();
     let b = cam.0.lock().unwrap();
     assert_eq!((b.uploads, &b.starts), (1, &vec![0, 0]));
     assert_eq!(b.profile, pack(&base()));
@@ -237,7 +241,7 @@ fn the_final_conversion_is_kept_before_deleting() {
     let (_d, file, cam, r) = room(|_| {});
     r.load("a", &file).unwrap();
     let watch = cam.clone();
-    let b = json!({ "simulation": "Classic Negative" });
+    let b = json!({ "adjust": { "simulation": "Classic Negative" } });
     let out = r
         .render("a", &b, true, |sim, jpeg| {
             assert_eq!(sim, "Classic Negative");
@@ -259,7 +263,7 @@ fn an_unknown_profile_is_never_changed() {
         let (_d, file, cam, r) = room(change);
         let e = r.load("a", &file).unwrap_err();
         assert!(e.message.contains("No he cambiado nada"), "{e}");
-        assert!(look(&r, json!({ "simulation": "Astia" })).is_err());
+        assert!(look(&r, json!({ "adjust": { "simulation": "Astia" } })).is_err());
         assert!(cam.0.lock().unwrap().starts.is_empty());
         assert_eq!(r.report()["loaded"], false);
         let report = r.report()["report"].as_str().unwrap().to_owned();
@@ -281,7 +285,7 @@ fn nothing_is_sent_to_the_wrong_camera_or_mode() {
 fn a_refusal_can_be_followed_by_another_try() {
     let (_d, file, cam, r) = room(|b| b.refuse = true);
     r.load("a", &file).unwrap();
-    let b = json!({ "simulation": "Classic Negative" });
+    let b = json!({ "adjust": { "simulation": "Classic Negative" } });
     assert!(look(&r, b.clone()).is_err());
     cam.0.lock().unwrap().refuse = false;
     look(&r, b.clone()).unwrap();
@@ -301,7 +305,7 @@ fn when_it_is_unclear_it_stops_and_deletes_nothing() {
     ] {
         let (_d, file, cam, r) = room(change);
         r.load("a", &file).unwrap();
-        let b = json!({ "simulation": "Classic Negative" });
+        let b = json!({ "adjust": { "simulation": "Classic Negative" } });
         let e = look(&r, b.clone()).unwrap_err();
         assert!(e.message.contains("Apaga y enciende"), "{e}");
         assert!(cam.0.lock().unwrap().deleted.is_empty());
@@ -312,5 +316,55 @@ fn when_it_is_unclear_it_stops_and_deletes_nothing() {
                 .message
                 .contains("Vuelve a enviarla")
         );
+    }
+}
+
+#[test]
+fn only_what_is_adjusted_changes() {
+    let (_d, file, cam, r) = room(|_| {});
+    assert_eq!(r.load("a", &file).unwrap()["exposure"], true);
+    let changed = |b: Value| {
+        look(&r, b).unwrap();
+        let p = cam.0.lock().unwrap().profile.clone();
+        let old = base();
+        (0..old.len())
+            .filter(|i| field(&p, *i) != old[*i])
+            .map(|i| (i, field(&p, i)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(changed(json!({ "adjust": {}, "exposure": 2 })), [(5, 667)]);
+    assert_eq!(
+        changed(json!({ "adjust": { "shadow": 1.5 }, "exposure": -1 })),
+        [(5, -333), (17, 15)]
+    );
+    assert_eq!(
+        changed(json!({ "adjust": { "dynamicRange": "DR200" } })),
+        [(6, 200)]
+    );
+    // Con otro balance de blancos, el desplazamiento de la toma se conserva.
+    assert_eq!(
+        changed(json!({ "adjust": { "whiteBalance": "6500K" } })),
+        [(11, 2), (12, 0x8007), (15, 6500)]
+    );
+    for bad in [
+        json!({ "adjust": { "shadow": 9 } }),
+        json!({ "adjust": { "otra": 1 } }),
+        json!({ "adjust": {}, "exposure": 10 }),
+        json!({ "adjust": {}, "exposure": 0.5 }),
+    ] {
+        assert!(look(&r, bad).is_err());
+    }
+}
+
+#[test]
+fn exposure_is_left_alone_when_its_place_is_unclear() {
+    for change in [
+        |b: &mut Body| b.base[5] = 3,
+        |b: &mut Body| (b.base[4], b.base[5]) = (333, 2),
+    ] {
+        let (_d, file, cam, r) = room(change);
+        assert_eq!(r.load("a", &file).unwrap()["exposure"], false);
+        assert!(look(&r, json!({ "adjust": {}, "exposure": 1 })).is_err());
+        assert!(cam.0.lock().unwrap().starts.is_empty());
     }
 }

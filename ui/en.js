@@ -890,6 +890,23 @@ export const TEXTS = {
   'Mantén pulsada cada imagen para guardarla. Súbelas en este orden.': 'Press and hold each image to save it. Upload them in this order.',
   'Usar como base': 'Use as a base',
   'Más': 'More',
+  'Amarillo': 'Yellow',
+  'Ampliar al 100 %': 'Zoom to 100%',
+  'Aquí salen tus recetas con nombre': 'Your named recipes show up here',
+  'Como la toma': 'As shot',
+  'Conéctala por USB en modo': 'Connect it over USB in',
+  'Con esta cámara no puedo cambiar la exposición.': 'I can\'t change the exposure with this camera.',
+  'Filtro de color': 'Color filter',
+  'Guardar como receta': 'Save as recipe',
+  'Mantén pulsado para ver la original': 'Hold to see the original',
+  'Receta «{0}» guardada': 'Recipe “{0}” saved',
+  'Receta «{0}» guardada, sin la exposición': 'Recipe “{0}” saved, without the exposure',
+  'Rojo': 'Red',
+  'Sin filtro': 'None',
+  'toma': 'shot',
+  'Verde': 'Green',
+  'Versiones reveladas': 'Developed versions',
+  'Volver a la toma': 'Back to as shot',
 };
 
 /** Mensajes que llegan ya montados del motor. */
@@ -1132,4 +1149,7 @@ export const SERVER = {
   'Ábrelo desde el menú de inicio': 'Open it from the Start menu',
   '{0}: {1}': '{0}: {1}',
   '{0} ({1})': '{0} ({1})',
+  'Ajuste no válido': 'Invalid setting',
+  'Exposición no válida': 'Invalid exposure',
+  'No sé cambiar la exposición con esta cámara': 'I can\'t change the exposure with this camera',
 };

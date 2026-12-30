@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fujifilm Express</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='50' fill='%23111'/%3E%3Cg stroke='%23111' stroke-width='18' stroke-linejoin='round'%3E%3Cpath fill='%23fff' d='M180.0 128.0L53.8 200.9A104 104 0 0 0 228.2 155.8Z'/%3E%3Cpath fill='%23fff' d='M102.0 173.0L102.0 27.3A104 104 0 0 0 53.8 200.9Z'/%3E%3Cpath fill='%23e0182d' d='M102.0 83.0L228.2 155.8A104 104 0 0 0 102.0 27.3Z'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css"><link rel="stylesheet" href="/retouch.css">
+<title>Fujifilm Express</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='50' fill='%23111'/%3E%3Cg stroke='%23111' stroke-width='18' stroke-linejoin='round'%3E%3Cpath fill='%23fff' d='M180.0 128.0L53.8 200.9A104 104 0 0 0 228.2 155.8Z'/%3E%3Cpath fill='%23fff' d='M102.0 173.0L102.0 27.3A104 104 0 0 0 53.8 200.9Z'/%3E%3Cpath fill='%23e0182d' d='M102.0 83.0L228.2 155.8A104 104 0 0 0 102.0 27.3Z'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css"><link rel="stylesheet" href="/retouch.css"><link rel="stylesheet" href="/darkroom.css">
 </head>
 <body data-tab="photos">
 <header>
@@ -275,20 +275,25 @@
 <dialog id="darkroom">
   <div class="topbar"><div><button type="button" id="dk-close" class="quiet leave" data-icon="left">Volver</button></div>
     <div><h2 id="dk-name"></h2></div>
-    <div><button type="button" id="dk-before" class="quiet" aria-pressed="false">Ver original</button></div></div>
-  <div class="work"><div class="stage" id="dk-stage"><img id="dk-image" alt=""><span id="dk-tag"></span></div>
-  <div class="panel">
-    <h2>Revelar en la cámara</h2>
-    <p id="dk-status" role="status"></p><p id="dk-note" class="warn" role="alert"></p>
-    <div id="dk-start"><p class="how">Conecta la cámara por USB en modo <b>USB RAW CONV./BACKUP RESTORE</b> y cierra X RAW Studio.</p>
-      <div class="row"><button type="button" id="dk-retry" class="main">Enviar a la cámara</button><button type="button" id="dk-report" class="quiet" hidden>Copiar informe</button></div></div>
-    <div id="dk-choose" hidden>
-      <h3>Simulación</h3><div id="dk-sims"></div>
-      <label>Receta completa<select id="dk-recipe"></select></label>
-      <form id="dk-form"><div class="with"><label>Carpeta<input id="dk-dest" spellcheck="false" required></label><button type="button" data-pick="dk-dest" hidden>Elegir…</button></div>
-        <div class="foot"><button id="dk-save" class="main">Guardar JPEG</button></div></form>
-    </div>
-  </div></div>
+    <div><button type="button" id="dk-before" class="quiet" data-icon="split" title="Mantén pulsado para ver la original">Antes</button><button type="button" id="dk-zoom" data-icon="zoom" aria-label="Ampliar al 100 %"></button><button id="dk-save" form="dk-form" class="main">Guardar JPEG</button></div></div>
+  <div id="dk-left">
+    <h3>Simulación</h3><div id="dk-sims" role="group" aria-label="Simulación"></div>
+    <div id="dk-filter" class="switch" role="group" aria-label="Filtro de color" hidden></div>
+    <div class="head"><h3>Recetas</h3><button type="button" id="dk-keep" data-icon="plus" aria-label="Guardar como receta"></button></div>
+    <div id="dk-recipes" role="group" aria-label="Recetas"></div>
+  </div>
+  <div class="stage" id="dk-stage"><img id="dk-image" class="zoomable" alt=""><span id="dk-tag"></span>
+    <div id="dk-say"><p id="dk-status" role="status"></p><p id="dk-note" class="warn" role="alert"></p></div>
+    <div id="dk-start" class="block"><h2>Revelar en la cámara</h2><p id="dk-why" class="warn" role="alert"></p>
+      <p class="how">Conéctala por USB en modo <b>USB RAW CONV./BACKUP RESTORE</b> y cierra X RAW Studio.</p>
+      <div class="foot"><button type="button" id="dk-report" class="quiet" hidden>Copiar informe</button><button type="button" id="dk-retry" class="main">Enviar a la cámara</button></div></div></div>
+  <div id="dk-right"><div id="dk-scroll">
+      <details open><summary>Luz</summary><p id="dk-no-exposure" class="none" hidden>Con esta cámara no puedo cambiar la exposición.</p><div id="dk-light"></div></details>
+      <details open><summary>Color</summary><div id="dk-color"></div></details>
+      <details open><summary>Detalle</summary><div id="dk-detail"></div></details></div>
+    <form id="dk-form"><div class="with"><label>Carpeta<input id="dk-dest" spellcheck="false" required></label><button type="button" data-pick="dk-dest" hidden>Elegir…</button></div>
+      <button type="button" id="dk-reset" class="quiet">Volver a la toma</button></form></div>
+  <div id="dk-strip" role="group" aria-label="Versiones reveladas" hidden></div>
 </dialog>
 <dialog id="exporter" class="modal">
   <form id="x-form">

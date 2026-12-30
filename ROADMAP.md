@@ -1,0 +1,12 @@
+# Hoja de ruta
+
+Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición a fondo va allí, y aquí se resuelve lo ligero, de la tarjeta al JPEG publicado. Cada paso sale como una versión propia.
+
+| | Paso | Qué trae |
+|---|---|---|
+| 1 | **Revelar en la cámara** | Simulación, receta y ajustes sobre el RAF, con el color de Fujifilm, y las versiones a la vista para compararlas |
+| 2 | **Retoque nítido** | La foto se ve siempre a su calidad mientras se mueve un control, sin emborronarse |
+| 3 | **Máscaras más cómodas** | Sumar y restar zonas en una misma capa, ordenar las capas y ver la zona solo cuando ayuda |
+| 4 | **Tándem con Lightroom y Capture One** | Lo revelado y lo que vuelve del editor aparece junto a su original, listo para retocar y llevar a un layout |
+
+Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.

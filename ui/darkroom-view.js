@@ -1,120 +1,239 @@
-// Revelar una foto en la cámara, por USB, con otra simulación u otra receta. El color lo pone la cámara; aquí se elige y se compara.
-import { tr } from './i18n.js';
-import { FIELDS, isMono } from './options.js';
+// Revelar un RAF en la cámara, por USB, con otros ajustes. El color lo pone ella; aquí se elige, se compara y se guarda.
+import { locale, tr } from './i18n.js';
+import { complete, difference, ev, filterable, hasTones, rangeOf, ranges, splitSim } from './darkroom-recipe.js';
+import { setupZoom } from './loupe-zoom.js';
+import { FIELDS, WHITE_BALANCES, applies, isMono } from './options.js';
+import { fill } from './sliders.js';
 
 const $ = (id) => document.getElementById(id);
-const SIMS = FIELDS.find((f) => f.key === 'simulation').options.map(([v]) => v);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const field = (key) => FIELDS.find((f) => f.key === key);
+const FILMS = [...new Set(field('simulation').options.map(([v]) => splitSim(v).film))];
+const GROUPS = {
+  light: ['exposure', 'dynamicRange', 'highlight', 'shadow'],
+  color: ['whiteBalance', 'kelvin', 'wbRed', 'wbBlue', 'color', 'colorChrome', 'colorChromeBlue'],
+  detail: ['sharpness', 'clarity', 'noiseReduction', 'grain'],
+};
+const PAUSE = 350, KEEP = 24; // espera tras mover un control, en ms, y versiones que se conservan
+const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(locale)}`;
 
-/** `folder()` es la carpeta de exportación y `saved` se llama con cada JPEG guardado. */
-export function setupDarkroom({ api, state, src, folder, saved }) {
-  let photo = null, shot = null, busy = false, chosen = null, next = null;
-  let looks = new Map(); // lo ya revelado, para volver a ello sin esperar
-  const key = (b) => JSON.stringify(b);
+/** `folder()` es la carpeta de exportación, `saved` se llama con cada JPEG guardado y `keep` guarda una receta con nombre. */
+export function setupDarkroom({ api, state, src, folder, saved, keep }) {
+  // `ready` es si la cámara tiene la foto; `shot`, los ajustes de la toma, que se conservan aunque la suelte.
+  let photo = null, ready = false, shot = null, exposes = false, now = null, exposure = 0, recipe = null, kelvin = false;
+  let busy = false, waiting = null, before = false, last = null, looks = []; // lo ya revelado, para volver a ello sin esperar
+  const zoom = setupZoom($('dk-stage'), $('dk-image'));
   const say = (text, warn = '') => { $('dk-status').textContent = text; $('dk-note').textContent = warn; };
-  const original = () => src(photo, 'full');
+  const sentence = (notes) => { const s = notes.join('; '); return s && `${s[0].toUpperCase()}${s.slice(1)}.`; };
 
-  function draw() {
-    const done = chosen && looks.get(key(chosen)), before = $('dk-before').getAttribute('aria-pressed') === 'true';
-    $('dk-image').src = done && !before ? done.url : original();
-    $('dk-stage').classList.toggle('loading', busy);
-    $('dk-tag').textContent = done && !before ? done.title : shot ? tr`Original: ${shot.simulation}` : tr('Original');
-    $('dk-choose').hidden = !shot;
-    $('dk-start').hidden = !!shot;
-    $('dk-before').disabled = !done;
-    $('dk-save').disabled = busy || !done;
-    $('dk-retry').disabled = busy;
-    for (const b of $('dk-sims').querySelectorAll('button')) b.setAttribute('aria-pressed', String(chosen?.simulation === b.value));
-    if (!chosen?.settings) $('dk-recipe').value = '';
+  /** Lo que se pide a la cámara. Con una receta va entera; si no, solo lo que cambia respecto a la toma. */
+  const choice = () => ({ ...(recipe ? { settings: now } : { adjust: difference(shot, now) }), ...(exposure && { exposure }) });
+  const key = () => JSON.stringify(choice());
+  const plain = () => !recipe && !exposure && !Object.keys(difference(shot, now)).length;
+  const done = () => (now ? looks.find((l) => l.key === key()) : null);
+  function title() {
+    const from = recipe ? complete(recipe.settings) : shot, changed = difference(from, now);
+    const parts = Object.entries(changed).filter(([k]) => k !== 'simulation').map(([k, v]) => {
+      const f = field(k);
+      return k === 'dynamicRange' || /^\d+K$/.test(v) ? v : `${f.label} ${f.range ? signed(v) : f.options.find(([o]) => o === v)?.[1] ?? v}`;
+    });
+    if (exposure) parts.unshift(`${ev(exposure)} EV`);
+    return { name: recipe && !changed.simulation ? recipe.name : now.simulation, more: parts.slice(0, 3).join(' · ') + (parts.length > 3 ? '…' : '') };
   }
-  const forget = () => { for (const l of looks.values()) URL.revokeObjectURL(l.url); looks = new Map(); };
+
+  // --- Controles ---
+  const controls = {};
+  const touch = () => { draw(); clearTimeout(waiting); waiting = setTimeout(develop, PAUSE); };
+  const slider = (id, label, [min, max, step], read, write, show) => {
+    const input = el('input', { type: 'range', min, max, step, id: `dk-${id}` }), out = el('output');
+    const row = el('label', { className: 'slider' }, el('span', { textContent: label }), out, input);
+    const paint = () => { fill(input, read()); out.textContent = show(read()); };
+    // Mientras se arrastra solo cambia el número: se revela al soltar.
+    input.oninput = () => { write(Number(input.value)); paint(); };
+    input.onchange = touch;
+    row.ondblclick = () => { write(id === 'exposure' ? 0 : complete(shot)[id] ?? 0); touch(); };
+    return { row, paint };
+  };
+  const choose = (id, label, options, read, write) => {
+    const box = el('div', { className: 'switch' }), row = el('div', { className: 'pickone' }, el('span', { textContent: label }), box);
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', label); box.id = `dk-${id}`;
+    const paint = () => box.replaceChildren(...options().map(([v, text]) => {
+      const b = el('button', { type: 'button', value: v, textContent: text, onclick: () => { write(v); touch(); } });
+      b.setAttribute('aria-pressed', String(read() === v));
+      return b;
+    }));
+    return { row, paint };
+  };
+  const list = (id, label, options, read, write) => {
+    const input = el('select', { id: `dk-${id}`, onchange: () => { write(input.value); touch(); } });
+    return { row: el('label', {}, label, input), paint: () => { input.replaceChildren(...options().map(([v, text]) => new Option(text, v))); input.value = read(); } };
+  };
+  const whites = () => [['shot', tr('Como la toma')], ...WHITE_BALANCES.filter(([v]) => v !== shot.whiteBalance)];
+  for (const [group, keys] of Object.entries(GROUPS)) for (const k of keys) {
+    const f = field(k), read = () => now[k], write = (v) => { now[k] = v; };
+    controls[k] = k === 'exposure' ? slider(k, tr('Exposición'), [-3, 9, 1], () => exposure, (v) => { exposure = v; }, ev)
+      : k === 'kelvin' ? slider(k, tr('Temperatura'), [2500, 10000, 100], () => parseInt(now.whiteBalance, 10) || 5500, (v) => { now.whiteBalance = `${v}K`; }, (v) => `${v} K`)
+      : k === 'dynamicRange' ? choose(k, f.label, () => ranges(shot).map((v) => [v, f.options.find(([o]) => o === v)?.[1] ?? v]), () => rangeOf(now, shot), write)
+      : k === 'whiteBalance' ? list(k, f.label, whites, () => (kelvin ? 'Kelvin' : now.whiteBalance === shot.whiteBalance ? 'shot' : now.whiteBalance), (v) => {
+        kelvin = v === 'Kelvin';
+        now.whiteBalance = kelvin ? `${parseInt(shot.whiteBalance, 10) || 5500}K` : v === 'shot' ? shot.whiteBalance : v;
+      })
+      : k === 'grain' ? list(k, f.label, () => f.options, read, write)
+      : f.range ? slider(k, f.label, f.range, read, write, signed) : choose(k, f.label, () => f.options, read, write);
+    $(`dk-${group}`).append(controls[k].row);
+  }
+  const shows = (k) => (k === 'exposure' ? exposes : k === 'kelvin' ? kelvin : ['highlight', 'shadow'].includes(k) ? hasTones({ dynamicRange: rangeOf(now, shot) })
+    : ['colorChrome', 'colorChromeBlue'].includes(k) ? !isMono(now.simulation) : applies(field(k), now));
+
+  const layer = (text, on, onclick, extra = '') => {
+    const pick = el('button', { type: 'button', className: 'pick', onclick }, el('span', { textContent: text }));
+    if (extra) pick.append(el('small', { textContent: extra }));
+    pick.setAttribute('aria-pressed', String(on));
+    return el('div', { className: `layer look${on ? ' on' : ''}` }, pick);
+  };
+  function use(settings, from = null) {
+    recipe = from;
+    now = complete(settings);
+    kelvin = /^\d+K$/.test(now.whiteBalance) && now.whiteBalance !== shot.whiteBalance;
+    touch();
+  }
+  function drawLists() {
+    const { film, filter } = splitSim(now?.simulation ?? '');
+    $('dk-sims').replaceChildren(...FILMS.map((s) => layer(s, s === film, () => { now.simulation = s; touch(); }, shot && splitSim(shot.simulation).film === s ? tr('toma') : '')));
+    $('dk-filter').hidden = !now || !filterable(now.simulation);
+    for (const b of $('dk-filter').children) b.setAttribute('aria-pressed', String(b.value === filter));
+    const known = state.recipes.filter((r) => r.settings && r.named).sort((a, b) => a.name.localeCompare(b.name));
+    $('dk-recipes').replaceChildren(...known.map((r) => layer(r.name, recipe?.id === r.id, () => use(r.settings, r))));
+    if (!known.length) $('dk-recipes').append(el('p', { className: 'none', textContent: tr('Aquí salen tus recetas con nombre') }));
+  }
+
+  // --- Lo que se ve ---
+  const original = () => ({ large: src(photo, 'large'), full: src(photo, 'full') });
+  function draw() {
+    if (!photo) return;
+    const look = done();
+    // Hasta que llega lo nuevo se sigue viendo lo último, nítido y sin velos.
+    if (look || !now || plain()) last = look ?? null;
+    const seen = before ? null : last;
+    zoom.show(seen ? { large: seen.url, full: seen.url } : original());
+    $('dk-tag').textContent = seen ? [seen.name, seen.more].filter(Boolean).join(' · ') : shot ? tr`Original: ${shot.simulation}` : tr('Original');
+    $('darkroom').classList.toggle('working', busy);
+    $('dk-start').hidden = ready || busy;
+    for (const id of ['dk-left', 'dk-right']) $(id).inert = !ready;
+    for (const id of ['dk-before', 'dk-save', 'dk-reset', 'dk-keep']) $(id).disabled = !shot || plain();
+    $('dk-save').disabled ||= busy || !ready || !look;
+    drawLists();
+    if (now) for (const [k, c] of Object.entries(controls)) { c.row.hidden = !shows(k); if (!c.row.hidden) c.paint(); }
+    $('dk-no-exposure').hidden = !shot || exposes;
+    $('dk-strip').hidden = !looks.length;
+    const tile = (url, name, more, on, onclick) => {
+      const b = el('button', { type: 'button', title: [name, more].filter(Boolean).join(' · '), onclick }, el('img', { src: url, alt: '' }), el('span', { textContent: name }), el('small', { textContent: more ?? '' }));
+      if (on) b.setAttribute('aria-current', 'true');
+      return b;
+    };
+    $('dk-strip').replaceChildren(tile(src(photo, 'thumb'), tr('Original'), shot?.simulation, !!shot && plain(), reset), ...looks.map((l) => tile(l.url, l.name, l.more, l === look, () => {
+      ({ recipe, exposure, kelvin } = l); now = { ...l.now };
+      clearTimeout(waiting); say('', l.notes); draw();
+    })));
+  }
+  function reset() { if (!shot) return; exposure = 0; use(shot); }
+  const forget = () => { for (const l of looks) URL.revokeObjectURL(l.url); looks = []; last = null; };
+
   /** Tras un fallo: si la app ha soltado la cámara, hay que volver a enviar la foto. */
   const fail = async (e) => {
+    const mine = photo;
     say('', e.message);
     const { report, loaded } = await api('/api/darkroom/report').catch(() => ({ report: '', loaded: false }));
-    if (!loaded) shot = null;
-    $('dk-report').hidden = !report || !!shot;
-    $('dk-report').onclick = async () => { await navigator.clipboard.writeText(report); $('dk-status').textContent = tr('Informe copiado'); };
+    if (photo !== mine) return;
+    ready = loaded;
+    $('dk-why').textContent = loaded ? '' : e.message;
+    if (!loaded) $('dk-note').textContent = '';
+    $('dk-report').hidden = !report || loaded;
+    $('dk-report').onclick = async () => { await navigator.clipboard.writeText(report); $('dk-why').textContent = tr('Informe copiado'); };
   };
-
   async function send() {
     const mine = photo;
-    busy = true; shot = null;
+    busy = true; ready = false;
     $('dk-report').hidden = true;
     say(tr('Enviando el RAF a la cámara…'));
     draw();
     try {
-      const { settings } = await api('/api/darkroom/load', { id: mine.id });
+      const r = await api('/api/darkroom/load', { id: mine.id });
       if (photo !== mine) return;
-      shot = settings;
-      say(tr('Elige una simulación'));
+      shot = r.settings; exposes = r.exposure; ready = true;
+      // Tras un tropiezo se conserva lo que se estaba probando.
+      if (!now) { now = complete(shot); kelvin = false; }
+      say('');
     } catch (e) {
-      if (photo !== mine) return;
-      await fail(e);
-    } finally { if (photo === mine) { busy = false; draw(); } }
+      if (photo === mine) await fail(e);
+    } finally { if (photo === mine) { busy = false; draw(); develop(); } }
   }
 
-  /** Revela con lo elegido. Si se elige otra cosa mientras tanto, se hace después solo la última. */
-  async function show(choice, title) {
-    chosen = choice;
-    $('dk-before').setAttribute('aria-pressed', 'false');
-    next = { choice, title };
-    if (busy) return draw();
+  /** Revela lo elegido. Si cambia mientras tanto, después se hace solo lo último. */
+  async function develop() {
+    if (busy) return;
     const mine = photo;
-    while (next && photo === mine) {
-      const job = next;
-      next = null;
-      const known = looks.get(key(job.choice));
-      if (known) { say('', known.notes); continue; }
+    while (photo === mine && ready && !plain() && !done()) {
+      const job = { key: key(), ask: choice(), ...title(), now: { ...now }, recipe, exposure, kelvin };
       busy = true;
-      say(tr`Revelando en ${job.title}…`);
+      say(tr`Revelando en ${job.name}…`);
       draw();
       try {
-        const { notes } = await api('/api/darkroom/render', { id: mine.id, ...job.choice });
+        const { notes } = await api('/api/darkroom/render', { id: mine.id, ...job.ask });
         const url = URL.createObjectURL(await (await fetch('/darkroom')).blob());
-        if (photo !== mine) { URL.revokeObjectURL(url); break; }
-        looks.set(key(job.choice), { url, title: job.title, notes: sentence(notes) });
+        await Object.assign(new Image(), { src: url }).decode().catch(() => {}); // así no parpadea al cambiar
+        if (photo !== mine) { URL.revokeObjectURL(url); return; }
+        looks.push({ ...job, url, notes: sentence(notes) });
+        if (looks.length > KEEP) URL.revokeObjectURL(looks.shift().url);
         say('', sentence(notes));
       } catch (e) {
-        if (photo !== mine) break;
-        next = null; chosen = null;
+        if (photo !== mine) return;
         await fail(e);
+        break;
       }
     }
-    if (photo === mine) { busy = false; draw(); }
+    if (photo === mine) { busy = false; draw(); if (last && last === looks.at(-1)) $('dk-strip').scrollLeft = $('dk-strip').scrollWidth; }
   }
-  const sentence = (notes) => { const s = notes.join('; '); return s && `${s[0].toUpperCase()}${s.slice(1)}.`; };
 
-  $('dk-sims').append(...[false, true].map((mono) => {
-    const box = Object.assign(document.createElement('div'), { className: 'sims' });
-    box.append(...SIMS.filter((s) => isMono(s) === mono).map((s) => Object.assign(document.createElement('button'), {
-      type: 'button', className: 'compact', value: s, textContent: s.replace(tr('Eterna Bleach'), tr('Bleach')), onclick: () => show({ simulation: s }, s),
-    })));
-    return box;
-  }));
-  $('dk-recipe').onchange = () => {
-    const r = state.recipes.find((x) => x.id === $('dk-recipe').value);
-    if (r) show({ settings: r.settings }, r.name);
-  };
-  $('dk-before').onclick = () => { $('dk-before').setAttribute('aria-pressed', String($('dk-before').getAttribute('aria-pressed') !== 'true')); draw(); };
+  $('dk-filter').append(...[['', tr('Sin filtro')], ['Ye', tr('Amarillo')], ['R', tr('Rojo')], ['G', tr('Verde')]].map(([value, textContent]) => el('button', { type: 'button', value, textContent })));
+  for (const b of $('dk-filter').children) b.onclick = () => { now.simulation = splitSim(now.simulation).film + (b.value && `+${b.value}`); touch(); };
+  const hold = (on) => () => { if (before !== on) { before = on; draw(); } };
+  Object.assign($('dk-before'), { onpointerdown: hold(true), onpointerup: hold(false), onpointerleave: hold(false), onpointercancel: hold(false), onblur: hold(false) });
+  $('dk-before').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hold(true)(); } };
+  $('dk-before').onkeyup = hold(false);
+  $('dk-zoom').onclick = () => zoom.toggle();
+  $('dk-reset').onclick = reset;
   $('dk-retry').onclick = send;
+  $('dk-keep').onclick = async () => {
+    const name = prompt(tr('Nombre de la receta'), '')?.trim();
+    if (!name) return;
+    try {
+      const settings = { ...now, dynamicRange: rangeOf(now, shot) };
+      await keep(name, settings);
+      say(exposure ? tr`Receta «${name}» guardada, sin la exposición` : tr`Receta «${name}» guardada`);
+      drawLists();
+    } catch (e) { say('', e.message); }
+  };
   $('dk-form').onsubmit = async (e) => {
     e.preventDefault();
     const mine = photo, dest = $('dk-dest').value;
-    if (busy || !chosen) return;
+    if (busy || !ready || !done()) return;
     busy = true;
     say(tr('Revelando a tamaño completo…'));
     draw();
     try {
-      const r = await api('/api/darkroom/save', { id: mine.id, ...chosen, dest, root: state.root });
+      const r = await api('/api/darkroom/save', { id: mine.id, ...choice(), dest, root: state.root });
       localStorage.setItem('export-dest', dest);
       if (photo === mine) say(tr`Guardada: ${r.saved}`, sentence(r.notes));
       saved();
     } catch (x) { if (photo === mine) await fail(x); }
-    if (photo === mine) { busy = false; draw(); }
+    if (photo === mine) { busy = false; draw(); develop(); }
   };
   $('dk-close').onclick = () => $('darkroom').close();
   $('darkroom').onclose = () => {
-    photo = next = null;
+    clearTimeout(waiting);
+    photo = null;
+    zoom.off();
     forget();
     $('dk-image').removeAttribute('src');
     api('/api/darkroom/close', {}).catch(() => {}); // suelta la cámara
@@ -122,13 +241,11 @@ export function setupDarkroom({ api, state, src, folder, saved }) {
 
   return {
     open(p) {
-      photo = p; shot = chosen = next = null; busy = false;
+      photo = p; shot = now = recipe = null; exposure = 0; ready = busy = before = kelvin = false;
       forget();
+      $('dk-why').textContent = '';
       $('dk-name').textContent = p.name;
       $('dk-dest').value = folder();
-      $('dk-before').setAttribute('aria-pressed', 'false');
-      const known = state.recipes.filter((r) => r.settings).sort((a, b) => a.name.localeCompare(b.name));
-      $('dk-recipe').replaceChildren(new Option(tr('Elegir…'), ''), ...known.map((r) => new Option(r.name, r.id)));
       $('darkroom').showModal();
       return send();
     },
