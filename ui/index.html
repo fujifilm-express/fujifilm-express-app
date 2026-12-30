@@ -38,6 +38,7 @@
       <label>Objetivo<select id="f-lens"></select></label>
       <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
       <label>Origen<select id="f-edited"><option value="">Todas</option><option value="yes">Solo editadas</option><option value="no">Solo originales</option></select></label>
+      <label>Formato<select id="f-format"><option value="">Todos</option><option value="RAF">RAF</option><option value="JPG">JPEG</option></select></label>
       <label>Desde<input type="date" id="f-from"></label>
       <label>Hasta<input type="date" id="f-to"></label>
       <label class="check"><input type="checkbox" id="f-warn"> Con aviso</label>
@@ -153,7 +154,7 @@
           <label class="check"><input type="checkbox" id="y-safe" checked> Zonas que tapa Instagram</label></section>
       </div>
     </div>
-    <div id="y-tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><select id="y-album" aria-label="Álbum"></select></div><div id="y-photos"></div></div>
+    <div id="y-tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="">Formato</option><option value="RAF">RAF</option><option value="JPG">JPEG</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span><button type="button" id="y-big" data-icon="expand" aria-label="Ampliar las fotos"></button></div><div id="y-photos"></div></div>
   </div>
 </section>
 <dialog id="y-create" class="small">

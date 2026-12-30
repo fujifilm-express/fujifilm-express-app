@@ -82,7 +82,7 @@ function options(id, values) {
   if ($(id).selectedIndex < 0) $(id).value = '';
 }
 
-const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-from', 'f-to'];
+const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-from', 'f-to'];
 const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.recipe, version: state.version, warn: $('f-warn').checked, ...Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()])) });
 const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
 const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
@@ -543,7 +543,7 @@ $('e-delete').onclick = editorAction(async () => {
   await load();
 });
 
-for (const id of ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
+for (const id of ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
 let typing;
 $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
 $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {

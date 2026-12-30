@@ -208,12 +208,12 @@ fn smart_albums_accept_only_known_filters() {
         &app,
         "POST",
         "/api/albums",
-        json!({ "name": "Auto", "rule": { "rating": "4", "otra": "x", "warn": false } }),
+        json!({ "name": "Auto", "rule": { "rating": "4", "format": "RAF", "otra": "x", "warn": false } }),
     )
     .1["id"]
         .clone();
     let albums = scan(&app, &root)["albums"].clone();
-    assert_eq!(albums[0]["rule"], json!({ "rating": "4" }));
+    assert_eq!(albums[0]["rule"], json!({ "rating": "4", "format": "RAF" }));
     assert_eq!(
         call(
             &app,
