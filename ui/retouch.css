@@ -43,7 +43,7 @@
 .marks .line{fill:none;stroke:var(--ink);stroke-width:1.5;filter:drop-shadow(0 0 1px black)}
 .marks .on{stroke:var(--accent)}
 .marks .soft{stroke-dasharray:5 4;opacity:.7}
-.marks .grab{fill:transparent;pointer-events:all;cursor:move}
+.marks :is(.grab,.hit){fill:transparent;pointer-events:all;cursor:move}
 .marks .dot{fill:var(--accent);stroke:var(--ink);stroke-width:2;pointer-events:all;cursor:grab}
 .marks .area{fill:transparent;pointer-events:all;cursor:none}
 #r-second{position:absolute;inset:0;cursor:move;touch-action:none}#r-second[hidden]{display:none}

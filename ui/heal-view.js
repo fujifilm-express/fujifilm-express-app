@@ -41,17 +41,19 @@ export function setupHeal({ edit, view, base, sample, refresh, sync, settle }) {
   function draw(show) {
     box.toggleAttribute('hidden', !on || !show || !view());
     if (box.hasAttribute('hidden')) return;
-    const v = view(), l = long(), out = [svg('rect', 'area', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'new' })];
+    const v = view(), l = long(), least = 11 * v.w / ($('r-fit').clientWidth || 1), out = [svg('rect', 'area', { x: 0, y: 0, width: v.w, height: v.h, 'data-h': 'new' })];
     box.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);
-    const ring = (x, y, r, cls, h) => { const [cx, cy] = toView(x, y); out.push(svg('circle', cls, { cx, cy, r: r * l, ...(h && { 'data-h': h }) })); return [cx, cy]; };
-    list().forEach((s, n) => {
+    const ring = (x, y, r, cls, h) => { const [cx, cy] = toView(x, y); out.push(svg('circle', cls, { cx, cy, r: h ? Math.max(least, r * l) : r * l, ...(h && { 'data-h': h }) })); return [cx, cy]; };
+    // La elegida, encima de las demás: si se tocan, se coge ella.
+    const order = list().map((s, n) => [s, n]).sort((a, b) => (a[1] === sel) - (b[1] === sel));
+    for (const [s, n] of order) {
       if (n === sel) {
         const a = toView(s.x, s.y), b = toView(s.fx, s.fy), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = s.r * l / d;
         if (d > 2 * s.r * l) out.push(svg('line', 'line', { x1: a[0] + (b[0] - a[0]) * k, y1: a[1] + (b[1] - a[1]) * k, x2: b[0] - (b[0] - a[0]) * k, y2: b[1] - (b[1] - a[1]) * k }));
         ring(s.fx, s.fy, s.r, 'line soft'); ring(s.fx, s.fy, s.r, 'hit', `from-${n}`);
       }
       ring(s.x, s.y, s.r, n === sel ? 'line on' : 'line'); ring(s.x, s.y, s.r, 'hit', `spot-${n}`);
-    });
+    }
     if (pointer && !dragging) out.push(svg('circle', 'line', { cx: pointer[0] * v.w, cy: pointer[1] * v.h, r: radius() * l }));
     box.replaceChildren(...out);
   }
