@@ -35,6 +35,16 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 13. Hasta la 0.6 la app se llamaba Fuji Companion. Conservan ese nombre, y no se pueden cambiar sin más, el `identifier` de Tauri (de él cuelgan las preferencias de la interfaz) y el comentario de la firma, el único que aceptan las versiones hasta la 0.31.0. Las 0.4 a 0.6 ya no se actualizan solas: hay que instalar a mano.
 14. En la cámara solo escribe `presets.rs`, con el modelo y el firmware de su lista, después de guardar una copia y releyendo cada posición. Un firmware nuevo se añade cuando alguien lo haya comprobado con una cámara real. Los códigos salen de FujiKit (MIT); no se copia código de proyectos con otra licencia.
 
+## Estilos
+
+`ui/base.css` es la base del ordenador y del móvil; cada pantalla solo coloca sus piezas. Para una función nueva:
+
+- **Valores:** colores, letra (`--f1` a `--f6`), radios (`--r1` a `--r3`), separaciones (`--s1` a `--s5`) y alto de los controles salen de las variables de `:root`. El móvil las agranda en `mobile.css`. `ui/tests/styles.test.js` falla si hay un valor suelto.
+- **Botones:** `.main` para la acción principal (una por pantalla o diálogo), `.quiet` para las secundarias, `data-icon` con `aria-label` para los de icono y `.compact` en sitios estrechos. Lo elegido va en `aria-pressed`.
+- **Campos:** `label` con el texto encima; `.check` para casillas, `.slider` para controles, `.with` para un campo con botón y `.two` para dos en una fila.
+- **Pantallas:** `.page` con su `.bar` (título a la izquierda, acciones a la derecha) y `.block` para agrupar.
+- **Diálogos:** `.modal` (`.wide` o `.table` si necesita más ancho), con `.bar` arriba y `.foot` abajo. Sin `.modal` ocupan toda la ventana.
+
 ## Comprobaciones
 
 ```sh

@@ -49,7 +49,7 @@ export function setupCamera({ api, changed }) {
     const ticked = new Set(wanted()), typed = new Map([...$('k-in').querySelectorAll('input.title')].map((i) => [Number(i.dataset.slot), i.value]));
     head.append(...['', 'En la cámara', 'Nombre en la app', ''].map((t) => el('th', '', t)));
     for (const s of seen.slots) {
-      const tr = el('tr'), pick = el('td'), label = el('label', '', ` C${s.slot}`), now = el('td', '', s.name || 'Sin nombre'), called = el('td'), state = el('td');
+      const tr = el('tr'), pick = el('td'), label = el('label', 'check', `C${s.slot}`), now = el('td', '', s.name || 'Sin nombre'), called = el('td'), state = el('td');
       const box = Object.assign(el('input'), { type: 'checkbox', value: s.slot, disabled: !s.settings || (!!s.known && !plan), onchange: refreshTake });
       box.checked = !box.disabled && (seen.fresh ? true : ticked.has(s.slot));
       label.prepend(box);
@@ -84,7 +84,7 @@ export function setupCamera({ api, changed }) {
     for (const s of c.slots) {
       const tr = el('tr'), pick = el('td'), p = s.plan;
       const input = Object.assign(el('input'), { type: 'checkbox', value: s.slot, disabled: !p || p.same || !!p.reason || !!c.refusal });
-      const label = el('label', '', ` C${s.slot}`);
+      const label = el('label', 'check', `C${s.slot}`);
       label.prepend(input);
       pick.append(label);
       input.onchange = () => {

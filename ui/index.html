@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fujifilm Express</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='50' fill='%23111'/%3E%3Cg stroke='%23111' stroke-width='18' stroke-linejoin='round'%3E%3Cpath fill='%23fff' d='M180.0 128.0L53.8 200.9A104 104 0 0 0 228.2 155.8Z'/%3E%3Cpath fill='%23fff' d='M102.0 173.0L102.0 27.3A104 104 0 0 0 53.8 200.9Z'/%3E%3Cpath fill='%23e0182d' d='M102.0 83.0L228.2 155.8A104 104 0 0 0 102.0 27.3Z'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css"><link rel="stylesheet" href="/retouch.css">
+<title>Fujifilm Express</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect width='256' height='256' rx='50' fill='%23111'/%3E%3Cg stroke='%23111' stroke-width='18' stroke-linejoin='round'%3E%3Cpath fill='%23fff' d='M180.0 128.0L53.8 200.9A104 104 0 0 0 228.2 155.8Z'/%3E%3Cpath fill='%23fff' d='M102.0 173.0L102.0 27.3A104 104 0 0 0 53.8 200.9Z'/%3E%3Cpath fill='%23e0182d' d='M102.0 83.0L228.2 155.8A104 104 0 0 0 102.0 27.3Z'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/layout.css"><link rel="stylesheet" href="/retouch.css">
 </head>
 <body data-tab="photos">
 <header>
@@ -12,7 +12,7 @@
   <span id="status" role="status"></span>
   <button id="import-now" hidden></button>
   <button id="export" hidden></button>
-  <button id="phone" data-icon="phone" aria-label="Usar en el móvil"></button>
+  <button id="phone" class="quiet" data-icon="phone" aria-label="Usar en el móvil"></button>
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
 <div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="safety">Copias de seguridad</button></div>
@@ -20,9 +20,9 @@
   <aside id="side">
     <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
     <section><details id="d-albums" open><summary>Álbumes</summary><div id="albums"></div>
-      <div id="album-tools" hidden><button id="album-rename">Renombrar</button> <button id="album-delete">Borrar</button></div></details><button id="album-new" data-icon="plus" aria-label="Nuevo álbum"></button></section>
+      <div id="album-tools" hidden><button id="album-rename" class="compact">Renombrar</button> <button id="album-delete" class="compact">Borrar</button></div></details><button id="album-new" data-icon="plus" aria-label="Nuevo álbum"></button></section>
     <section id="s-tags"><details id="d-tags" open><summary>Etiquetas</summary><div id="tags"></div></details></section>
-    <section><details id="d-edited" open><summary>Editadas</summary><p id="ed-info" class="dim"></p><button id="ed-use" hidden></button> <button id="ed-pick"></button> <button id="ed-clear" hidden>Quitar</button><p id="ed-error" class="warn" role="alert"></p></details></section>
+    <section><details id="d-edited" open><summary>Editadas</summary><p id="ed-info" class="dim"></p><button id="ed-use" class="compact" hidden></button> <button id="ed-pick" class="compact"></button> <button id="ed-clear" class="compact" hidden>Quitar</button><p id="ed-error" class="warn" role="alert"></p></details></section>
   </aside>
   <div id="center">
     <div id="toolbar">
@@ -43,7 +43,7 @@
       <label>Hasta<input type="date" id="f-to"></label>
       <label class="check"><input type="checkbox" id="f-warn"> Con aviso</label>
     </div>
-    <div id="active-row" hidden><span id="active" class="chips"></span><button id="clear">Quitar</button> <button id="save-rule" hidden>Guardar como álbum</button></div>
+    <div id="active-row" hidden><span id="active" class="chips"></span><button id="clear" class="quiet compact">Quitar</button> <button id="save-rule" class="quiet compact" hidden>Guardar como álbum</button></div>
     <div id="grid"></div>
     <div id="selection" hidden>
       <strong id="sel-count"></strong>
@@ -55,89 +55,89 @@
       <button id="sel-canvas">Lienzo</button>
       <button id="sel-layout">Layout</button>
       <button id="sel-remove" hidden>Quitar del álbum</button>
-      <button id="sel-clear" aria-label="Cancelar selección" title="Cancelar selección">✕</button>
+      <button id="sel-clear" aria-label="Cancelar selección" title="Cancelar selección" data-icon="close"></button>
     </div>
     <datalist id="tag-names"></datalist><datalist id="recipe-names"></datalist>
   </div>
 </main>
-<section id="book" hidden>
-  <div class="bar"><h2>Recetas</h2><button id="new" data-icon="plus">Nueva</button><button id="from-camera">Traer de la cámara</button></div>
+<section id="book" class="page" hidden>
+  <div class="bar"><h2>Recetas</h2><button id="from-camera">Traer de la cámara</button><button id="new" class="main" data-icon="plus">Nueva</button></div>
   <div id="cards"></div>
 </section>
 <section id="cam" hidden>
   <nav id="cam-nav" aria-label="Cámara"><button id="import" data-pane="importer">Importar fotos</button><button id="plan" data-pane="planner">C1–C7</button><button id="k-open" data-pane="camera">Recetas por USB</button><button id="w-open" data-pane="xraw">X RAW Studio</button></nav>
-<div id="importer" class="pane" hidden>
+<div id="importer" class="pane page" hidden>
   <div class="bar"><h2>Importar fotos</h2></div>
   <div id="i-cards"></div>
-  <form id="i-form">
+  <form id="i-form" class="block">
     <label>Tarjeta o cámara<input id="i-source" placeholder="E:\" spellcheck="false" required></label>
-    <label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir carpeta…</button>
-    <label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir carpeta…</button>
+    <div class="with"><label>Copiar a (en carpetas AAAA\AAAA-MM-DD)<input id="i-dest" spellcheck="false" required></label><button type="button" data-pick="i-dest" hidden>Elegir…</button></div>
+    <div class="with"><label>Segunda copia (opcional)<input id="i-backup" placeholder="D:\Backup\Fotos" spellcheck="false"></label><button type="button" data-pick="i-backup" hidden>Elegir…</button></div>
     <button id="i-read">Buscar fotos</button>
   </form>
   <div id="i-days" hidden></div>
   <label id="i-more" class="check" hidden><input type="checkbox" id="i-again"> <span></span></label>
   <p id="i-message" role="status"></p>
   <progress id="i-progress" hidden></progress>
-  <button id="i-start" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button> <button id="i-see" hidden>Ver en la biblioteca</button>
+  <div class="row"><button id="i-start" class="main" hidden>Importar</button> <button id="i-cancel" hidden>Cancelar</button> <button id="i-see" hidden>Ver en la biblioteca</button></div>
 </div>
-<div id="planner" class="pane" hidden>
+<div id="planner" class="pane page" hidden>
   <div class="bar"><h2>C1–C7</h2><span id="p-status" role="status"></span>
     <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="p-camera">Escribir en la cámara</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button></div>
   <div class="sheet"><table id="p-table"></table></div>
   <ul id="p-notes"></ul>
   <details class="help"><summary>Copiarlas a mano</summary><p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p></details>
 </div>
-<div id="camera" class="pane" hidden>
+<div id="camera" class="pane page" hidden>
   <div class="bar"><h2 id="k-title">Recetas de la cámara</h2><span id="k-status" role="status"></span>
     <button id="k-read">Leer cámara</button></div>
   <p class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
   <p id="k-note" class="warn" role="alert"></p>
   <div id="k-found" hidden>
-    <form id="k-take-form"><h2>Traer al ordenador</h2>
+    <form id="k-take-form" class="block"><h2>Traer al ordenador</h2>
       <div class="sheet"><table id="k-in"></table></div>
       <label class="check"><input type="checkbox" id="k-plan"> Ponerlas también en el planificador</label>
-      <button id="k-take">Traer</button></form>
-    <form id="k-form"><h2>Escribir lo planificado</h2>
+      <button id="k-take" class="main">Traer</button></form>
+    <form id="k-form" class="block"><h2>Escribir lo planificado</h2>
       <p class="how">Antes se guarda una copia de C1–C7. No desconectes la cámara mientras escribe. <span id="k-first">La primera vez solo se escribe una posición: elige una que no uses.</span></p>
       <p id="k-refusal" class="warn"></p>
       <div class="sheet"><table id="k-table"></table></div>
-      <button id="k-write">Escribir</button></form>
+      <button id="k-write" class="main">Escribir</button></form>
   </div>
-  <section id="k-old"><h2>Volver a una copia</h2>
+  <section id="k-old" class="block"><h2>Volver a una copia</h2>
     <p class="how">Devuelve las posiciones que hayan cambiado desde entonces.</p>
-    <select id="k-backup" aria-label="Copia de la cámara"></select> <button id="k-restore">Restaurar</button></section>
+    <div class="row"><select id="k-backup" aria-label="Copia de la cámara"></select><button id="k-restore">Restaurar</button></div></section>
 </div>
-<div id="xraw" class="pane" hidden>
+<div id="xraw" class="pane page" hidden>
   <div class="bar"><h2>X RAW Studio</h2></div>
   <p>Con la X-T4 conectada por USB, la cámara revela el RAF con las recetas que envíes.</p>
   <p id="w-photo" hidden></p>
   <p id="w-missing" class="warn" hidden>No encuentro X RAW Studio. Instálalo desde la web de Fujifilm y ábrelo una vez.</p>
-  <div id="w-setup" hidden><strong>Solo la primera vez</strong>: hace falta un perfil hecho con tu cámara.
+  <div id="w-setup" class="block" hidden><strong>Solo la primera vez</strong>: hace falta un perfil hecho con tu cámara.
     <ol><li>En la cámara, elige el modo de conexión USB «USB RAW CONV./BACKUP RESTORE» y conéctala.</li><li>En X RAW Studio, abre cualquier RAF de tu X-T4 y guarda los ajustes como perfil de usuario, con el nombre que quieras.</li><li>Vuelve aquí.</li></ol>
     <button id="w-check">Ya lo he creado</button></div>
   <div id="w-recipes"></div>
   <p class="dim">Una receta DR400 solo se aplica entera a fotos hechas en DR400.</p>
   <p id="w-message" role="status"></p>
-  <button id="w-send">Enviar recetas</button> <button id="w-launch" hidden>Abrir X RAW Studio</button>
+  <div class="row"><button id="w-send" class="main">Enviar recetas</button><button id="w-launch" hidden>Abrir X RAW Studio</button></div>
 </div>
 </section>
-<section id="stats" hidden>
+<section id="stats" class="page" hidden>
   <div class="bar"><h2>Estadísticas</h2></div>
   <div id="s-filters"><select id="s-month" aria-label="Periodo"></select><select id="s-lens" aria-label="Objetivo"></select><select id="s-recipe" aria-label="Receta"></select>
-    <label><input type="checkbox" id="s-kept"> Solo con estrellas</label></div>
+    <label class="check"><input type="checkbox" id="s-kept"> Solo con estrellas</label></div>
   <div id="s-tiles"></div>
   <div id="s-charts"></div>
   <div id="s-tip" hidden></div>
 </section>
 <section id="layouts" hidden>
-  <div id="y-list">
-    <div class="bar"><h2>Layouts</h2><button id="y-new">Nuevo layout</button><span id="y-message" role="status"></span></div>
+  <div id="y-list" class="page">
+    <div class="bar"><h2>Layouts</h2><span id="y-message" role="status"></span><button id="y-new" class="main" data-icon="plus">Nuevo layout</button></div>
     <p id="y-none" class="how" hidden>Páginas para un carrusel o una historia, con las fotos de tu biblioteca.</p>
     <div id="y-grid"></div>
   </div>
   <div id="y-editor" hidden>
-    <div id="y-bar"><button id="y-back">← Layouts</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><button id="y-undo" data-icon="undo" aria-label="Deshacer"></button><button id="y-redo" data-icon="redo" aria-label="Rehacer"></button><span id="y-status" role="status"></span><button id="y-fit" aria-pressed="false" data-icon="pages" aria-label="Ver todas las páginas"></button><button id="y-play" data-icon="play" aria-label="Vista previa"></button><button id="y-out">Exportar</button></div>
+    <div id="y-bar"><button id="y-back" class="quiet" data-icon="left">Layouts</button><input id="y-name" maxlength="80" aria-label="Nombre del layout" spellcheck="false"><button id="y-undo" data-icon="undo" aria-label="Deshacer"></button><button id="y-redo" data-icon="redo" aria-label="Rehacer"></button><span id="y-status" role="status"></span><button id="y-fit" aria-pressed="false" data-icon="pages" aria-label="Ver todas las páginas"></button><button id="y-play" data-icon="play" aria-label="Vista previa"></button><button id="y-out" class="main">Exportar</button></div>
     <div id="y-work">
       <div id="y-stage"><div id="y-row"><div><div id="y-strip"><div id="y-paper" class="paper"></div><div id="y-over"></div></div><div id="y-pages"></div></div><button id="y-add">+ Página</button></div></div>
       <div class="panel" id="y-panel">
@@ -154,12 +154,12 @@
           <label class="check"><input type="checkbox" id="y-safe" checked> Zonas que tapa Instagram</label></section>
       </div>
     </div>
-    <div id="y-tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="">Formato</option><option value="RAF">RAF</option><option value="JPG">JPEG</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span><button type="button" id="y-big" data-icon="expand" aria-label="Ampliar las fotos"></button></div><div id="y-photos"></div></div>
+    <div id="y-tray"><div id="y-find"><input type="search" id="y-text" aria-label="Buscar fotos" placeholder="Buscar"><button type="button" id="y-day"></button><select id="y-format" aria-label="Formato"><option value="">Formato</option><option value="RAF">RAF</option><option value="JPG">JPEG</option><option value="edited">Editadas</option></select><select id="y-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="none">Sin puntuar</option></select><select id="y-album" aria-label="Álbum"></select><button type="button" id="y-clear" class="quiet" hidden>Quitar filtros</button><span id="y-count" class="dim" role="status"></span><button type="button" id="y-big" data-icon="expand" aria-label="Ampliar las fotos"></button></div><div id="y-photos"></div></div>
   </div>
 </section>
-<dialog id="y-create" class="small">
+<dialog id="y-create" class="modal">
   <form id="n-form">
-    <div class="bar"><h2>Nuevo layout</h2><button type="button" id="n-close" aria-label="Cerrar">✕</button></div>
+    <div class="bar"><h2>Nuevo layout</h2><button type="button" id="n-close" aria-label="Cerrar" data-icon="close"></button></div>
     <label>Nombre<input id="n-name" maxlength="80" required></label>
     <label>Formato de cada página<select id="n-format"></select></label>
     <div id="n-own" class="two" hidden><label>Ancho<input id="n-w" type="number" min="320" max="4096" value="1080"></label><label>Alto<input id="n-h" type="number" min="320" max="4096" value="1350"></label></div>
@@ -167,23 +167,22 @@
     <label hidden>Montaje<select id="n-mode"><option value="auto">Automático</option><option value="collage">Collage entre páginas</option><option value="one" id="n-one">Una foto por página</option></select></label>
   <div id="n-view" class="view" hidden><div class="paper"></div></div>
   <div class="again"><span id="n-photos" class="dim"></span><button type="button" id="n-again" hidden>Otro reparto</button></div><p id="n-status" class="warn" role="alert"></p>
-    <button id="n-save" class="main">Crear</button>
+    <div class="foot"><button id="n-save" class="main">Crear</button></div>
   </form>
 </dialog>
-<dialog id="y-export" class="small">
+<dialog id="y-export" class="modal">
   <form id="o-form">
-    <div class="bar"><h2 id="o-title"></h2><button type="button" id="o-close" aria-label="Cerrar">✕</button></div>
+    <div class="bar"><h2 id="o-title"></h2><button type="button" id="o-close" aria-label="Cerrar" data-icon="close"></button></div>
     <p id="o-info" class="dim"></p><p id="o-warn" class="warn"></p>
-    <label>Carpeta<input id="o-dest" spellcheck="false" required></label><button type="button" data-pick="o-dest" hidden>Elegir carpeta…</button>
+    <div class="with"><label>Carpeta<input id="o-dest" spellcheck="false" required></label><button type="button" data-pick="o-dest" hidden>Elegir…</button></div>
     <p id="o-status" role="status"></p>
-    <button id="o-start" class="main">Exportar</button>
+    <div class="foot"><button id="o-start" class="main">Exportar</button></div>
   </form>
 </dialog>
 <dialog id="loupe">
   <div class="stage"><img id="big" class="zoomable" alt=""></div>
   <div class="panel">
-    <button id="close" aria-label="Cerrar">✕</button>
-    <h2 id="l-name"></h2><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
+    <div class="bar"><h2 id="l-name"></h2><button id="close" aria-label="Cerrar" data-icon="close"></button></div><p id="l-date"></p><p id="l-exif"></p><p id="l-warn"></p>
     <div id="l-stars"></div>
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
@@ -198,14 +197,14 @@
   </div>
 </dialog>
 <dialog id="compare">
-  <header><strong id="vs-count"></strong><span id="vs-message" role="status"></span><details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> elegir · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta · <kbd>Z</kbd> o clic, ampliar · <kbd>Mayús</kbd> y arrastrar, mover solo una · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer</p></details><button id="vs-close" aria-label="Cerrar">✕</button></header>
+  <header><strong id="vs-count"></strong><span id="vs-message" role="status"></span><details class="help"><summary>Atajos</summary><p class="keys"><kbd>←</kbd> <kbd>→</kbd> elegir · <kbd>1</kbd>–<kbd>5</kbd> puntuar · <kbd>X</kbd> descartar · <kbd>Q</kbd> quedarme con esta · <kbd>Z</kbd> o clic, ampliar · <kbd>Mayús</kbd> y arrastrar, mover solo una · <kbd>Ctrl</kbd> <kbd>Z</kbd> deshacer</p></details><button id="vs-close" aria-label="Cerrar" data-icon="close"></button></header>
   <div id="vs-grid" tabindex="-1" autofocus></div>
 </dialog>
 <dialog id="retouch">
   <div id="r-top">
     <div><button id="r-close" data-icon="close" aria-label="Cerrar"></button><button id="r-undo" data-icon="undo" aria-label="Deshacer" title="Deshacer (Ctrl Z)"></button><button id="r-redo" data-icon="redo" aria-label="Rehacer" title="Rehacer (Ctrl Mayús Z)"></button></div>
     <div id="r-photo"><button id="r-prev" data-icon="left" aria-label="Foto anterior" title="Guardar y anterior (Ctrl ←)"></button><h2 id="r-title"></h2><button id="r-next" data-icon="right" aria-label="Foto siguiente" title="Guardar y siguiente (Ctrl →)"></button></div>
-    <div><button id="r-before" data-icon="split" title="Mantén pulsado para ver la foto sin retocar">Antes</button><button id="r-zoom" data-icon="zoom" title="Clic en la foto o Z. La rueda acerca; con espacio se mueve"><span id="r-percent">100 %</span></button><button id="r-clean" data-icon="fill" aria-pressed="false" aria-label="Solo la foto" title="Solo la foto (F)"></button><button id="r-save">Guardar</button></div>
+    <div><button id="r-before" class="quiet" data-icon="split" title="Mantén pulsado para ver la foto sin retocar">Antes</button><button id="r-zoom" class="quiet" data-icon="zoom" title="Clic en la foto o Z. La rueda acerca; con espacio se mueve"><span id="r-percent">100 %</span></button><button id="r-clean" data-icon="fill" aria-pressed="false" aria-label="Solo la foto" title="Solo la foto (F)"></button><button id="r-save" class="main">Guardar</button></div>
   </div>
   <div id="r-left">
     <h3>Capas</h3>
@@ -242,110 +241,107 @@
         <p id="r-spot-count" class="none"></p>
         <div class="row"><button id="r-spot-drop" data-icon="trash" title="Quitar esta corrección (Supr)">Quitar</button><button id="r-spot-clear">Quitar todas</button></div></div>
       <div id="r-frame" hidden><h3>Recorte</h3>
-        <label class="field">Proporción<select id="r-ratio"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select></label>
+        <label>Proporción<select id="r-ratio"><option value="">Libre</option><option value="original">Original</option><option>1:1</option><option>3:2</option><option>2:3</option><option>4:5</option><option>16:9</option><option>9:16</option></select></label>
         <div id="r-encuadre"></div>
         <div class="row"><button id="r-turn" data-icon="turn">Girar 90°</button><button id="r-crop-done">Listo</button></div></div>
     </div>
-    <div id="r-end"><button id="r-reset">Restablecer todo</button></div>
+    <div id="r-end"><button id="r-reset" class="quiet">Restablecer todo</button></div>
   </div>
   <div id="r-strip" role="group" aria-label="Fotos"></div>
 </dialog>
 <dialog id="canvas">
   <div id="c-stage"><div id="c-fit-box"><canvas id="c-canvas" aria-label="Vista previa del lienzo. Arrastra para mover la foto"></canvas><div id="c-guides" hidden></div></div></div>
   <form id="c-form" class="panel">
-    <button type="button" id="c-close" aria-label="Cerrar">✕</button>
-    <h2 id="c-title"></h2>
-    <p><button type="button" id="c-prev">← Anterior</button> <button type="button" id="c-next">Siguiente →</button></p>
+    <div class="bar"><h2 id="c-title"></h2><button type="button" id="c-prev" data-icon="left" aria-label="Anterior"></button><button type="button" id="c-next" data-icon="right" aria-label="Siguiente"></button><button type="button" id="c-close" aria-label="Cerrar" data-icon="close"></button></div>
     <label>Formato<select id="c-format"></select></label>
-    <div id="c-own" hidden><label>Ancho<input id="c-w" type="number" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" min="320" max="4096"></label></div>
+    <div id="c-own" class="two" hidden><label>Ancho<input id="c-w" type="number" min="320" max="4096"></label><label>Alto<input id="c-h" type="number" min="320" max="4096"></label></div>
     <label class="check"><input type="checkbox" id="c-safe" checked> Zonas que tapa Instagram</label>
     <label>Disposición<select id="c-layout"></select></label>
     <label>Encaje<select id="c-fit"><option value="whole">Foto entera</option><option value="cover">Llenar el hueco</option></select></label>
-    <label>Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
-    <label>Separación <output id="c-gap-value"></output><input id="c-gap" type="range" min="0" max="10" step="0.5"></label>
+    <label class="slider">Marco <output id="c-margin-value"></output><input id="c-margin" type="range" min="0" max="20" step="0.5"></label>
+    <label class="slider">Separación <output id="c-gap-value"></output><input id="c-gap" type="range" min="0" max="10" step="0.5"></label>
     <label>Fondo<select id="c-background"><option value="white">Blanco</option><option value="black">Negro</option><option value="blur">La foto difuminada</option><option value="color">Otro color…</option></select></label>
     <input id="c-color" type="color" aria-label="Color de fondo" hidden>
     <p class="dim"><span id="c-hint"></span> <button type="button" id="c-center">Centrar</button></p>
-    <label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir carpeta…</button>
-    <p><button id="c-save"></button></p>
-    <p id="c-status" role="status"></p>
+    <div class="with"><label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir…</button></div>
+    <div class="foot"><p id="c-status" role="status"></p><button id="c-save" class="main"></button></div>
   </form>
 </dialog>
-<dialog id="exporter">
+<dialog id="exporter" class="modal">
   <form id="x-form">
-    <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar">✕</button></div>
-    <label>Carpeta<input id="x-dest" spellcheck="false" required></label><button type="button" data-pick="x-dest" hidden>Elegir carpeta…</button>
+    <div class="bar"><h2 id="x-title"></h2><button type="button" id="x-close" aria-label="Cerrar" data-icon="close"></button></div>
+    <div class="with"><label>Carpeta<input id="x-dest" spellcheck="false" required></label><button type="button" data-pick="x-dest" hidden>Elegir…</button></div>
     <label>Tamaño<select id="x-size"><option value="">Completo</option><option value="2048">2048 px de lado largo</option><option value="1350">1350 px de lado largo</option></select></label>
     <label>Calidad<select id="x-quality"><option value="98">Máxima</option><option value="92" selected>Alta</option><option value="82">Ligera</option></select></label>
     <p id="x-status" role="status"></p>
-    <button id="x-start">Exportar</button>
+    <div class="foot"><button id="x-start" class="main">Exportar</button></div>
   </form>
 </dialog>
-<dialog id="sender">
-  <div class="bar"><h2 id="d-title"></h2><button id="d-close" aria-label="Cerrar">✕</button></div>
+<dialog id="sender" class="modal">
+  <div class="bar"><h2 id="d-title"></h2><button id="d-close" aria-label="Cerrar" data-icon="close"></button></div>
   <p id="d-none" hidden>No encuentro Lightroom Classic ni Capture One en este ordenador.</p>
   <form id="d-form">
     <label>Editor<select id="d-editor"></select></label>
     <label class="check"><input type="checkbox" id="d-xmp"> Guardar antes estrellas, etiquetas y receta (XMP)</label>
     <p class="dim">Van los originales, sin el retoque de aquí.</p>
-    <button id="d-send">Enviar</button>
+    <div class="foot"><button id="d-send" class="main">Enviar</button></div>
   </form>
   <p id="d-status" role="status"></p>
 </dialog>
-<dialog id="mobile">
-  <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar">✕</button></div>
+<dialog id="mobile" class="modal wide">
+  <div class="bar"><h2>Usar en el móvil</h2><button id="m-close" aria-label="Cerrar" data-icon="close"></button></div>
   <p>Con el móvil en la misma wifi y esta app abierta.</p>
-  <button id="m-toggle">Activar acceso</button>
+  <div class="row"><button id="m-toggle" class="main">Activar acceso</button></div>
   <div id="m-on" hidden>
     <p>1. Abre <strong id="m-url"></strong></p>
-    <p>2. Escribe el código <strong id="m-code"></strong> <button id="m-new">Código nuevo</button> <span id="m-code-note" class="dim"></span></p>
+    <p>2. Escribe el código <strong id="m-code"></strong> <button id="m-new" class="compact">Código nuevo</button> <span id="m-code-note" class="dim"></span></p>
   </div>
   <div id="m-paired" hidden><h3>Dispositivos emparejados</h3><ul id="m-devices"></ul></div>
   <p id="m-firewall" class="dim" hidden>Si Windows pregunta por el cortafuegos, permite el acceso.</p>
   <p class="dim">Sin cifrar: úsalo solo en tu wifi de casa. Se apaga al cerrar la app.</p>
   <p id="m-message" role="status"></p>
 </dialog>
-<dialog id="editor">
+<dialog id="editor" class="modal wide">
   <form id="e-form">
-    <div class="bar"><h2 id="e-title"></h2><span id="e-status" role="status"></span><button type="button" id="e-close" aria-label="Cerrar">✕</button></div>
+    <div class="bar"><h2 id="e-title"></h2><span id="e-status" role="status"></span><button type="button" id="e-close" aria-label="Cerrar" data-icon="close"></button></div>
     <details id="e-import"><summary>Pegar de una web (en inglés)</summary>
       <textarea id="e-text" rows="8" aria-label="Texto de la receta" placeholder="Classic Chrome&#10;Dynamic Range: DR400&#10;Highlight: -1&#10;White Balance: 5200K, +1 Red &amp; -5 Blue"></textarea>
       <button type="button" id="e-parse">Rellenar</button></details>
     <label>Nombre<input id="e-name" maxlength="80" required></label>
     <div id="e-fields"></div>
-    <div class="bar"><button id="e-save">Guardar</button><button type="button" id="e-delete">Borrar</button></div>
+    <div class="foot"><button type="button" id="e-delete" class="first">Borrar</button><button id="e-save" class="main">Guardar</button></div>
   </form>
 </dialog>
 <dialog id="calendar">
-  <div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar">✕</button></div>
+  <div class="bar"><h2>Calendario</h2><button id="cal-close" aria-label="Cerrar" data-icon="close"></button></div>
   <div id="c-months"></div>
 </dialog>
-<dialog id="backups" class="small">
-  <div class="bar"><h2>Copias de seguridad</h2><button id="b-close" aria-label="Cerrar">✕</button></div>
+<dialog id="backups" class="modal">
+  <div class="bar"><h2>Copias de seguridad</h2><button id="b-close" aria-label="Cerrar" data-icon="close"></button></div>
   <p class="dim">Una al día, al abrir la app: estrellas, álbumes, recetas, retoques y layouts. Las fotos no van dentro.</p>
   <p id="b-message" role="status"></p>
   <p id="b-none" class="dim" hidden>Todavía no hay ninguna.</p>
   <select id="b-list" size="6" aria-label="Copias guardadas"></select>
-  <div class="row"><button id="b-restore">Volver a esta</button><button id="b-now">Guardar ahora</button></div>
+  <div class="foot"><button id="b-restore" class="first">Volver a esta</button><button id="b-now">Guardar ahora</button></div>
   <p id="b-folder"></p>
   <div class="row"><button id="b-pick">Elegir otra carpeta…</button><button id="b-clear" hidden>Dejar de usarla</button></div>
 </dialog>
-<dialog id="updater">
-  <div class="bar"><h2>Fujifilm Express <span id="u-version"></span></h2><button id="u-close" aria-label="Cerrar">✕</button></div>
+<dialog id="updater" class="modal">
+  <div class="bar"><h2>Fujifilm Express <span id="u-version"></span></h2><button id="u-close" aria-label="Cerrar" data-icon="close"></button></div>
   <p id="u-message" role="status"></p>
-  <p><button id="u-install" hidden></button> <button id="u-check">Buscar actualizaciones</button></p>
+  <div class="row"><button id="u-install" class="main" hidden></button><button id="u-check">Buscar actualizaciones</button></div>
   <p id="u-manual" hidden>Esta copia es la portable. Descarga la versión nueva de <strong id="u-page"></strong> <button id="u-copy">Copiar dirección</button></p>
-  <label><input type="checkbox" id="u-auto"> Buscar actualizaciones al abrir la app</label>
+  <label class="check"><input type="checkbox" id="u-auto"> Buscar actualizaciones al abrir la app</label>
   <p class="dim">Consulta a GitHub; solo envía el nombre y la versión de la app.</p>
 </dialog>
-<dialog id="recipe">
-  <div class="bar"><h2 id="q-title"></h2><span id="q-count" class="dim"></span><span id="q-status" role="status"></span><button id="q-close" aria-label="Cerrar">✕</button></div>
+<dialog id="recipe" class="modal table">
+  <div class="bar"><h2 id="q-title"></h2><span id="q-count" class="dim"></span><span id="q-status" role="status"></span><button id="q-close" aria-label="Cerrar" data-icon="close"></button></div>
   <div id="q-body">
   <form id="q-form"><input id="q-name" maxlength="80" aria-label="Nombre de la receta"><button>Guardar nombre</button></form>
   <div class="sheet"><table id="q-table"></table></div>
   <section id="q-join"><h2>Unir con otra receta</h2>
     <p class="how">Pasan a ser versiones de una sola receta. Se puede deshacer.</p>
-    <select id="q-other" aria-label="Otra receta"></select> <button id="q-merge">Unir como versiones</button><p id="q-diff" class="dim"></p></section>
+    <div class="row"><select id="q-other" aria-label="Otra receta"></select><button id="q-merge">Unir como versiones</button></div><p id="q-diff" class="dim"></p></section>
   </div>
 </dialog>
 <script type="module" src="/app.js"></script>

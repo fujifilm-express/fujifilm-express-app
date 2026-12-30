@@ -1,3 +1,4 @@
+import { setupIcons } from './icons.js';
 import { defaults, parseRecipeText } from './options.js';
 import { dayOf, timeOf, dayLabel, matches, sortByDate, seriesOf, coverOf } from './filter.js';
 import { chips, openCalendar } from './collection-view.js';
@@ -6,6 +7,8 @@ import { setupLayouts } from './layouts-view.js';
 import { isHole } from './layout.js';
 import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
+
+setupIcons();
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
