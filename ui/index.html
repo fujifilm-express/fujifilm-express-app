@@ -235,7 +235,7 @@
     <div class="head"><h3>Estilos</h3><button id="r-look-save" data-icon="plus" aria-label="Guardar como estilo"></button></div>
     <div id="r-looks" role="group" aria-label="Estilos"></div>
   </div>
-  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" class="marks" hidden></svg><svg id="r-dabs" class="marks" hidden></svg>
+  <div id="r-stage"><div id="r-fit"><canvas id="r-canvas"></canvas><svg id="r-marks" class="marks" hidden></svg><svg id="r-dabs" class="marks" hidden></svg><div id="r-second" data-h="second" hidden></div>
     <div id="r-crop" tabindex="0" aria-label="Zona de recorte" hidden><i data-corner="tl"></i><i data-corner="tr"></i><i data-corner="bl"></i><i data-corner="br"></i></div></div>
     <p id="r-status" role="status"></p></div>
   <div id="r-right">
@@ -263,6 +263,14 @@
         <details open id="r-by-color" data-name="Por color"><summary>Por color</summary><div id="r-dots" role="group" aria-label="Color que se ajusta"></div><div id="r-mix" hidden></div></details>
         <details id="r-detail" data-name="Detalle"><summary>Detalle</summary><div id="r-detalle"></div></details>
         <details id="r-effects" data-name="Efectos"><summary>Efectos</summary><div id="r-efectos"></div></details>
+        <details id="r-second-box" data-name="Dos fotos"><summary>Doble exposición</summary>
+          <button type="button" id="r-double-pick" data-icon="photo" title="La segunda foto va sin su retoque">Elegir foto…</button>
+          <div id="r-double" hidden>
+            <div class="row"><button type="button" id="r-double-photo" title="Cambiar la segunda foto"></button><button type="button" id="r-double-drop" data-icon="trash" aria-label="Quitar la segunda foto" title="Quitar la segunda foto"></button></div>
+            <div class="row"><select id="r-double-mode" aria-label="Cómo se mezclan"></select><button type="button" id="r-double-move" data-icon="move" aria-pressed="false" aria-label="Colocarla sobre la foto" title="Colocarla: arrastra y usa la rueda"></button><button type="button" id="r-double-turn" data-icon="turn" aria-label="Girar la segunda foto" title="Girar la segunda foto"></button><button type="button" id="r-double-flip" data-icon="flip" aria-label="Voltear la segunda foto" title="Voltear la segunda foto"></button></div>
+            <label class="slider"><span>Intensidad</span><output id="rv-double-amount"></output><input id="r-double-amount" type="range" min="0" max="100" step="1"></label>
+            <label class="slider"><span>Tamaño</span><output id="rv-double-size"></output><input id="r-double-size" type="range" min="-232" max="232" step="1"></label>
+          </div></details>
         </div>
       </div>
       <div id="r-spots" hidden><h3>Corrector</h3>
@@ -321,6 +329,11 @@
     <form id="dk-form"><div class="with"><label>Carpeta<input id="dk-dest" spellcheck="false" required></label><button type="button" data-pick="dk-dest" hidden>Elegir…</button></div>
       <button type="button" id="dk-reset" class="quiet">Volver a la toma</button></form></div>
   <div id="dk-strip" role="group" aria-label="Versiones reveladas" hidden></div>
+</dialog>
+<dialog id="r-seconds" class="modal table">
+  <div class="bar"><h2>Segunda foto</h2><button type="button" id="r-seconds-close" aria-label="Cerrar" data-icon="close"></button></div>
+  <input type="search" id="r-seconds-text" aria-label="Buscar" placeholder="Buscar">
+  <div id="r-seconds-grid"></div>
 </dialog>
 <dialog id="sender" class="modal">
   <div class="bar"><h2 id="d-title"></h2><button id="d-close" aria-label="Cerrar" data-icon="close"></button></div>

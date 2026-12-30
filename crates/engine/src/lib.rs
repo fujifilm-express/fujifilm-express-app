@@ -6,6 +6,7 @@ pub mod collection;
 pub mod darkroom;
 mod detail;
 pub mod develop;
+mod double;
 pub mod editors;
 pub mod error;
 pub mod exif;

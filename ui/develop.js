@@ -1,5 +1,6 @@
 import { tr } from './i18n.js';
 import { applyMix, cleanMix } from './color-mix.js';
+import { cleanDouble } from './double.js';
 import { cleanSpots } from './heal.js';
 import { cleanMasks } from './masks.js';
 import { cleanCurve, curveAt } from './tone-curve.js';
@@ -70,6 +71,8 @@ export function cleanEdit(input) {
   if (bend) out.curve = bend;
   const spots = cleanSpots(input?.spots);
   if (spots.length) out.spots = spots;
+  const double = cleanDouble(input?.double);
+  if (double) out.double = double;
   const masks = cleanMasks(input?.masks);
   if (masks.length) out.masks = masks;
   return Object.keys(out).length ? out : null;
@@ -86,7 +89,7 @@ export function restyle(edit, look) {
   const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => m.type !== 'auto')];
   return structuredClone({ ...geometryOnly(edit), ...tone, ...(masks.length && { masks }) });
 }
-/** El encuadre y las manchas tapadas: la foto sin luz, color ni máscaras. */
+/** El encuadre, las manchas tapadas y la doble exposición: la foto sin luz, color ni máscaras. */
 export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k) && k !== 'masks'));
 
 const BEND = 0.6; // con la perspectiva al máximo, cada borde crece o mengua un 30 %

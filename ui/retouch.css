@@ -40,6 +40,7 @@
 .marks .grab{fill:transparent;pointer-events:all;cursor:move}
 .marks .dot{fill:var(--accent);stroke:var(--ink);stroke-width:2;pointer-events:all;cursor:grab}
 .marks .area{fill:transparent;pointer-events:all;cursor:none}
+#r-second{position:absolute;inset:0;cursor:move;touch-action:none}#r-second[hidden]{display:none}
 #r-crop{--third:transparent 33.2%,var(--glass-line) 33.2% 33.5%,transparent 33.5% 66.5%,var(--glass-line) 66.5% 66.8%,transparent 66.8%;position:absolute;box-shadow:0 0 0 9999px var(--shade);border:1px solid var(--ink);cursor:move;touch-action:none;background:linear-gradient(90deg,var(--third)),linear-gradient(var(--third))}
 #r-crop i{position:absolute;width:28px;height:28px}
 #r-crop i::after{content:'';position:absolute;inset:8px;background:var(--ink);border-radius:2px}
@@ -87,3 +88,10 @@
 
 @media(max-width:1080px){#r-right>.switch .ic{display:none}#retouch[open]{grid-template-columns:min(var(--left,196px),40vw) minmax(0,1fr) min(var(--right,256px),45vw)}#r-add{grid-template-columns:repeat(3,1fr)}}
 @media(max-height:640px){#r-strip,#retouch>[data-edge=top]{display:none}#r-histogram{height:48px}}
+
+#r-double-pick{width:100%;margin:var(--s1) 0 var(--s2)}#r-double .row{flex-wrap:nowrap;margin:var(--s1) 0 var(--s2)}#r-double select{flex:1;min-width:0}
+#r-double-photo{flex:1;min-width:0;justify-content:flex-start;gap:var(--s2);padding:3px var(--s2) 3px 3px;overflow:hidden}#r-double-photo img{width:42px;height:28px;object-fit:cover;border-radius:var(--r1);flex:none}#r-double-photo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#r-seconds[open]{display:flex;flex-direction:column;height:min(720px,100vh - 48px);padding-bottom:0}#r-seconds .bar{flex:none}#r-seconds>input{flex:none;margin-bottom:var(--s3)}
+#r-seconds-grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));grid-auto-rows:96px;align-content:start;gap:var(--s2);padding-bottom:var(--s4)}
+#r-seconds-grid button{padding:0;height:100%;overflow:hidden;background:var(--well)}#r-seconds-grid img{width:100%;height:100%;object-fit:contain;display:block}
+#r-seconds-grid :is(.rest,p){grid-column:1/-1}
