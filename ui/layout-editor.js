@@ -276,7 +276,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     // Con el puntero y no con el arrastre del navegador, que la ventana de Windows se queda para sí.
     // Con el dedo la bandeja se desplaza: la foto se pone al tocarla.
     let mouse = false;
-    b.onpointerdown = (e) => { mouse = e.pointerType === 'mouse'; if (mouse && e.button === 0) drag(e, b, p); };
+    b.onpointerdown = (e) => { mouse = e.pointerType === 'mouse'; if (mouse && e.button === 0) drag(e, p); };
     b.onclick = (e) => { if (!mouse || e.detail === 0) safely(pick)(p); };
     return b;
   }
@@ -311,36 +311,48 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
   /** Otro filtro: se empieza por el principio. */
   function seek() { drawTray(); $('y-photos').scrollTo(0, 0); }
-  function drag(e, b, p) {
-    let ghost = null, over = null;
-    b.setPointerCapture(e.pointerId);
+  let drop = null; // cómo cancelar el arrastre en marcha
+  /**
+   * Lleva la miniatura de `p` con el puntero. Se escucha en la ventana, no en la foto: si la bandeja se rehace a medias o
+   * no llega el final (una captura de pantalla, otra ventana delante), la miniatura no se queda colgada.
+   * `over(m)` da el marco de debajo y `done(u, moved)` termina; si se cancela no se llama.
+   */
+  function carry(e, holder, p, slack, over, done) {
+    drop?.();
+    const off = new AbortController(), on = (type, f, capture = false) => addEventListener(type, f, { signal: off.signal, capture });
+    let ghost = null;
+    const mark = (n) => [...$('y-paper').children].forEach((f, k) => f.classList.toggle('over', k === n));
+    const end = drop = () => { off.abort(); drop = null; ghost?.remove(); mark(null); };
+    try { holder.setPointerCapture(e.pointerId); } catch { /* ya se ha soltado */ }
+    on('pointermove', (m) => {
+      if (m.pointerId !== e.pointerId) return;
+      if (!m.buttons) return end();
+      if (!ghost) {
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < slack) return;
+        ghost = Object.assign(p ? new Image() : el('div'), { id: 'y-ghost' });
+        if (p) ghost.src = src(p, 'thumb');
+        document.body.append(ghost);
+      }
+      Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
+      mark(over(m));
+    });
+    on('pointerup', (u) => { if (u.pointerId !== e.pointerId) return; const moved = !!ghost; end(); done(u, moved); });
+    on('pointercancel', (u) => { if (u.pointerId === e.pointerId) end(); });
+    on('blur', end);
+    on('keydown', (k) => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); end(); } }, true);
+  }
+  function drag(e, p) {
     const target = (m) => {
       const r = $('y-stage').getBoundingClientRect();
       return m.clientX >= r.left && m.clientX <= r.right && m.clientY >= r.top && m.clientY <= r.bottom ? where(m) : null;
     };
-    b.onpointermove = (m) => {
-      if (!ghost) {
-        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return;
-        ghost = Object.assign(new Image(), { id: 'y-ghost', src: src(p, 'thumb') });
-        document.body.append(ghost);
-      }
-      Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
-      const at = target(m);
-      over = at && hit(at, null, true);
-      [...$('y-paper').children].forEach((f, n) => f.classList.toggle('over', n === over));
-    };
-    b.onpointerup = b.onpointercancel = (u) => {
-      b.onpointermove = b.onpointerup = b.onpointercancel = null;
-      const moved = !!ghost;
-      ghost?.remove();
-      for (const f of $('y-paper').children) f.classList.remove('over');
-      if (u.type === 'pointercancel') return;
+    carry(e, $('y-photos'), p, 6, (m) => { const at = target(m); return at && hit(at, null, true); }, (u, moved) => {
       if (!moved) return safely(pick)(p);
       const at = target(u);
       if (!at) return;
       page = Math.min(doc.pages - 1, Math.max(0, Math.floor(at.x / doc.w)));
       safely(place)(p, hit(at, null, true), at);
-    };
+    });
   }
 
   // --- Ratón y teclado sobre la tira
@@ -355,31 +367,14 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   }
   /** Lleva la foto elegida a otro marco; si allí hay una, viene a este. */
   function trade(e) {
-    const strip = $('y-strip'), from = sel, p = photo(item().photo);
-    let ghost = null, over = null;
-    strip.setPointerCapture(e.pointerId);
-    strip.onpointermove = (m) => {
-      if (m.pointerId !== e.pointerId) return;
-      if (!ghost) {
-        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return;
-        ghost = Object.assign(p ? new Image() : el('div'), { id: 'y-ghost' });
-        if (p) ghost.src = src(p, 'thumb');
-        document.body.append(ghost);
-      }
-      Object.assign(ghost.style, { left: `${m.clientX}px`, top: `${m.clientY}px` });
-      over = hit(where(m), from, true);
-      [...$('y-paper').children].forEach((f, n) => f.classList.toggle('over', n === over));
-    };
-    strip.onpointerup = strip.onpointercancel = (u) => {
-      if (u.pointerId !== e.pointerId) return;
-      strip.onpointermove = strip.onpointerup = strip.onpointercancel = null;
-      ghost?.remove();
-      for (const f of $('y-paper').children) f.classList.remove('over');
-      if (u.type === 'pointercancel' || over === null) return;
-      doc = swap(doc, from, over);
-      sel = over; page = pageOf(doc, item());
+    const from = sel, over = (m) => hit(where(m), from, true);
+    carry(e, $('y-strip'), photo(item().photo), 4, over, (u, moved) => {
+      const to = moved ? over(u) : null;
+      if (to === null) return;
+      doc = swap(doc, from, to);
+      sel = to; page = pageOf(doc, item());
       commit();
-    };
+    });
   }
   /** Medida nueva de lo elegido. En un texto, la letra crece con su caja. */
   const sized = (from, to) => { Object.assign(item(), to); if (isText(from) && to.w) item().size = Math.round(Math.max(4, from.size * to.w / from.w) * 10) / 10; };
