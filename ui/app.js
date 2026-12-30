@@ -1,5 +1,6 @@
 import { askText, sure, tell as warnOf } from './ask.js';
 import { askWindow } from './window-bar.js';
+import { setupShortcuts } from './shortcuts.js';
 import { split } from './split.js';
 import { locale, localized, setupLanguage, tr } from './i18n.js';
 import { icon, setupIcons, setupMenus } from './icons.js';
@@ -34,6 +35,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 setupIcons();
 setupMenus();
+setupShortcuts();
 setupLanguage($('u-lang'));
 const state = { root: null, photos: [], recipes: [], families: [], slots: [], albums: [], recipe: null, version: null, album: null, tag: null, selected: new Set(), anchor: null, shown: [], current: -1, series: new Map(), unfolded: new Set(), work: null, focus: null, follow: false };
 
