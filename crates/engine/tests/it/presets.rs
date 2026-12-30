@@ -93,15 +93,10 @@ impl Port for Nobody {
     }
 }
 impl Link for Fake {
-    fn command(
-        &mut self,
-        op: u16,
-        param: Option<u32>,
-        data: Option<&[u8]>,
-    ) -> Result<(u16, Vec<u8>)> {
+    fn command(&mut self, op: u16, params: &[u32], data: Option<&[u8]>) -> Result<(u16, Vec<u8>)> {
         let b = &mut *self.0.lock().unwrap();
         let (ok, no) = (0x2001, 0x200A);
-        let p = param.unwrap_or(0) as u16;
+        let p = params.first().copied().unwrap_or(0) as u16;
         let at = b.cursor as usize - 1;
         Ok(match (op, data) {
             (0x1001, None) => {

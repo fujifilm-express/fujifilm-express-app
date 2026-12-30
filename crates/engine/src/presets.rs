@@ -22,13 +22,8 @@ use std::{
 };
 
 /// Canal con una cámara: envía una orden PTP y devuelve su respuesta y sus datos. Un error es que se ha cortado.
-pub trait Link {
-    fn command(
-        &mut self,
-        op: u16,
-        param: Option<u32>,
-        data: Option<&[u8]>,
-    ) -> Result<(u16, Vec<u8>)>;
+pub trait Link: Send {
+    fn command(&mut self, op: u16, params: &[u32], data: Option<&[u8]>) -> Result<(u16, Vec<u8>)>;
 }
 pub trait Port: Send + Sync {
     /// La primera cámara Fujifilm conectada, si hay alguna.
@@ -50,31 +45,31 @@ impl Port for System {
 const MODEL: &str = "X-T4";
 const VERIFIED: &[&str] = &["2.12"];
 
-const GET_INFO: u16 = 0x1001;
-const GET: u16 = 0x1015;
-const SET: u16 = 0x1016;
-const OK: u16 = 0x2001;
+pub(crate) const GET_INFO: u16 = 0x1001;
+pub(crate) const GET: u16 = 0x1015;
+pub(crate) const SET: u16 = 0x1016;
+pub(crate) const OK: u16 = 0x2001;
 
 const CURSOR: u16 = 0xD18C;
 const NAME: u16 = 0xD18D;
-const RANGE: u16 = 0xD190;
-const PRIORITY: u16 = 0xD191;
-const FILM: u16 = 0xD192;
+pub(crate) const RANGE: u16 = 0xD190;
+pub(crate) const PRIORITY: u16 = 0xD191;
+pub(crate) const FILM: u16 = 0xD192;
 const TINT_WARM: u16 = 0xD193;
 const TINT_GREEN: u16 = 0xD194;
-const GRAIN: u16 = 0xD195;
-const CHROME: u16 = 0xD196;
-const CHROME_BLUE: u16 = 0xD197;
-const WB: u16 = 0xD199;
-const WB_RED: u16 = 0xD19A;
-const WB_BLUE: u16 = 0xD19B;
-const KELVIN: u16 = 0xD19C;
-const HIGHLIGHT: u16 = 0xD19D;
-const SHADOW: u16 = 0xD19E;
-const COLOR: u16 = 0xD19F;
-const SHARPNESS: u16 = 0xD1A0;
-const NOISE: u16 = 0xD1A1;
-const CLARITY: u16 = 0xD1A2;
+pub(crate) const GRAIN: u16 = 0xD195;
+pub(crate) const CHROME: u16 = 0xD196;
+pub(crate) const CHROME_BLUE: u16 = 0xD197;
+pub(crate) const WB: u16 = 0xD199;
+pub(crate) const WB_RED: u16 = 0xD19A;
+pub(crate) const WB_BLUE: u16 = 0xD19B;
+pub(crate) const KELVIN: u16 = 0xD19C;
+pub(crate) const HIGHLIGHT: u16 = 0xD19D;
+pub(crate) const SHADOW: u16 = 0xD19E;
+pub(crate) const COLOR: u16 = 0xD19F;
+pub(crate) const SHARPNESS: u16 = 0xD1A0;
+pub(crate) const NOISE: u16 = 0xD1A1;
+pub(crate) const CLARITY: u16 = 0xD1A2;
 /// Todo lo que guarda una posición. D1A5 ya no es de la posición, sino de la cámara.
 const BLOCK: std::ops::RangeInclusive<u16> = 0xD18E..=0xD1A4;
 /// Lo que la app escribe: si una posición no lo da al leer, no se podría deshacer.
@@ -151,6 +146,10 @@ fn code(table: &[(&str, u16)], key: &str) -> Option<u16> {
 fn word(table: &[(&'static str, u16)], v: u16) -> Option<&'static str> {
     table.iter().find(|t| t.1 == v).map(|t| t.0)
 }
+/// Código de una simulación, si la cámara la tiene.
+pub(crate) fn film_code(sim: &str) -> Option<u16> {
+    FILMS.iter().find(|f| f.0 == sim).map(|f| f.1)
+}
 /// Los negativos viajan en complemento a dos.
 fn tenths(v: f64) -> u16 {
     (v * 10.).round() as i16 as u16
@@ -225,7 +224,7 @@ pub fn encode(r: &Recipe) -> Result<Vec<(u16, u16)>> {
 }
 
 /// Texto PTP: número de caracteres, contando el nulo final, y UTF-16.
-fn ptp_text(s: &str) -> Vec<u8> {
+pub(crate) fn ptp_text(s: &str) -> Vec<u8> {
     let units: Vec<u16> = s.encode_utf16().chain([0]).collect();
     let mut out = vec![units.len() as u8];
     out.extend(units.iter().flat_map(|u| u.to_le_bytes()));
@@ -413,12 +412,12 @@ fn same(prop: u16, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
-struct Info {
-    model: String,
-    firmware: String,
+pub(crate) struct Info {
+    pub model: String,
+    pub firmware: String,
 }
 /// Bloque DeviceInfo de PTP. El número de serie va después y no se lee.
-fn device_info(b: &[u8]) -> Option<Info> {
+pub(crate) fn device_info(b: &[u8]) -> Option<Info> {
     let mut at = 8; // versión y extensión
     let text = |at: &mut usize| -> Option<String> {
         let n = *b.get(*at)? as usize;
@@ -456,7 +455,7 @@ impl Session {
                 "No encuentro la cámara. Conéctala por USB y enciéndela. {mode}"
             ));
         };
-        let (answer, data) = link.command(GET_INFO, None, None)?;
+        let (answer, data) = link.command(GET_INFO, &[], None)?;
         let info = device_info(&data)
             .filter(|_| answer == OK)
             .ok_or_else(|| Error::new(format!("La cámara no responde como esperaba. {mode}")))?;
@@ -467,12 +466,12 @@ impl Session {
         Ok(s)
     }
     fn get(&mut self, prop: u16) -> Result<Option<Vec<u8>>> {
-        let (answer, data) = self.link.command(GET, Some(prop.into()), None)?;
+        let (answer, data) = self.link.command(GET, &[prop.into()], None)?;
         Ok((answer == OK && !data.is_empty()).then_some(data))
     }
     /// Devuelve si la cámara lo acepta. Que lo acepte no prueba que lo aplique: hay que releer.
     fn set(&mut self, prop: u16, data: &[u8]) -> Result<bool> {
-        let (answer, _) = self.link.command(SET, Some(prop.into()), Some(data))?;
+        let (answer, _) = self.link.command(SET, &[prop.into()], Some(data))?;
         sleep(self.pause / 5);
         Ok(answer == OK)
     }

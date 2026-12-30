@@ -14,6 +14,7 @@ import { setupXraw, openXraw } from './xraw-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
 import { setupCamera } from './camera-view.js';
+import { setupDarkroom } from './darkroom-view.js';
 import { families, familyOf, versionName, describe } from './recipe-groups.js';
 import { drawBook, drawRecipes, setupRecipe, versionLabel } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
@@ -263,7 +264,7 @@ function drawLoupe() {
   const series = state.series.get(p.id);
   $('l-series').hidden = !series;
   if (series) $('l-series').firstChild.textContent = `Serie: ${series.indexOf(p) + 1} de ${series.length}`;
-  $('l-camera').hidden = !p.formats.includes('RAF');
+  $('l-dark').hidden = $('l-camera').hidden = !p.formats.includes('RAF');
   $('l-copy').hidden = !Object.keys(portable(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
   chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
@@ -440,6 +441,8 @@ const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
+const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: () => { $('l-message').textContent = 'Revelada y guardada'; } });
+$('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
 $('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = 'Copiado. Selecciona fotos en la galería y elige «Retoque…».'; });
@@ -641,7 +644,7 @@ const step = (n) => { if (state.shown[state.current + n]) { state.current += n; 
 $('l-before').onclick = () => step(-1);
 $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
-  if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
+  if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('exporter').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) step(move);

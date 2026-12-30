@@ -1,6 +1,8 @@
 //! Rutas de la app. La ventana de escritorio las llama sin pasar por la red; el móvil, por `mobile.rs`.
 use crate::{
-    collection, editors,
+    collection,
+    darkroom::Darkroom,
+    editors,
     error::{Error, Result, err},
     importer::Importer,
     library::Library,
@@ -102,6 +104,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "canvas-view.js",
     "editors-view.js",
     "camera-view.js",
+    "darkroom-view.js",
     "recipe-groups.js",
     "recipes-side.js",
     "filter-bar.js",
@@ -179,6 +182,7 @@ pub struct App {
     pub lib: Arc<Library>,
     importer: Arc<Importer>,
     presets: Presets,
+    darkroom: Darkroom,
     pub mobile: Mobile,
     native: Option<Native>,
     updates: PathBuf,
@@ -196,6 +200,11 @@ impl App {
                 data.join("camera-backups"),
                 Duration::from_millis(100),
             ),
+            darkroom: Darkroom::new(
+                Box::new(presets::System),
+                Duration::from_millis(100),
+                Duration::from_secs(40),
+            ),
             mobile: Mobile::new(mobile_port)?,
             native,
             updates: data.join("updates"),
@@ -207,7 +216,13 @@ impl App {
     }
     /// Hay una copia o una escritura en la cámara en marcha: conviene avisar antes de cerrar.
     pub fn busy(&self) -> bool {
-        self.importer.busy() || self.presets.busy()
+        self.importer.busy() || self.presets.busy() || self.darkroom.busy()
+    }
+
+    /// C1–C7 y el revelado usan la misma conexión: antes de leer o escribir se suelta la otra.
+    fn camera(&self) -> &Presets {
+        self.darkroom.close();
+        &self.presets
     }
 
     pub fn desktop_request(self: &Arc<Self>, r: &Request) -> Response {
@@ -224,6 +239,15 @@ impl App {
                     body,
                 },
                 Err(e) => Response::error(e.status, &e.message),
+            };
+        }
+        if r.method == "GET" && r.path == "/darkroom" {
+            return Response {
+                status: 200,
+                kind: "image/jpeg",
+                cache: "no-store",
+                cookie: None,
+                body: self.darkroom.shown().to_vec(),
             };
         }
         self.answer(r, DESKTOP, |b| self.desktop(r, b))
@@ -441,12 +465,29 @@ impl App {
                 paths::open(&lib.file(b["id"].as_str().unwrap_or(""))?)?;
                 ok
             }
-            ("GET", "/api/camera") => self.presets.read(lib)?,
-            ("POST", "/api/camera/write") => self.presets.write(lib, &b["slots"])?,
+            ("POST", "/api/darkroom/load") => {
+                if self.presets.busy() {
+                    return err("La cámara está ocupada con C1–C7. Espera a que termine");
+                }
+                let id = b["id"].as_str().unwrap_or("");
+                self.darkroom.load(id, &lib.raf(id)?)?
+            }
+            ("POST", "/api/darkroom/render") => {
+                let id = b["id"].as_str().unwrap_or("");
+                self.darkroom.render(id, b, false, |_, _| Ok(Value::Null))?
+            }
+            ("POST", "/api/darkroom/save") => lib.save_developed(&self.darkroom, b)?,
+            ("GET", "/api/darkroom/report") => self.darkroom.report(),
+            ("POST", "/api/darkroom/close") => {
+                self.darkroom.close();
+                ok
+            }
+            ("GET", "/api/camera") => self.camera().read(lib)?,
+            ("POST", "/api/camera/write") => self.camera().write(lib, &b["slots"])?,
             ("POST", "/api/camera/take") => lib.take_recipes(b)?,
             ("GET", "/api/camera/backups") => self.presets.backups()?,
             ("POST", "/api/camera/restore") => {
-                self.presets.restore(b["backup"].as_str().unwrap_or(""))?
+                self.camera().restore(b["backup"].as_str().unwrap_or(""))?
             }
             ("GET", "/api/backups") => lib.backups()?,
             ("GET", "/api/backups/status") => lib.backup_status(),

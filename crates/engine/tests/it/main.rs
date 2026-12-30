@@ -4,6 +4,7 @@
 
 mod backup;
 mod canvas;
+mod darkroom;
 mod develop;
 mod editors;
 mod importer;

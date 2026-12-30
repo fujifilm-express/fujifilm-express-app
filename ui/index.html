@@ -190,7 +190,7 @@
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
     <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-export">Exportar</button><button id="l-canvas">Lienzo</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>
-    <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-camera">Probar otra receta</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button></div>
+    <div id="menu-photo" class="menu" popover><button type="button" id="l-send">Enviar al editor</button><button type="button" id="l-open">Abrir en Windows</button><button type="button" id="l-dark">Cambiar simulación</button><button type="button" id="l-camera">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button></div>
     <p id="l-message" role="status"></p>
     <div id="l-albums" class="chips"></div><div id="l-tags" class="chips"></div>
     <div id="l-add"><select id="l-album" aria-label="Añadir a un álbum"></select><form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Etiqueta…"></form></div>
@@ -271,6 +271,24 @@
     <div class="with"><label>Carpeta<input id="c-dest" spellcheck="false" required></label><button type="button" data-pick="c-dest" hidden>Elegir…</button></div>
     <div class="foot"><p id="c-status" role="status"></p><button id="c-save" class="main"></button></div>
   </form></div>
+</dialog>
+<dialog id="darkroom">
+  <div class="topbar"><div><button type="button" id="dk-close" class="quiet leave" data-icon="left">Volver</button></div>
+    <div><h2 id="dk-name"></h2></div>
+    <div><button type="button" id="dk-before" class="quiet" aria-pressed="false">Ver original</button></div></div>
+  <div class="work"><div class="stage" id="dk-stage"><img id="dk-image" alt=""><span id="dk-tag"></span></div>
+  <div class="panel">
+    <h2>Revelar en la cámara</h2>
+    <p id="dk-status" role="status"></p><p id="dk-note" class="warn" role="alert"></p>
+    <div id="dk-start"><p class="how">Conecta la cámara por USB en modo <b>USB RAW CONV./BACKUP RESTORE</b> y cierra X RAW Studio.</p>
+      <div class="row"><button type="button" id="dk-retry" class="main">Enviar a la cámara</button><button type="button" id="dk-report" class="quiet" hidden>Copiar informe</button></div></div>
+    <div id="dk-choose" hidden>
+      <h3>Simulación</h3><div id="dk-sims"></div>
+      <label>Receta completa<select id="dk-recipe"></select></label>
+      <form id="dk-form"><div class="with"><label>Carpeta<input id="dk-dest" spellcheck="false" required></label><button type="button" data-pick="dk-dest" hidden>Elegir…</button></div>
+        <div class="foot"><button id="dk-save" class="main">Guardar JPEG</button></div></form>
+    </div>
+  </div></div>
 </dialog>
 <dialog id="exporter" class="modal">
   <form id="x-form">
