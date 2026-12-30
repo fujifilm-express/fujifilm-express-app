@@ -6,7 +6,9 @@ import { setupPhone } from './phone-view.js';
 import { openStats } from './stats-view.js';
 import { dayOf, timeOf, dayLabel, matches, isActive, sortByDate, seriesOf, coverOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
-import { openRetouch, toneOnly } from './retouch-view.js';
+import { openRetouch, useLooks } from './retouch-view.js';
+import { portable } from './develop.js';
+import { setupLooks } from './looks-view.js';
 import { setupXraw, openXraw } from './xraw-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupEditors, drawEdited } from './editors-view.js';
@@ -208,7 +210,9 @@ function drawSelection() {
   if (!n) return;
   $('sel-count').textContent = `${n} ${n === 1 ? 'seleccionada' : 'seleccionadas'}`;
   albumOptions($('sel-album'), 'Álbum…');
-  $('sel-paste').hidden = !state.tone;
+  $('sel-look').hidden = !state.tone && !looks.any;
+  $('sel-look').replaceChildren(new Option('Retoque…', ''), ...(state.tone ? [new Option('Pegar el copiado', 'copied')] : []), ...looks.options());
+  $('sel-undo').hidden = !state.pasted;
   $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
 }
 
@@ -256,7 +260,7 @@ function drawLoupe() {
   $('l-series').hidden = !series;
   if (series) $('l-series').firstChild.textContent = `Serie: ${series.indexOf(p) + 1} de ${series.length}`;
   $('l-camera').hidden = !p.formats.includes('RAF');
-  $('l-copy').hidden = !Object.keys(toneOnly(p.edit)).length;
+  $('l-copy').hidden = !Object.keys(portable(p.edit)).length;
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
   chips($('l-albums'), mine.map((a) => a.name), 'del álbum', guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
   albumOptions($('l-album'), 'Álbum…', p.albums);
@@ -401,7 +405,7 @@ const plannerAction = (fn) => async () => { try { await fn(); } catch (e) { $('p
 const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { await fn(state.shown[state.current]); } catch (e) { $('l-message').textContent = e.message; } };
 $('l-retouch').onclick = inLoupe((p) => openRetouch({
   name: p.name, url: src(p, 'base'), current: p.edit,
-  save: async (edit) => { await api('/api/edit', { id: p.id, edit }); await load(); },
+  save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); },
   find: async (what) => {
     const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);
     if (!r.ok) throw new Error((await r.json()).error);
@@ -424,11 +428,22 @@ const choose = (o) => { Object.assign(state, o); render(); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
 setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
-$('l-copy').onclick = inLoupe((p) => { state.tone = toneOnly(p.edit); $('l-message').textContent = 'Retoque copiado. Selecciona fotos en la galería y pulsa «Pegar retoque».'; });
-$('sel-paste').onclick = guard(async () => {
-  const { changed } = await api('/api/edit/paste', { photos: [...state.selected], edit: state.tone });
+const looks = setupLooks({ api, changed: () => drawSelection() });
+useLooks(looks);
+$('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = 'Copiado. Selecciona fotos en la galería y elige «Retoque…».'; });
+$('sel-look').onchange = guard(async () => {
+  const pick = $('sel-look').value, edit = pick === 'copied' ? state.tone : looks.byId(pick)?.edit;
+  $('sel-look').value = '';
+  if (!edit) return;
+  const { changed, before } = await api('/api/edit/paste', { photos: [...state.selected], edit });
+  state.pasted = before;
   await load();
   say(`Retoque aplicado a ${changed} ${changed === 1 ? 'foto' : 'fotos'}`);
+});
+$('sel-undo').onclick = guard(async () => {
+  const back = state.pasted;
+  try { while (back.length) { await api('/api/edit', back.at(-1)); back.pop(); } } finally { if (!back.length) state.pasted = null; await load(); }
+  say('Retoque deshecho');
 });
 
 let exporting = null; // fotos por exportar mientras el diálogo está abierto
@@ -588,7 +603,7 @@ $('sel-tag').onsubmit = guard(async (e) => {
   say(`${changed} ${changed === 1 ? 'foto etiquetada' : 'fotos etiquetadas'}`);
 });
 $('sel-remove').onclick = guard(async () => { await api('/api/albums/photos', { id: state.album, photos: [...state.selected], add: false }); await load(); });
-$('sel-clear').onclick = () => { state.selected.clear(); render(); };
+$('sel-clear').onclick = () => { state.pasted = null; state.selected.clear(); render(); };
 $('l-album').onchange = guard(() => addToAlbum($('l-album'), [state.shown[state.current].id]));
 $('l-tag').onsubmit = guard(async (e) => {
   e.preventDefault();
@@ -641,6 +656,7 @@ for (const b of document.querySelectorAll('[data-pick]')) {
   });
 }
 $('path').value = localStorage.getItem('folder') ?? '';
+await guard(looks.load)();
 await guard(load)(); // recetas guardadas, aunque aún no haya carpeta
 if ($('path').value) await guard(openFolder)($('path').value);
 await guard(async () => { const problem = await backupNews(); if (problem) say(problem); })();

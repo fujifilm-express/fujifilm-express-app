@@ -228,3 +228,115 @@ fn a_mask_follows_the_photo_and_only_changes_its_area() {
     let idle = json!({ "masks": [{ "type": "brush", "strokes": [], "tone": { "exposure": 1 } }] });
     assert_eq!(develop::clean(&idle).unwrap(), None);
 }
+
+#[test]
+fn a_style_changes_light_and_found_masks_but_keeps_what_is_own() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../../ui/tests/fixtures/looks.json")).unwrap();
+    for c in cases.as_array().unwrap() {
+        let own = develop::clean(&c["own"]).unwrap().unwrap_or_default();
+        let look = develop::portable(develop::clean(&c["look"]).unwrap().unwrap_or_default());
+        let mixed = Value::Object(develop::restyle(own, &look));
+        let got = develop::clean(&mixed).unwrap().unwrap_or_default();
+        assert_eq!(Value::Object(got), c["want"]);
+    }
+}
+#[test]
+fn styles_are_saved_applied_to_many_photos_and_undone() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    for n in ["A.JPG", "B.JPG"] {
+        put(&root.join(n), &quadrants(None));
+    }
+    let v = scan(&app, &root);
+    let (a, b) = (
+        find(&v, "A").unwrap()["id"].clone(),
+        find(&v, "B").unwrap()["id"].clone(),
+    );
+    let post = |path: &str, body: Value| call(&app, "POST", path, body);
+    let sky = json!({ "type": "auto", "what": "sky", "strokes": [], "tone": { "exposure": -1 } });
+    let look = json!({ "exposure": 0.5, "turns": 1, "masks": [sky] });
+    assert_eq!(
+        post(
+            "/api/looks",
+            json!({ "name": "Nada", "edit": { "turns": 1 } })
+        )
+        .0,
+        400
+    );
+    assert_eq!(
+        post("/api/looks", json!({ "name": " ", "edit": look })).0,
+        400
+    );
+    let id = post(
+        "/api/looks",
+        json!({ "name": " Playa  suave ", "edit": look }),
+    )
+    .1["id"]
+        .clone();
+    let all = || call(&app, "GET", "/api/looks", Value::Null).1["looks"].clone();
+    let kept = json!({ "exposure": 0.5, "masks": [sky] });
+    assert_eq!(
+        all(),
+        json!([{ "id": id, "name": "Playa suave", "edit": kept }])
+    );
+
+    post(
+        "/api/edit",
+        json!({ "id": b, "edit": { "contrast": 20, "turns": 2 } }),
+    );
+    // Con una foto que no existe no cambia ninguna.
+    assert_eq!(
+        post(
+            "/api/edit/paste",
+            json!({ "photos": [a, "otra"], "edit": kept })
+        )
+        .0,
+        400
+    );
+    assert!(find(&scan(&app, &root), "A").unwrap()["edit"].is_null());
+    let r = post("/api/edit/paste", json!({ "photos": [a, b], "edit": kept })).1;
+    assert_eq!(r["changed"], 2);
+    let now = scan(&app, &root);
+    assert_eq!(find(&now, "A").unwrap()["edit"], kept);
+    assert_eq!(
+        find(&now, "B").unwrap()["edit"],
+        json!({ "exposure": 0.5, "turns": 2, "masks": [sky] })
+    );
+    for e in r["before"].as_array().unwrap() {
+        assert_eq!(post("/api/edit", e.clone()).0, 200);
+    }
+    let now = scan(&app, &root);
+    assert!(find(&now, "A").unwrap()["edit"].is_null());
+    assert_eq!(
+        find(&now, "B").unwrap()["edit"],
+        json!({ "contrast": 20, "turns": 2 })
+    );
+
+    let other = json!({ "name": "Playa", "edit": { "tint": 5 }, "replaces": id });
+    assert_eq!(post("/api/looks", other.clone()).0, 200);
+    assert_eq!(
+        all(),
+        json!([{ "id": id, "name": "Playa", "edit": { "tint": 5 } }])
+    );
+    assert_eq!(post("/api/looks/delete", json!({ "id": id })).0, 200);
+    assert_eq!(post("/api/looks/delete", json!({ "id": id })).0, 400);
+    assert_eq!(post("/api/looks", other).0, 400);
+    assert_eq!(all(), json!([]));
+}
+#[test]
+fn a_photo_without_sky_ignores_its_sky_mask() {
+    let gray = develop::Rgb {
+        w: 300,
+        h: 200,
+        px: vec![90; 300 * 200 * 3],
+    };
+    let (img, plain) = (gray.jpeg(90, true, None).unwrap(), json!({ "contrast": 1 }));
+    let draw = |e: &Value| {
+        let e = develop::clean(e).unwrap();
+        develop::develop(&img, e.as_ref(), 400).unwrap().px
+    };
+    let mut masked = plain.clone();
+    masked["masks"] = json!([{ "type": "auto", "what": "sky", "invert": true, "strokes": [], "tone": { "exposure": 1 } }]);
+    assert!(draw(&plain) == draw(&masked));
+}

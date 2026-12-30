@@ -35,6 +35,45 @@ pub(crate) fn js_round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
+/// Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano.
+pub fn portable(e: Edit) -> Edit {
+    let mut out = Edit::new();
+    for (k, v) in e {
+        if is_tone(&k) {
+            out.insert(k, v);
+        } else if let (true, Value::Array(mut list)) = (k == "masks", v) {
+            list.retain(|m| m["type"] == "auto");
+            for m in &mut list {
+                m["strokes"] = json!([]);
+            }
+            if !list.is_empty() {
+                out.insert(k, Value::Array(list));
+            }
+        }
+    }
+    out
+}
+/// Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano.
+pub fn restyle(own: Edit, look: &Edit) -> Edit {
+    let mut out = look.clone();
+    for (k, v) in own {
+        if let ("masks", Value::Array(list)) = (k.as_str(), &v) {
+            let hand = list.iter().filter(|m| m["type"] != "auto").cloned();
+            let mut all = match out.remove("masks") {
+                Some(Value::Array(found)) => found,
+                _ => Vec::new(),
+            };
+            all.extend(hand);
+            if !all.is_empty() {
+                out.insert(k, Value::Array(all));
+            }
+        } else if !is_tone(&k) {
+            out.insert(k, v);
+        }
+    }
+    out
+}
+
 fn number(v: &Value, m: &str) -> Result<f64> {
     v.as_f64()
         .filter(|n| n.is_finite())
@@ -370,17 +409,26 @@ pub fn selection(jpeg: &[u8], what: &str) -> Result<segment::Map> {
 }
 /// Revela el JPEG de la cámara con un retoque, reducido a `max_side` de lado largo.
 pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
+    develop_with(jpeg, edit, max_side, masks::Maps::new())
+}
+/// Como `develop`, con lo que ya se haya buscado en la foto. Lo que falte se busca ahora.
+pub fn develop_with(
+    jpeg: &[u8],
+    edit: Option<&Edit>,
+    max_side: usize,
+    mut maps: masks::Maps,
+) -> Result<Rgb> {
     let img = decode(jpeg)?;
     let (w, h) = (img.w, img.h);
     let o = exif::orientation(jpeg);
     let none = Edit::new();
     let e = edit.unwrap_or(&none);
-    let mut maps = masks::Maps::new();
     for what in masks::wanted(e) {
         if !maps.contains_key(what) {
             maps.insert(what.to_owned(), select(&img, o, what)?);
         }
     }
+    maps.retain(|_, map| map.found());
     let (ow, oh) = if o >= 5 { (h, w) } else { (w, h) };
     let full = crop_pixels(frame_size(ow, oh, e), e);
     let scale = (max_side as f64 / full.2.max(full.3) as f64).min(1.);

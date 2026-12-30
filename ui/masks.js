@@ -124,6 +124,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
   for (const m of masks) {
     const tone = m.tone ?? {}, shown = m === tint;
     if (!Object.keys(tone).length && !shown) continue;
+    if (m.what && !maps[m.what]) continue; // no hay cielo o sujeto: invertida cubriría toda la foto
     const v = weigh(m, base, degrees, frame, crop, maps[m.what]), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100;
     const range = m.range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(m.range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
     for (let n = 0, i = 0; n < v.length; n++, i += 4) {

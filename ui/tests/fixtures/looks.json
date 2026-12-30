@@ -1,0 +1,165 @@
+[
+ {
+  "own": null,
+  "look": {
+   "exposure": 1,
+   "masks": [
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [],
+     "tone": {
+      "exposure": -1
+     }
+    }
+   ]
+  },
+  "want": {
+   "exposure": 1,
+   "masks": [
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [],
+     "tone": {
+      "exposure": -1
+     }
+    }
+   ]
+  }
+ },
+ {
+  "own": {
+   "contrast": 30,
+   "angle": 2,
+   "turns": 1,
+   "crop": {
+    "x": 0.1,
+    "y": 0,
+    "w": 0.5,
+    "h": 1
+   },
+   "masks": [
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [
+      {
+       "r": 0.1,
+       "soft": 0.5,
+       "p": [
+        0.2,
+        0.3
+       ]
+      }
+     ],
+     "tone": {
+      "exposure": -1
+     }
+    },
+    {
+     "type": "linear",
+     "x0": 0,
+     "y0": 0,
+     "x1": 0,
+     "y1": 1,
+     "tone": {
+      "contrast": 20
+     }
+    }
+   ]
+  },
+  "look": {
+   "exposure": 0.5,
+   "angle": 9,
+   "turns": 3,
+   "masks": [
+    {
+     "type": "auto",
+     "what": "subject",
+     "strokes": [
+      {
+       "r": 0.1,
+       "soft": 0.5,
+       "p": [
+        0.2,
+        0.3
+       ]
+      }
+     ],
+     "invert": true,
+     "range": "darks",
+     "tone": {
+      "exposure": 0.5
+     }
+    },
+    {
+     "type": "linear",
+     "x0": 0,
+     "y0": 0,
+     "x1": 0,
+     "y1": 1,
+     "tone": {
+      "contrast": 20
+     }
+    }
+   ]
+  },
+  "want": {
+   "exposure": 0.5,
+   "angle": 2,
+   "turns": 1,
+   "crop": {
+    "x": 0.1,
+    "y": 0,
+    "w": 0.5,
+    "h": 1
+   },
+   "masks": [
+    {
+     "type": "auto",
+     "what": "subject",
+     "strokes": [],
+     "invert": true,
+     "range": "darks",
+     "tone": {
+      "exposure": 0.5
+     }
+    },
+    {
+     "type": "linear",
+     "x0": 0,
+     "y0": 0,
+     "x1": 0,
+     "y1": 1,
+     "tone": {
+      "contrast": 20
+     }
+    }
+   ]
+  }
+ },
+ {
+  "own": {
+   "exposure": 1,
+   "turns": 1,
+   "masks": [
+    {
+     "type": "auto",
+     "what": "sky",
+     "strokes": [],
+     "tone": {
+      "exposure": -1
+     }
+    }
+   ]
+  },
+  "look": {
+   "saturation": -100
+  },
+  "want": {
+   "saturation": -100,
+   "turns": 1
+  }
+ }
+]

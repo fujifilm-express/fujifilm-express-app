@@ -48,6 +48,16 @@ export function cleanEdit(input) {
 }
 /** Solo luz y color: lo que tiene sentido copiar de una foto a otra. */
 export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
+/** Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano. */
+export function portable(edit) {
+  const masks = (edit?.masks ?? []).filter((m) => m.type === 'auto' && Object.values(m.tone ?? {}).some(Boolean)).map((m) => ({ ...m, strokes: [] }));
+  return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
+}
+/** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */
+export function restyle(edit, look) {
+  const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => m.type !== 'auto')];
+  return structuredClone({ ...geometryOnly(edit), ...tone, ...(masks.length && { masks }) });
+}
 /** Solo el encuadre: la foto sin luz, color ni máscaras. */
 export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k) && k !== 'masks'));
 

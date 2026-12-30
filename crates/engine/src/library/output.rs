@@ -1,14 +1,18 @@
 //! Todo lo que genera ficheros: vistas previas, retoques, JPEG exportados y puntuaciones en XMP.
 use super::{
     Library, edit_tag,
+    layouts::title,
     list::{keywords, recipe_names},
 };
 use crate::{
     canvas::Canvas,
-    develop::{self, Edit},
+    develop::{self, Edit, Rgb},
     editors,
     error::{Error, Result, err},
-    exif, paths,
+    exif,
+    masks::{self, Maps},
+    paths,
+    segment::Map,
     util::{lock, write_atomic},
     xmp,
 };
@@ -104,7 +108,7 @@ impl Library {
 
     /// Lo que cubre una selección automática, `sky` o `subject`, para la vista previa del retoque.
     pub fn selection(&self, id: &str, what: &str) -> Result<Vec<u8>> {
-        let map = develop::selection(&exif::read_jpeg(&self.file(id)?)?, what)?;
+        let map = self.found_in(id, &exif::read_jpeg(&self.file(id)?)?, what)?;
         if !map.found() {
             return err(match what {
                 "sky" => "No encuentro cielo en esta foto",
@@ -112,6 +116,41 @@ impl Library {
             });
         }
         Ok(map.bytes())
+    }
+
+    /// Lo que la app encuentra en una foto. No depende del retoque, así que se guarda con las vistas previas.
+    fn found_in(&self, id: &str, jpeg: &[u8], what: &str) -> Result<Map> {
+        let (size, mtime): (i64, f64) =
+            self.db()
+                .query_row("SELECT size, mtime FROM photos WHERE id = ?", [id], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
+        // El número cambia con los modelos.
+        let out = self
+            .cache
+            .join(format!("{id}-{size}-{}-{what}1.map", mtime.round() as i64));
+        if let Some(map) = fs::read(&out).ok().and_then(|d| Map::unpack(&d)) {
+            return Ok(map);
+        }
+        let map = develop::selection(jpeg, what)?;
+        write_atomic(&out, &map.pack())?;
+        Ok(map)
+    }
+    /// Revela una foto de la biblioteca, sin buscar otra vez el cielo o el sujeto.
+    pub(super) fn develop(
+        &self,
+        id: &str,
+        jpeg: &[u8],
+        edit: Option<&Edit>,
+        max: usize,
+    ) -> Result<Rgb> {
+        let mut maps = Maps::new();
+        for what in edit.into_iter().flat_map(masks::wanted) {
+            if !maps.contains_key(what) {
+                maps.insert(what.to_owned(), self.found_in(id, jpeg, what)?);
+            }
+        }
+        develop::develop_with(jpeg, edit, max, maps)
     }
 
     fn edit_of(&self, id: &str) -> Result<Option<String>> {
@@ -149,31 +188,87 @@ impl Library {
         }
         Ok(json!({ "edit": edit }))
     }
-    /// Aplica la luz y el color de un retoque a varias fotos, respetando el encuadre de cada una.
-    pub fn paste_tone(&self, b: &Value) -> Result<Value> {
+    /// Aplica la luz, el color y las máscaras automáticas de un retoque a varias fotos, respetando lo propio de cada una.
+    /// Devuelve cómo estaban, para poder deshacerlo.
+    pub fn paste_look(&self, b: &Value) -> Result<Value> {
         let photos = b["photos"]
             .as_array()
             .filter(|p| !p.is_empty())
             .ok_or_else(|| Error::new("Elige alguna foto"))?;
-        let tone = develop::clean(&b["edit"])?.unwrap_or_default();
+        let look = develop::portable(develop::clean(&b["edit"])?.unwrap_or_default());
+        // Se prepara todo antes de guardar nada: si una foto falla, las demás no cambian.
+        let mut ready = Vec::new();
         for p in photos {
             let id = p.as_str().unwrap_or("");
-            let own: Edit = self
-                .edit_of(id)?
-                .and_then(|e| serde_json::from_str(&e).ok())
-                .unwrap_or_default();
-            let mixed: Edit = own
-                .into_iter()
-                .filter(|(k, _)| !develop::is_tone(k))
-                .chain(
-                    tone.clone()
-                        .into_iter()
-                        .filter(|(k, _)| develop::is_tone(k)),
-                )
-                .collect();
-            self.save_edit(id, &Value::Object(mixed))?;
+            self.file(id)?;
+            let own = self.edit(id)?;
+            let mixed = Value::Object(develop::restyle(own.clone().unwrap_or_default(), &look));
+            develop::clean(&mixed)?;
+            ready.push((id, own, mixed));
         }
-        Ok(json!({ "changed": photos.len() }))
+        let mut before = Vec::new();
+        for (id, own, mixed) in ready {
+            self.save_edit(id, &mixed)?;
+            before.push(json!({ "id": id, "edit": own }));
+        }
+        Ok(json!({ "changed": before.len(), "before": before }))
+    }
+
+    /// Retoques guardados con nombre.
+    pub fn looks(&self) -> Result<Value> {
+        let db = self.db();
+        let mut q =
+            db.prepare("SELECT id, name, settings FROM looks ORDER BY name COLLATE NOCASE, id")?;
+        let rows = q.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut looks = Vec::new();
+        for row in rows {
+            let (id, name, settings) = row?;
+            let edit: Value = serde_json::from_str(&settings).unwrap_or_default();
+            looks.push(json!({ "id": id, "name": name, "edit": edit }));
+        }
+        Ok(json!({ "looks": looks }))
+    }
+    /// Guarda un retoque con nombre. Solo cambia uno que ya exista si `replaces` lo señala.
+    pub fn save_look(&self, b: &Value) -> Result<Value> {
+        let name = title(b)?;
+        let look = develop::portable(develop::clean(&b["edit"])?.unwrap_or_default());
+        if look.is_empty() {
+            return err("Este retoque no tiene luz ni color que guardar");
+        }
+        let text = Value::Object(look).to_string();
+        let db = self.db();
+        if let Some(id) = b["replaces"].as_i64() {
+            if db.execute(
+                "UPDATE looks SET name = ?, settings = ? WHERE id = ?",
+                params![name, text, id],
+            )? == 0
+            {
+                return err("Ese estilo ya no existe");
+            }
+            return Ok(json!({ "id": id }));
+        }
+        db.execute(
+            "INSERT INTO looks (name, settings) VALUES (?, ?)",
+            params![name, text],
+        )?;
+        Ok(json!({ "id": db.last_insert_rowid() }))
+    }
+    /// Olvida un estilo. Las fotos en las que se usó no cambian.
+    pub fn delete_look(&self, b: &Value) -> Result<Value> {
+        if self
+            .db()
+            .execute("DELETE FROM looks WHERE id = ?", [b["id"].as_i64()])?
+            == 0
+        {
+            return err("Ese estilo ya no existe");
+        }
+        Ok(json!({ "ok": true }))
     }
     /// Exporta un JPEG con el retoque aplicado y los datos de la toma. Si el nombre existe, añade _2, _3…
     pub fn export_photo(&self, b: &Value) -> Result<Value> {
@@ -194,7 +289,7 @@ impl Library {
         let folder = export_folder(b)?;
         let jpeg = exif::read_jpeg(&file)?;
         let edit = self.edit(id)?;
-        let img = develop::develop(&jpeg, edit.as_ref(), max)?;
+        let img = self.develop(id, &jpeg, edit.as_ref(), max)?;
         let data = img.jpeg(
             quality,
             true,
@@ -227,7 +322,7 @@ impl Library {
         // De una en una: cada foto a tamaño completo ocupa bastante memoria.
         for ((id, file, at), cell) in photos.iter().zip(cells) {
             let jpeg = exif::read_jpeg(file)?;
-            let img = develop::develop(&jpeg, self.edit(id)?.as_ref(), usize::MAX)?;
+            let img = self.develop(id, &jpeg, self.edit(id)?.as_ref(), usize::MAX)?;
             let mut base = match out.take() {
                 Some(o) => o,
                 None => canvas.backdrop(&img)?,
@@ -271,7 +366,7 @@ impl Library {
             let Some(edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok()) else {
                 return Ok(Some(jpeg));
             };
-            let full = develop::develop(&jpeg, Some(&edit), max)?;
+            let full = self.develop(id, &jpeg, Some(&edit), max)?;
             return full.jpeg(92, false, None).map(Some);
         }
         let out = self.cache.join(format!(
@@ -293,7 +388,8 @@ impl Library {
                 return Ok(d);
             }
             let edit: Option<Edit> = settings.and_then(|s| serde_json::from_str(&s).ok());
-            let data = develop::develop(&exif::read_jpeg(Path::new(&file))?, edit.as_ref(), max)?
+            let data = self
+                .develop(id, &exif::read_jpeg(Path::new(&file))?, edit.as_ref(), max)?
                 .jpeg(if kind == "base" { 92 } else { 82 }, false, None)?;
             write_atomic(&out, &data)?;
             Ok(data)

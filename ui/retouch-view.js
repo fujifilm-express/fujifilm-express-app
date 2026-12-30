@@ -1,11 +1,11 @@
 import { applyMasks, placing, readMap } from './masks.js';
 import { setupMasks } from './masks-view.js';
-import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, toneOnly, geometryOnly, turnCrop } from './develop.js';
+import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, frameSize, geometryOnly, turnCrop } from './develop.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const SIZE = 1500; // lado largo de la vista previa
-let base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
+let fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find });
 /** Pide al motor lo que cubre el cielo o el sujeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
@@ -151,6 +151,22 @@ $('retouch').oncancel = (e) => { e.preventDefault(); leave(); };
 $('retouch').onclose = () => { base = null; };
 addEventListener('resize', refresh);
 
+/** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
+async function findAll() {
+  const photo = base, wanted = [...new Set((edit.masks ?? []).filter((m) => m.what && !maps[m.what]).map((m) => m.what))];
+  $('r-status').textContent = wanted.length ? 'Cargando las máscaras…' : '';
+  if (!wanted.length) return;
+  const answers = await Promise.allSettled(wanted.map(find));
+  if (base === photo) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
+}
+/** Conecta los estilos guardados con el retoque abierto. */
+export function useLooks(looks) {
+  fillLooks = looks.bind({
+    edit: () => edit, say: (t) => { $('r-status').textContent = t; },
+    async apply(e) { if (!base) return; edit = e; masks.select(null); sync(); settle(); await findAll(); },
+  });
+}
+
 export async function openRetouch({ name, url, current, save, find: ask }) {
   onSave = save; onFind = ask; maps = {};
   saved = current ?? {};
@@ -164,7 +180,7 @@ export async function openRetouch({ name, url, current, save, find: ask }) {
   $('retouch').showModal();
   masks.select(null);
   setCropping(false);
-  history(); sync();
+  fillLooks(); history(); sync();
   const img = Object.assign(new Image(), { src: url });
   try { await img.decode(); } catch { $('r-status').textContent = 'No puedo cargar esta foto.'; return; }
   const z = Math.min(1, SIZE / Math.max(img.naturalWidth, img.naturalHeight));
@@ -172,11 +188,6 @@ export async function openRetouch({ name, url, current, save, find: ask }) {
   const ctx = base.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, base.width, base.height);
-  const photo = base, wanted = new Set((edit.masks ?? []).filter((m) => m.what).map((m) => m.what));
-  $('r-status').textContent = wanted.size ? 'Cargando las máscaras…' : '';
   refresh();
-  let failed = '';
-  try { await Promise.all([...wanted].map(find)); } catch (e) { failed = e.message; }
-  if (wanted.size && base === photo) $('r-status').textContent = failed;
+  await findAll();
 }
-export { toneOnly };
