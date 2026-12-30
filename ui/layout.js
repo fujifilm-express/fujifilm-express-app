@@ -53,6 +53,52 @@ export function applyTemplate(doc, page, id, margin, gap) {
   d.items.push(...holes.map(([x, y, w, h], n) => frame(page * d.w + x, y, w, h, photos[n] ?? null)), ...words); // el texto, siempre delante
   return { doc: d, left: Math.max(0, photos.length - holes.length) };
 }
+const PER_PAGE = 4;
+export const MAX_PHOTOS = MAX_PAGES * PER_PAGE;
+/** Número fijo entre 0 y 1 para cada combinación, para que un mismo reparto salga siempre igual. */
+const chance = (...n) => { const x = Math.sin(n.reduce((a, b) => a * 31.7 + b + 1, 7)) * 43758.5453; return x - Math.floor(x); };
+/**
+ * Reparte fotos `{ id, w, h }` en páginas, en su orden: elige las plantillas que menos las recortan y evita repetir la de la
+ * página anterior. Cada `variant` da otro reparto.
+ */
+export function arrange(photos, { w, h, margin, gap }, variant = 0) {
+  if (!photos.length || photos.length > MAX_PHOTOS) throw new Error(`Elige entre 1 y ${MAX_PHOTOS} fotos`);
+  const page = { ...blank(w, h), margin, gap };
+  const kinds = [...TEMPLATES.map((t) => t.id), 'whole'].map((id) => {
+    const { pages, items } = applyTemplate(page, 0, id === 'whole' ? 'one' : id, margin, gap).doc;
+    return { id, pages, items, n: items.length };
+  }).filter((k) => k.items.every((i) => i.w >= MIN && i.h >= MIN));
+  const cost = (k, from) => {
+    // Lo que se recorta de cada foto; una entera no pierde nada, pero deja mucho fondo.
+    const cut = k.id === 'whole' ? 0.3 : k.items.reduce((sum, i, n) => { const a = photos[from + n].w / photos[from + n].h, b = i.w / i.h; return sum + 1 - Math.min(a / b, b / a); }, 0);
+    return cut + (k.id === 'wide' ? 0.35 : 0.1) + [0, 0, 0, 0.05, 0.15][k.n] + (variant ? 0.5 * chance(variant, from, kinds.indexOf(k)) : 0);
+  };
+  // Mejor reparto hasta cada foto, según las páginas gastadas y la última plantilla.
+  const best = photos.map(() => new Map());
+  best.push(new Map());
+  best[0].set('0', { cost: 0, pages: 0, kind: null, prev: null });
+  for (let i = 0; i < photos.length; i++) for (const k of kinds) {
+    if (i + k.n > photos.length || !best[i].size) continue;
+    const own = cost(k, i);
+    for (const s of best[i].values()) {
+      const pages = s.pages + k.pages, total = s.cost + own + (s.kind === k ? 0.25 : 0), key = `${pages} ${k.id}`;
+      if (pages <= MAX_PAGES && !(best[i + k.n].get(key)?.cost <= total)) best[i + k.n].set(key, { cost: total, pages, kind: k, prev: s });
+    }
+  }
+  const last = [...best.at(-1).values()].reduce((a, b) => (b.cost < a.cost ? b : a)), steps = [];
+  for (let s = last; s.kind; s = s.prev) steps.unshift(s.kind);
+  const d = { ...page, pages: last.pages };
+  let at = 0, n = 0;
+  for (const k of steps) {
+    for (const i of k.items) {
+      const p = photos[n++], f = { ...i, x: i.x + at * w, photo: p.id };
+      d.items.push(k.id === 'whole' ? fitTo(f, p.w, p.h) : f);
+    }
+    at += k.pages;
+  }
+  return d;
+}
+
 const pixels = (d, pct) => Math.round(Math.min(d.w, d.h) * pct / 100);
 /** Margen y separación que ya tiene un layout guardado sin ellos, en tanto por ciento del lado corto. */
 export function spacing(d, margin, gap) {

@@ -1,6 +1,6 @@
 // Pestaña de layouts: la lista, crear uno nuevo y exportar sus páginas.
 import { FORMATS } from './canvas.js';
-import { MAX_PAGES, blank, fitTo, frame, isHole, isText, part } from './layout.js';
+import { MAX_PAGES, MAX_PHOTOS, arrange, blank, fitTo, frame, isHole, isText, pageOf, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
 
@@ -53,7 +53,7 @@ export function paint(paper, doc, scale, photo, src, kind) {
 
 /** `kind`: tamaño de las fotos del editor. `opened` avisa al entrar en él y al salir; `tapped`, al tocar un marco. */
 export function setupLayouts({ api, state, src, context, kind = 'large', exportPages, back, opened, tapped }) {
-  let layouts = [], extra = {}, templates = [], starting = [];
+  let layouts = [], extra = {}, templates = [], starting = [], sizes = [], variant = 0, ready = null, asked = 0, reading = null;
   // La versión de la galería es la más reciente; las fotos de otras carpetas llegan con los layouts.
   const photo = (id) => state.photos.find((p) => p.id === id) ?? extra[id];
   const say = (t) => { $('y-message').textContent = t; };
@@ -90,41 +90,77 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
   }
 
   $('n-format').append(...FORMATS.map((f) => new Option(`${f.label} (${f.w} × ${f.h})`, f.id)), new Option('Otra medida…', 'own'));
-  $('n-format').onchange = () => { $('n-own').hidden = $('n-format').value !== 'own'; };
-  /** Con fotos elegidas, cada una va entera y centrada en su página. */
+  $('n-format').onchange = () => { $('n-own').hidden = $('n-format').value !== 'own'; plan(); };
+  $('n-w').onchange = $('n-h').onchange = () => plan();
+  const page = () => {
+    const f = FORMATS.find((x) => x.id === $('n-format').value) ?? { w: Number($('n-w').value), h: Number($('n-h').value) };
+    const used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
+    return { w: f.w, h: f.h, margin: used('y-margin'), gap: used('y-gap') };
+  };
+  /** Una por página, entera y centrada. */
+  function single({ w, h, margin, gap }) {
+    const m = Math.round(Math.min(w, h) * margin / 100);
+    return { ...blank(w, h, starting.length), margin, gap, items: starting.map((p, n) => fitTo(frame(n * w + m, m, w - 2 * m, h - 2 * m, p.id), ...sizes[n])) };
+  }
+  /** Reparte las fotos elegidas y enseña cómo quedan. */
+  function plan() {
+    ready = null;
+    $('n-view').hidden = true;
+    $('n-photos').textContent = '';
+    if (!starting.length || sizes.length !== starting.length || !$('n-form').checkValidity()) return;
+    const auto = starting.length > 1 && $('n-mode').value === 'auto', f = page();
+    ready = auto ? arrange(starting.map((p, n) => ({ id: p.id, w: sizes[n][0], h: sizes[n][1] })), f, variant) : single(f);
+    $('n-again').hidden = !auto;
+    $('n-photos').textContent = `${plural(starting.length, 'foto', 'fotos')} en ${plural(ready.pages, 'página', 'páginas')}`;
+    $('n-view').hidden = false;
+    const k = 150 / ready.h, view = $('n-view');
+    paint(view.firstElementChild, ready, k, (id) => starting.find((p) => p.id === id), src, 'thumb');
+    view.querySelectorAll('i').forEach((i) => i.remove());
+    for (let p = 1; p < ready.pages; p++) view.append(Object.assign(el('i'), { style: `left:${p * ready.w * k}px` }));
+  }
+  $('n-mode').onchange = () => { localStorage.setItem('layout-mode', $('n-mode').value); plan(); };
+  $('n-again').onclick = () => {
+    if (!ready) return;
+    // Otro número de fotos en alguna página; si no lo hay, vale con otras plantillas.
+    const groups = (d) => { const n = Array(d.pages).fill(0); for (const i of d.items) n[pageOf(d, i)]++; return n.join(); }, before = groups(ready);
+    for (let n = 0; n < 20 && (!n || groups(ready) === before); n++) { variant++; plan(); }
+    $('n-view').scrollLeft = 0;
+  };
+  /** Con fotos elegidas, las reparte sola o pone una por página. */
   function create(photos = []) {
-    if (photos.length > MAX_PAGES) return say(`Un layout tiene como mucho ${MAX_PAGES} páginas: elige menos fotos o añádelas después`);
-    starting = photos;
+    if (photos.length > MAX_PHOTOS) return say(`Elige como mucho ${MAX_PHOTOS} fotos; puedes añadir más después`);
+    starting = photos; sizes = []; variant = 0;
+    const many = photos.length > MAX_PAGES, turn = ++asked;
+    $('n-mode').value = many ? 'auto' : localStorage.getItem('layout-mode') ?? 'auto';
+    $('n-mode').options[1].disabled = many;
+    $('n-mode').parentElement.hidden = photos.length < 2;
+    $('n-again').hidden = true;
     $('n-name').value = `Layout ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'long' })}`;
     $('n-format').value = localStorage.getItem('layout-format') ?? 'post';
     if ($('n-format').selectedIndex < 0) $('n-format').value = 'post';
     $('n-format').onchange();
-    $('n-pages').value = photos.length || 3;
+    $('n-pages').value = 3;
     $('n-pages').parentElement.hidden = photos.length > 0;
-    $('n-photos').textContent = photos.length ? `${plural(photos.length, 'foto', 'fotos')}, una por página.` : '';
     $('n-status').textContent = '';
     $('y-create').showModal();
     $('n-name').select();
+    reading = Promise.all(photos.map(natural)).then((all) => { if (turn === asked) { sizes = all; plan(); } }, (e) => { if (turn === asked) $('n-status').textContent = e.message; });
   }
-  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(`No puedo leer ${p.name}`)); i.src = src(p, kind); });
+  const natural = (p) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => no(new Error(`No puedo leer ${p.name}`)); i.src = src(p, 'thumb'); });
   $('n-form').onsubmit = async (e) => {
     e.preventDefault();
     if ($('n-save').disabled) return;
     $('n-save').disabled = true;
     try {
-      const f = FORMATS.find((x) => x.id === $('n-format').value) ?? { w: Number($('n-w').value), h: Number($('n-h').value) };
-      const d = blank(f.w, f.h, starting.length || Number($('n-pages').value)), used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
-      Object.assign(d, { margin: used('y-margin'), gap: used('y-gap') });
-      const m = Math.round(Math.min(f.w, f.h) * d.margin / 100);
-      const sizes = await Promise.all(starting.map(natural));
-      d.items = starting.map((p, n) => fitTo(frame(n * d.w + m, m, d.w - 2 * m, d.h - 2 * m, p.id), ...sizes[n]));
+      await reading;
+      if (starting.length && !ready) return;
+      const f = page(), d = ready ?? { ...blank(f.w, f.h, Number($('n-pages').value)), margin: f.margin, gap: f.gap };
       const name = $('n-name').value, { id } = await api('/api/layouts', { name, doc: d });
       localStorage.setItem('layout-format', $('n-format').value);
       await read();
       $('y-create').close();
       show(layouts.find((l) => l.id === id));
-    } catch (err) { $('n-status').textContent = err.message; }
-    $('n-save').disabled = false;
+    } catch (err) { $('n-status').textContent = err.message; } finally { $('n-save').disabled = false; }
   };
   $('n-close').onclick = () => $('y-create').close();
   $('y-new').onclick = () => create();
