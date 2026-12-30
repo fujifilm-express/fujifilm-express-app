@@ -1,4 +1,5 @@
 // Recetas en la barra lateral, su sección y la ficha de cada una, con sus versiones.
+import { askText, sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { alike, changes, describe, familyOf, suggestion } from './recipe-groups.js';
 import { settingRows } from './recipe-view.js';
@@ -94,8 +95,8 @@ export function setupRecipe({ api, state, choose, edit, reload }) {
       if (v.manual) tools.append(button(tr('Editar'), () => { $('recipe').close(); edit(v, v.name, true); }));
       tools.append(button(tr('Nueva versión'), () => { $('recipe').close(); edit(v, family.named ? family.name : '', false); }));
       if (many) tools.append(button(tr('Separar'), action(async () => {
-        const name = prompt(tr('Nombre para esta versión, que pasará a ser otra receta'), `${family.name} ${versions.length - i}`);
-        if (!name?.trim()) return;
+        const name = await askText(tr('Separar como otra receta'), { value: `${family.name} ${versions.length - i}`, ok: tr('Separar') });
+        if (!name) return;
         await rename([v], name);
         await stay(v.id);
       })));
@@ -130,14 +131,14 @@ export function setupRecipe({ api, state, choose, edit, reload }) {
     const name = $('q-name').value.trim();
     if (!name) return say(tr('Escribe un nombre'));
     const other = state.families.find((f) => f !== family && f.named && f.name.toLowerCase() === name.toLowerCase());
-    if (other && !confirm(tr`Ya tienes una receta llamada ${other.name}. ¿Unirlas como versiones?`)) return;
+    if (other && !await sure(tr`Ya tienes una receta llamada ${other.name}`, tr('Unir como versiones'))) return;
     await rename(family.versions, other?.name ?? name);
     await stay(family.versions[0].id);
   });
   $('q-merge').onclick = action(async () => {
     const other = familyOf(state.families, $('q-other').value);
-    const name = other.named ? other.name : family.named ? family.name : prompt(tr('Nombre de la receta'), '');
-    if (!name?.trim()) return;
+    const name = other.named ? other.name : family.named ? family.name : await askText(tr('Unir como versiones'), { ok: tr('Unir') });
+    if (!name) return;
     const mine = family.versions[0].id;
     await rename([...family.versions, ...other.versions].filter((v) => !v.named || v.name !== name), name);
     await stay(mine);

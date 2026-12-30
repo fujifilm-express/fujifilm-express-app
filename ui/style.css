@@ -13,7 +13,7 @@ body:not([data-tab=photos]) :is(#folder,#export),[data-tab=camera] #import-now{d
 main{flex:1;display:flex;min-height:0}
 
 /* Biblioteca: barra lateral */
-#side{width:256px;flex:none;overflow:auto;padding:var(--s3) var(--s2);background:var(--panel);border-right:1px solid var(--line)}
+#side{width:min(var(--side,256px),40vw);flex:none;overflow:auto;padding:var(--s3) var(--s2);background:var(--panel);border-right:1px solid var(--line)}
 #side section{position:relative}#side details{margin-bottom:var(--s4)}
 #side summary{min-height:var(--small);padding:0 var(--s1);margin-bottom:2px}
 #side section>.icon{position:absolute;right:0;top:0;width:var(--small);min-height:var(--small)}
@@ -61,6 +61,15 @@ main{flex:1;display:flex;min-height:0}
 #sel-count{margin-right:var(--s2)}#sel-tag{display:flex;gap:2px}#sel-tag input{width:130px}#selection select{max-width:170px}#sel-send{margin-left:auto}
 #calendar{background:var(--bg)}#c-months{flex:1;min-height:0;overflow:auto;padding:var(--s4) var(--s5);align-content:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:26px 30px}
 
+/* Bordes que se arrastran: una franja ancha para acertar y una línea fina que solo se ve al usarla */
+.split{position:relative;z-index:3;flex:none;touch-action:none;user-select:none;outline:none}
+.split.x{width:9px;margin:0 -5px 0 -4px;cursor:col-resize}.split.y{height:9px;margin:-4px 0 -5px;cursor:row-resize}
+.split::after{content:'';position:absolute;inset:0 3px;background:var(--accent);opacity:0;transition:opacity .12s .08s}.split.y::after{inset:3px 0}
+.split:is(:hover,.on,:focus-visible)::after{opacity:1}[hidden]+.split[data-edge=right],.split:not([data-edge=right]):has(+[hidden]){display:none}
+:is(#retouch,#darkroom)>.split{margin:0}
+:is(#retouch,#darkroom)>[data-edge=right]{grid-area:left;justify-self:end;margin-right:-4px}:is(#retouch,#darkroom)>[data-edge=left]{grid-area:right;justify-self:start;margin-left:-4px}
+#retouch>[data-edge=top]{grid-area:strip;align-self:start;margin-top:-4px}#retouch.clean>.split{display:none}
+
 /* Foto en grande y comparación */
 :is(#loupe,#canvas,#compare,#calendar)[open]{display:flex;flex-direction:column}.work{flex:1;min-height:0;display:flex}
 .stage{flex:1;min-width:0;display:grid;place-items:center}
@@ -93,7 +102,7 @@ main{flex:1;display:flex;min-height:0}
 
 /* Cámara */
 #cam{flex:1;min-height:0;display:flex}
-#cam-nav{flex:none;width:200px;padding:var(--s3) var(--s2);background:var(--panel);border-right:1px solid var(--line)}
+#cam-nav{flex:none;width:min(var(--cam,200px),30vw);padding:var(--s3) var(--s2);background:var(--panel);border-right:1px solid var(--line)}
 #cam-nav button{display:flex;justify-content:flex-start;width:100%;margin-bottom:2px;background:none;border-color:transparent;color:var(--dim)}#cam-nav button:hover{color:var(--text)}#cam-nav button[aria-current=page]{background:var(--raised);color:var(--text)}
 #i-cards{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);max-width:760px;margin-bottom:var(--s4)}
 #i-days{max-width:760px;max-height:40vh;margin-bottom:var(--s3);overflow:auto}#i-message{overflow-wrap:anywhere;user-select:text}#i-progress{max-width:760px;margin-bottom:var(--s3)}
@@ -119,9 +128,9 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
 #y-panel #y-white{background:white}#y-panel #y-black{background:black}#y-panel .row :is(.swatch,[type=color]){margin-right:var(--s1)}
 #y-tray{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s2) var(--s3);border-top:1px solid var(--line);background:var(--panel)}
 #y-find{display:flex;align-items:center;gap:6px}#y-find>*{flex:none}#y-text{width:190px}#y-find select{max-width:170px}#y-count{margin-left:auto}
-#y-photos{min-width:0;display:flex;gap:6px;overflow:auto hidden;height:104px}#y-photos button{display:block;flex:none;padding:0;overflow:hidden;background:var(--well);position:relative}#y-photos img{display:block;height:88px;width:auto;min-width:50px}
+#y-photos{min-width:0;display:flex;gap:6px;overflow:auto hidden;height:min(var(--photos,104px),40vh)}#y-photos button{display:block;flex:none;padding:0;overflow:hidden;background:var(--well);position:relative}#y-photos img{display:block;height:calc(min(var(--photos,104px),40vh) - 16px);width:auto;min-width:50px}
 #y-photos .when{flex:none;align-self:center;width:58px;font-size:var(--f2);text-align:center;color:var(--dim)}#y-photos .rest{flex:none;width:1px;height:1px;margin:0}
-#y-tray.big{height:55%}#y-tray.big #y-photos{flex:1;height:auto;min-height:0;flex-wrap:wrap;align-content:flex-start;overflow:hidden auto}#y-tray.big #y-photos .when{width:100%;text-align:left;padding-top:6px}#y-tray.big img{height:120px}
+#y-tray.big{height:min(var(--tray,55%),70vh)}#y-tray.big #y-photos{flex:1;height:auto;min-height:0;flex-wrap:wrap;align-content:flex-start;overflow:hidden auto}#y-tray.big #y-photos .when{width:100%;text-align:left;padding-top:6px}#y-tray.big img{height:120px}
 #y-ghost{position:fixed;z-index:9;width:120px;transform:translate(-50%,-50%);opacity:.8;pointer-events:none;box-shadow:var(--lift)}
 
 /* Lienzo */
@@ -135,10 +144,10 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
 #b-list{width:100%;padding:4px}#b-list option{padding:5px 6px}#b-folder{margin-top:var(--s4);overflow-wrap:anywhere}#u-page{user-select:all;word-break:break-all}
 
 @media(hover:none){.card>input{opacity:.8}.line>.icon,.day-head button{opacity:1}}
-@media(max-width:1080px){#side{width:216px}#sel-tag input{width:90px}#selection select{max-width:130px}#selection>button:not(.icon){padding:0 var(--s2)}.panel{width:270px}body>header{padding:0 var(--s3)}#tabs button{padding:0 var(--s2)}}
+@media(max-width:1080px){#side{width:min(var(--side,216px),40vw)}#sel-tag input{width:90px}#selection select{max-width:130px}#selection>button:not(.icon){padding:0 var(--s2)}.panel{width:min(var(--wide,270px),45vw)}body>header{padding:0 var(--s3)}#tabs button{padding:0 var(--s2)}}
 @media(max-width:760px){
   body>header{flex-wrap:wrap;height:auto;padding:var(--s2)}main,#cam,#loupe .work{flex-direction:column}
-  #side{width:auto;max-height:35vh;border-right:0;border-bottom:1px solid var(--line)}.panel{width:auto;max-height:45vh}#big{max-height:55vh}
+  .split{display:none}#side{width:auto;max-height:35vh;border-right:0;border-bottom:1px solid var(--line)}.panel{width:auto;max-height:45vh}#big{max-height:55vh}
   #cam-nav{display:flex;overflow-x:auto;width:auto;border-right:0;border-bottom:1px solid var(--line)}#cam-nav button{width:auto;white-space:nowrap}
 }
 @media print{

@@ -94,6 +94,8 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "looks-view.js",
     "loupe-zoom.js",
     "compare-view.js",
+    "ask.js",
+    "split.js",
     "backup-view.js",
     "xraw-view.js",
     "import-view.js",
@@ -131,6 +133,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
 const PHONE: &[(&str, &[u8])] = files![
     "mobile.html",
     "mobile.js",
+    "ask.js",
     "i18n.js",
     "en.js",
     "base.css",

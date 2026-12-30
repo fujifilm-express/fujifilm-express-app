@@ -1,4 +1,5 @@
 // Revelar un RAF en la cámara, por USB, con otros ajustes. El color lo pone ella; aquí se elige, se compara y se guarda.
+import { askText } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { complete, difference, ev, filterable, hasTones, rangeOf, ranges, splitSim } from './darkroom-recipe.js';
 import { setupZoom } from './loupe-zoom.js';
@@ -206,7 +207,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
   $('dk-reset').onclick = reset;
   $('dk-retry').onclick = send;
   $('dk-keep').onclick = async () => {
-    const name = prompt(tr('Nombre de la receta'), '')?.trim();
+    const name = await askText(tr('Guardar como receta'));
     if (!name) return;
     try {
       const settings = { ...now, dynamicRange: rangeOf(now, shot) };

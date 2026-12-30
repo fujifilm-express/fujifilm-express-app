@@ -1,4 +1,5 @@
 // Lee C1–C7 de la cámara, trae sus recetas a la biblioteca y escribe en ella las del planificador.
+import { sure } from './ask.js';
 import { tr } from './i18n.js';
 import { settingRows, signed } from './recipe-view.js';
 import { sameRecipe } from './recipe-groups.js';
@@ -148,17 +149,17 @@ export function setupCamera({ api, changed }) {
       $('k-note').textContent = twice;
     });
   };
-  $('k-form').onsubmit = (e) => {
+  $('k-form').onsubmit = async (e) => {
     e.preventDefault();
     const slots = chosen();
-    if (!slots.length || !confirm(tr`Se va a sustituir ${names(slots)} en la cámara. ¿Seguir?`)) return;
+    if (!slots.length || !await sure(tr`¿Sustituir ${names(slots)} en la cámara?`, tr('Escribir'), tr('Antes se guarda una copia. No desconectes la cámara mientras escribe.'))) return;
     working(tr`Escribiendo ${names(slots)}. No desconectes la cámara…`, async () => {
       await finish(await api('/api/camera/write', { slots }), (n) => tr`${n}: escrito y comprobado. Mira en la cámara que los ajustes son los tuyos`);
     });
   };
-  $('k-restore').onclick = () => {
+  $('k-restore').onclick = async () => {
     const backup = $('k-backup').value;
-    if (!backup || !confirm(tr`C1–C7 volverán a como estaban en la copia ${backup.replace('.json', '')}. ¿Seguir?`)) return;
+    if (!backup || !await sure(tr`¿Volver a la copia ${backup.replace('.json', '')}?`, tr('Restaurar'), tr('C1–C7 quedarán en la cámara como entonces.'))) return;
     working(tr('Restaurando. No desconectes la cámara…'), async () => {
       await finish(await api('/api/camera/restore', { backup }), (n) => tr`${n}: restaurado y comprobado`);
     });

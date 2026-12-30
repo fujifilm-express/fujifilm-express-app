@@ -53,7 +53,8 @@ La app habla español e inglés. El texto en español es la clave, y el inglés 
 - **Botones:** `.main` para la acción principal (una por pantalla o diálogo), `.quiet` para las secundarias, `data-icon` con `aria-label` para los de icono y `.compact` en sitios estrechos. Lo elegido va en `aria-pressed`.
 - **Campos:** `label` con el texto encima; `.check` para casillas, `.slider` para controles, `.with` para un campo con botón y `.two` para dos en una fila.
 - **Pantallas:** `.page` con su `.bar` (título a la izquierda, acciones a la derecha) y `.block` para agrupar.
-- **Diálogos:** `.modal` (`.wide` o `.table` si necesita más ancho), con `.bar` arriba, su ✕ a la derecha y `.foot` abajo.
+- **Diálogos:** `.modal` (`.wide` o `.table` si necesita más ancho), con `.bar` arriba, su ✕ a la derecha y `.foot` abajo. Para preguntar algo, `askText` y `sure` (`ui/ask.js`), nunca `prompt` ni `confirm`: el botón dice lo que va a pasar.
+- **Paneles:** el ancho sale de una variable y el borde se arrastra con `split` (`ui/split.js`). El tamaño se recuerda, aparte en las pantallas muy anchas.
 - **Pantallas completas:** `.topbar` arriba, con `.leave` («Volver») como primer botón. La salida está siempre en el mismo punto y vuelve un solo paso. En el móvil, todos los diálogos llevan `.leave` a la izquierda.
 
 ## Comprobaciones
