@@ -50,6 +50,9 @@ export function cleanTone(input) {
   const out = sliders(input, SLIDERS.filter(inLayer)), mix = cleanMix(input?.mix), bend = cleanCurve(input?.curve);
   return { ...out, ...(mix && { mix }), ...(bend && { curve: bend }) };
 }
+/** Copia validada que ya no cambia con el original: los controles del retoque modifican el suyo sin crear otro. */
+export const snapshot = (edit) => structuredClone(cleanEdit(edit));
+
 /** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
 export function cleanEdit(input) {
   const out = sliders(input, SLIDERS);
