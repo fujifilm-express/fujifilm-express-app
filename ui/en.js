@@ -838,6 +838,8 @@ export const TEXTS = {
   'Foto siguiente (→)': 'Next photo (→)',
   'Verlas juntas (C)': 'See them side by side (C)',
   'Comparar': 'Compare',
+  'Comparar las seleccionadas': 'Compare the selected photos',
+  'Verlas juntas, de 2 a 6 (C)': 'See 2 to 6 of them side by side (C)',
   'Descarta las demás de la serie que no tengan estrellas (Q)': 'Rejects the others in the burst that have no stars (Q)',
   'Pasar sola al puntuar': 'Advance after rating',
   'Retocar': 'Edit',
