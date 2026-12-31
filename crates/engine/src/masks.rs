@@ -8,6 +8,7 @@ use crate::{
     recipe::num,
     rgb::Rgb,
     segment::{self, Map},
+    soft::Soft,
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -477,6 +478,7 @@ pub(crate) fn apply(
             full.tone(tone);
             full.px
         });
+        let soft = Soft::new(img, &range, base.0.max(base.1));
         let (t, sat) = (tables(tone), 1. + get(tone, "saturation") / 100.);
         let vib = get(tone, "vibrance") / 100.;
         let w = img.w;
@@ -492,7 +494,7 @@ pub(crate) fn apply(
                     }
                     let luma = |v: [f64; 3]| 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
                     let old = p.map(f64::from);
-                    k *= amount * range.weight(luma(old));
+                    k *= amount * soft.as_ref().map_or(1., |s| s.weight(x, y, luma(old)));
                     if let Some(full) = &full {
                         let n = (y * w + x) * 3;
                         for c in 0..3 {

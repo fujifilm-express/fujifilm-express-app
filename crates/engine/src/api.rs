@@ -132,6 +132,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "crop-view.js",
     "curve-view.js",
     "tone-range.js",
+    "tone-soft.js",
     "looks-view.js",
     "loupe-zoom.js",
     "compare-view.js",
