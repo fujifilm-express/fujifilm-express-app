@@ -115,6 +115,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "retouch-paint.js",
     "histogram.js",
     "film-strip.js",
+    "spread-view.js",
     "sliders.js",
     "detail.js",
     "double.js",

@@ -394,6 +394,18 @@ const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { awa
 /** La foto anterior o siguiente de una lista. */
 const beside = (list, p, d) => { const i = list.findIndex((x) => x.id === p.id); return i < 0 ? undefined : list[i + d]; };
 const inGallery = { list: () => state.shown, moved: (p) => { state.current = state.shown.indexOf(p); drawLoupe(); } };
+/** Lleva un retoque a varias fotos y dice a cuántas. Se recuerda cómo estaban, hasta que se guarde otro. */
+async function pasteOn(photos, edit) {
+  const { changed, before } = await api('/api/edit/paste', { photos, edit });
+  state.pasted = before;
+  await load();
+  return tr`Retoque aplicado a ${photoCount(changed)}`;
+}
+async function unpaste() {
+  const back = state.pasted;
+  try { while (back.length) { await api('/api/edit', back.at(-1)); back.pop(); } } finally { if (!back.length) state.pasted = null; await load(); }
+  return tr('Retoque deshecho');
+}
 /** `list`: entre qué fotos se pasa con las flechas. `moved`, al pasar a otra; `kept`, tras guardar. */
 const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
   step,
@@ -407,6 +419,11 @@ const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
   go: {
     can: (d) => !!beside(list(), p, d),
     strip: () => nearby(list(), list().findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
+    look: {
+      get: () => state.tone, set: (edit) => { state.tone = edit; },
+      spread: () => state.pasted?.map((x) => x.id),
+      apply: pasteOn, back: unpaste,
+    },
     to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); return retouch(next, { list, moved, kept, step }); },
   },
 });
@@ -459,16 +476,9 @@ $('sel-look').onchange = guard(async () => {
   const pick = $('sel-look').value, edit = pick === 'copied' ? state.tone : looks.byId(pick)?.edit;
   $('sel-look').value = '';
   if (!edit) return;
-  const { changed, before } = await api('/api/edit/paste', { photos: [...state.selected], edit });
-  state.pasted = before;
-  await load();
-  say(tr`Retoque aplicado a ${changed} ${changed === 1 ? tr('foto') : tr('fotos')}`);
+  say(await pasteOn([...state.selected], edit));
 });
-$('sel-undo').onclick = guard(async () => {
-  const back = state.pasted;
-  try { while (back.length) { await api('/api/edit', back.at(-1)); back.pop(); } } finally { if (!back.length) state.pasted = null; await load(); }
-  say(tr('Retoque deshecho'));
-});
+$('sel-undo').onclick = guard(async () => say(await unpaste()));
 
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }).then((r) => { fresh = false; return r; }) });

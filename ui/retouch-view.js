@@ -7,7 +7,7 @@ import { autoLight, neutral } from './auto-light.js';
 import { setupBeforeAfter } from './before-after.js';
 import { setupDouble } from './double-view.js';
 import { setupHeal } from './heal-view.js';
-import { drawStrip } from './film-strip.js';
+import { setupSpread } from './spread-view.js';
 import { drawHistogram, lost, markLost } from './histogram.js';
 import { iconButton } from './icons.js';
 import { setupMix } from './mix-view.js';
@@ -18,7 +18,7 @@ import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill, setupTyping } from './sliders.js';
 import { around as toneSpan } from './tone-range.js';
-import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, dragSide, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
+import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, portable, restyle, dragSide, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
@@ -222,6 +222,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !dropping && masks.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && !dropping && second.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
+  if (ctrl && !e.shiftKey && !e.altKey && /^[cv]$/i.test(e.key) && !e.target.matches('input:not([type=range]),select,textarea') && getSelection().isCollapsed) { e.preventDefault(); if (e.key.toLowerCase() === 'c') copyLook(); else pasteLook(); return; }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (!ctrl || !/^[zy]$/i.test(e.key)) return;
   e.preventDefault(); e.stopPropagation();
@@ -376,6 +377,7 @@ async function keep() {
   const now = snapshot(edit);
   await onSave(now);
   saved = snapshot(now);
+  if (onGo) spread.show(onGo.strip(), onGo.id);
 }
 async function store() {
   try { await keep(); if (docked) { $('r-status').textContent = tr('Guardado'); refresh(); } return true; } catch (e) { $('r-status').textContent = e.message; return false; }
@@ -392,19 +394,54 @@ export async function leaveDocked() {
 $('r-save').onclick = async () => {
   if (await store() && !docked) $('retouch').close();
 };
-/** Pasa a la foto anterior o siguiente. Lo que se haya cambiado se guarda antes. */
+/** Pasa a la foto anterior o siguiente. Lo que se haya cambiado se guarda antes. Solo se espera a que se guarde: mientras una foto carga ya se puede pasar a otra. */
 async function go(d, id) {
   if (busy || (d ? !onGo?.can(d) : id === onGo?.id)) return;
   busy = true;
-  try { if (!same(edit, saved)) await keep(); await onGo.to(d, id); } catch (e) { $('r-status').textContent = e.message; } finally { busy = false; }
+  try { if (!same(edit, saved)) await keep(); } catch (e) { tell(e.message); return; } finally { busy = false; }
+  await onGo.to(d, id);
 }
 $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
 const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); spread.clear(); turn++; };
 addEventListener('resize', refresh);
+
+const tell = (t) => { $('r-status').textContent = t; };
+/** Cambia el retoque por otro entero, como un paso que se puede deshacer. */
+async function replace(e) {
+  if (!copies.length) return;
+  edit = e; masks.select(null); sync(); settle();
+  await findAll();
+}
+/** La luz, el color y las capas que valen para cualquier foto. */
+function copyable() {
+  const look = portable(edit);
+  if (Object.keys(look).length) return structuredClone(look);
+  tell(tr('Cambia antes la luz o el color.'));
+  return null;
+}
+function copyLook() { const look = copyable(); if (look) { onGo.look.set(look); tell(tr('Retoque copiado')); $('r-paste').disabled = false; } }
+const pasteLook = async () => { const look = onGo?.look.get(); if (look) { await replace(restyle(edit, look)); if (!$('r-status').textContent) tell(tr('Retoque pegado')); } };
+$('r-copy').onclick = copyLook; $('r-paste').onclick = pasteLook;
+const spread = setupSpread({
+  strip: $('r-strip'), foot: $('r-end'), pick: (id) => go(0, id), canBack: () => !!onGo?.look.spread(),
+  async apply(ids) {
+    const look = copyable();
+    if (!look || busy) return false;
+    busy = true;
+    // Se guarda antes: guardar después quitaría la opción de deshacerlo en las otras.
+    try { if (!same(edit, saved)) await keep(); tell(await onGo.look.apply(ids, look)); spread.show(onGo.strip(), onGo.id); refresh(); return true; } catch (e) { tell(e.message); return false; } finally { busy = false; }
+  },
+  async back() {
+    const here = onGo.look.spread().includes(onGo.id);
+    if (busy || (here && !same(edit, saved) && !await sure(tr('¿Deshacer también lo que estás cambiando en esta foto?'), tr('Deshacer')))) return;
+    busy = true;
+    try { const done = await onGo.look.back(); if (here) await onGo.to(0, onGo.id); else spread.show(onGo.strip(), onGo.id); tell(done); } catch (e) { tell(e.message); spread.show(onGo.strip(), onGo.id); } finally { busy = false; }
+  },
+});
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
 async function findAll() {
@@ -417,8 +454,7 @@ async function findAll() {
 /** Conecta los estilos guardados con el retoque abierto. */
 export function useLooks(looks) {
   fillLooks = looks.bind({
-    edit: () => edit, say: (t) => { $('r-status').textContent = t; },
-    async apply(e) { if (!copies.length) return; edit = e; masks.select(null); sync(); settle(); await findAll(); },
+    edit: () => edit, say: tell, apply: replace,
   });
 }
 
@@ -446,8 +482,8 @@ export async function openRetouch({ id, name, url, current, save, find: ask, go:
   }
   masks.select(null);
   setCropping(false);
-  fillLooks(); history();
-  drawStrip($('r-strip'), around?.strip() ?? [], around?.id, (id) => go(0, id));
+  fillLooks(); history(); $('r-paste').disabled = !around?.look.get();
+  spread.show(around?.strip() ?? [], around?.id);
   const img = Object.assign(new Image(), { src: url });
   try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = tr('No puedo cargar esta foto.'); return; }
   if (mine !== turn) return; // ya se ha pasado a otra

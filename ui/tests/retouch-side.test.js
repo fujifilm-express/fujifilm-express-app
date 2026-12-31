@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { bins, lost, markLost, top } from '../histogram.js';
 import { trail } from '../sliders.js';
 import { nearby } from '../film-strip.js';
+import { marking } from '../spread-view.js';
 
 test('el histograma cuenta cada canal por separado', () => {
   const px = new Uint8ClampedArray(4 * 100); // negro
@@ -29,4 +30,13 @@ test('lo quemado y lo negro se detectan y se señalan, sin contar lo que queda f
   assert.deepEqual([...one], [255, 40, 40, 255, 0, 0, 0, 255, 255, 80, 0, 255, 0, 0, 0, 0]);
   const both = px(); markLost(both, true, true);
   assert.deepEqual([...both.slice(4, 8), ...both.slice(12)], [40, 110, 255, 255, 0, 0, 0, 0]);
+});
+
+test('las fotos de la tira se marcan de una en una o por tramos, y la abierta nunca', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'], mark = (marks, id, o) => [...marking(new Set(marks), ids, id, { current: 'a', ...o })];
+  assert.deepEqual(mark([], 'c', { from: 'a' }), ['c']);
+  assert.deepEqual(mark(['c'], 'c', { from: 'c' }), []);
+  assert.deepEqual(mark([], 'c', { from: 'a', range: true }), ['b', 'c']);
+  assert.deepEqual(mark(['e'], 'c', { from: 'e', range: true }), ['e', 'c', 'd']);
+  assert.deepEqual(mark([], 'b', { from: 'ya no está', range: true }), ['b']);
 });
