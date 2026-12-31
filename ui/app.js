@@ -568,9 +568,11 @@ const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').v
 $('sort').onchange = render;
 let typing;
 $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
-$('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
-  document.querySelector(`.day-head[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
-});
+$('open-calendar').onclick = () => {
+  // Todas las fechas de lo que se está viendo, también las que ahora no salen.
+  const c = { ...criteria(), from: '', to: '' }, ctx = context();
+  openCalendar(state.photos.filter((p) => matches(p, c, ctx)), src, filters.pick, { goMonth: filters.pick, at: filters.period() });
+};
 $('sel-clear').onclick = () => { state.pasted = null; state.selected.clear(); render(); };
 function clearFilters() {
   $('f-text').value = '';

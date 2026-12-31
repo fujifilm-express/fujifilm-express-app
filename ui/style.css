@@ -69,7 +69,7 @@ main{flex:1;display:flex;min-height:0}
 .fold{position:absolute;right:var(--s2);top:var(--s2);gap:5px;min-height:var(--small);padding:0 var(--s2);background:var(--glass);border-color:var(--glass-line);color:var(--ink)}.fold:hover:enabled,.fold[aria-expanded=true]{background:var(--glass);border-color:var(--accent);color:var(--accent)}.fold .ic{width:14px;height:14px}
 #selection{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:10px var(--s4);background:var(--panel);border-top:1px solid var(--accent)}
 #sel-count{margin-right:var(--s2)}#sel-tag{display:flex;gap:2px}#sel-tag input{width:130px}#selection select{max-width:170px}#sel-compare{margin-left:auto}
-#calendar{background:var(--bg)}#c-months{flex:1;min-height:0;overflow:auto;padding:var(--s4) var(--s5);align-content:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:26px 30px}
+#calendar{background:var(--bg)}#c-months{flex:1;min-height:0;overflow:auto;padding:0 var(--s5) var(--s5);align-content:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:var(--s4) var(--s5)}#c-months .day-cell{aspect-ratio:4/3}#c-years{display:flex;gap:var(--s1);max-width:50vw;overflow-x:auto}
 
 /* Bordes que se arrastran: una franja ancha para acertar y una línea fina que solo se ve al usarla */
 .split{position:relative;z-index:3;flex:none;touch-action:none;user-select:none;outline:none}

@@ -136,11 +136,13 @@ dialog{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;pad
 .help{color:var(--dim);font-size:var(--f2)}.help summary{font-weight:400}.help p{margin-top:var(--s2)}
 
 /* Calendario y marca */
-.month h3::first-letter{text-transform:uppercase}.month h3{margin-bottom:var(--s2)}
-.days{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--s1)}.wd{color:var(--dim);font-size:var(--f2);text-align:center}
+.year{position:sticky;top:0;z-index:2;grid-column:1/-1;display:flex;align-items:baseline;gap:var(--s3);padding:var(--s2) 0;background:var(--bg);font-size:var(--f6)}.year span,.month h3 span{color:var(--dim);font-size:var(--f2);font-weight:400}
+.month h3{display:flex;align-items:baseline;gap:var(--s2);margin-bottom:var(--s1);font-size:var(--f4)}.month h3 button{color:var(--text);min-height:var(--small);margin-left:calc(-1*var(--s2));padding:0 var(--s2);font:inherit}.month h3.at button{color:var(--accent)}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.wd{padding:2px 0;color:var(--faint);font-size:var(--f1);text-align:center}
 .day-cell{position:relative;display:block;aspect-ratio:1;min-height:0;padding:4px 6px;border-radius:var(--r1);color:var(--faint);font-size:var(--f2);text-align:left}
 .day-cell.has{overflow:hidden;border:0;background:var(--well);color:var(--ink)}
-.day-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.72)}.day-cell.has:hover img{filter:none}
-.day-cell :is(strong,span){position:absolute;text-shadow:var(--halo)}.day-cell strong{left:6px;top:4px}.day-cell span{right:6px;bottom:4px}
+.day-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.day-cell.has::after{content:'';position:absolute;inset:0;background:linear-gradient(var(--shade),transparent 45%,transparent 65%,var(--shade));pointer-events:none}
+.day-cell.has:hover{z-index:1;box-shadow:0 0 0 2px var(--ink)}.day-cell[aria-current]{box-shadow:0 0 0 2px var(--accent)}
+.day-cell :is(strong,span){position:absolute;z-index:1;text-shadow:var(--halo)}.day-cell strong{left:6px;top:4px}.day-cell span{right:6px;bottom:4px;font-size:var(--f1);font-variant-numeric:tabular-nums}
 .logo{display:block;flex:none}.word{fill:var(--text)}.word.hot{fill:var(--brand)}
 .mark path{fill:var(--ink);stroke:var(--behind,var(--bg));stroke-width:18;stroke-linejoin:round}.mark .hot{fill:var(--brand)}

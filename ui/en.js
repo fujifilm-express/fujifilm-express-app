@@ -316,6 +316,8 @@ export const TEXTS = {
   'Estado': 'Status',
   'Di en qué carpeta exporta Capture One o Lightroom. Cada JPEG que guarden ahí saldrá en la Biblioteca junto a su original.': 'Choose the folder Capture One or Lightroom exports to. Every JPEG they save there will appear in the Library next to its original.',
   'Usar la de Capture One': 'Use Capture One\'s',
+  'Ver solo este mes': 'Show only this month',
+  'Años': 'Years',
   'Con aviso': 'With a warning',
   'Filtros': 'Filters',
   'Quitar el filtro {0}': 'Remove the filter {0}',
