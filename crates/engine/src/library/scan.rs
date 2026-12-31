@@ -26,6 +26,8 @@ pub struct Scan {
     pub done: usize,
     pub errors: Vec<String>,
     pub root: Option<PathBuf>,
+    /// La carpeta no está, quizá porque su disco o la red no están conectados: se enseña lo que ya se conocía.
+    pub away: bool,
 }
 struct Found {
     stem: String,
@@ -87,22 +89,29 @@ impl Library {
         if !root.is_absolute() {
             return err("Escribe la ruta completa de la carpeta");
         }
-        if !root.metadata()?.is_dir() {
+        // Antes que el estado: un disco de red que no contesta puede tardar.
+        let there = root.metadata();
+        let away = there.is_err() && !under(&self.db(), &root, "id", false, |_| Ok(()))?.is_empty();
+        if !away && !there?.is_dir() {
             return err("No es una carpeta");
         }
         {
             let mut s = self.scan_state();
             if s.running {
                 if s.root.as_ref() == Some(&root) {
-                    return Ok(json!({ "root": paths::show(&root) }));
+                    return Ok(json!({ "root": paths::show(&root), "away": false }));
                 }
                 return err("Ya se está leyendo otra carpeta. Espera a que termine");
             }
             *s = Scan {
-                running: true,
+                running: !away,
                 root: Some(root.clone()),
+                away,
                 ..Scan::default()
             };
+        }
+        if away {
+            return Ok(json!({ "root": paths::show(&root), "away": true }));
         }
         let (me, r) = (self.clone(), root.clone());
         std::thread::spawn(move || {
@@ -131,7 +140,7 @@ impl Library {
                 me.scan_state().errors.push(e.message);
             }
         });
-        Ok(json!({ "root": paths::show(&root) }))
+        Ok(json!({ "root": paths::show(&root), "away": false }))
     }
 
     /// Recoge lo que un editor haya dejado o quitado en su carpeta. Devuelve si ha cambiado algo.
@@ -260,7 +269,7 @@ impl Library {
         .map(|(_, m)| m)
         .collect();
         let db = self.db();
-        relink(&db, &p.stem, size, t.taken.as_deref())?;
+        relink(&db, p, size, t.taken.as_deref())?;
         db.prepare_cached("INSERT INTO photos (id, stem, file, raf, jpg, size, mtime, taken, camera, lens, iso, aperture, shutter, focal, warnings, recipe, signature, jpg_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(stem) DO UPDATE SET file=excluded.file, raf=excluded.raf, jpg=excluded.jpg, size=excluded.size, mtime=excluded.mtime,
@@ -272,9 +281,12 @@ impl Library {
     }
 }
 
-/// Si la foto se ha movido de carpeta, traslada su ficha para conservar estrellas, álbumes y etiquetas.
-fn relink(db: &Connection, stem: &str, size: i64, taken: Option<&str>) -> Result<()> {
-    let Some(taken) = taken else { return Ok(()) };
+/// Si la foto se ha movido de carpeta, o es la misma por otra ruta (`Z:` y `\\NAS`), traslada su ficha para conservar
+/// estrellas, álbumes y etiquetas.
+fn relink(db: &Connection, p: &Found, size: i64, taken: Option<&str>) -> Result<()> {
+    let (Some(taken), stem) = (taken, p.stem.as_str()) else {
+        return Ok(());
+    };
     if db
         .prepare_cached("SELECT 1 FROM photos WHERE stem = ?")?
         .exists([stem])?
@@ -287,15 +299,26 @@ fn relink(db: &Connection, stem: &str, size: i64, taken: Option<&str>) -> Result
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?
         .collect::<std::result::Result<_, _>>()?;
-    for (id, old, file) in olds {
-        if Path::new(&old).file_name() == Path::new(stem).file_name() && !Path::new(&file).exists()
-        {
-            db.execute(
-                "UPDATE photos SET id = ?, stem = ? WHERE id = ?",
-                [&photo_id(stem), stem, &id],
-            )?;
-            return Ok(());
-        }
+    let name = Path::new(stem).file_name();
+    let olds = || {
+        olds.iter()
+            .filter(|o| Path::new(&o.1).file_name() == name)
+            .map(|o| (&o.0, Path::new(&o.2)))
+    };
+    // Entre varias copias, la que es el mismo archivo.
+    let moved = olds()
+        .find(|(_, file)| paths::same(file, Path::new(&p.file)))
+        .or_else(|| olds().find(|(_, file)| !file.exists()));
+    if let Some((id, _)) = moved {
+        db.execute(
+            "UPDATE photos SET id = ?, stem = ? WHERE id = ?",
+            [&photo_id(stem), stem, id],
+        )?;
+        // Las tablas siguen a la foto solas. La segunda de una doble exposición va dentro del retoque.
+        db.execute(
+            "UPDATE edits SET settings = json_set(settings, '$.double.photo', ?1) WHERE json_extract(settings, '$.double.photo') = ?2",
+            [&photo_id(stem), id],
+        )?;
     }
     Ok(())
 }

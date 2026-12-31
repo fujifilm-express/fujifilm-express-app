@@ -55,7 +55,10 @@ impl Originals {
 impl Library {
     /// Añade a la biblioteca un JPEG que la app acaba de guardar, como versión de `original`. Devuelve su id.
     pub fn adopt(&self, file: &Path, original: &str) -> Result<String> {
-        let file = dunce::canonicalize(file)?;
+        let file = paths::real(file)?;
+        // Con la misma escritura que la colección: si no, al releerla saldría dos veces.
+        let root = self.scan_state().root.clone();
+        let file = root.and_then(|r| paths::within(&file, &r)).unwrap_or(file);
         self.index_jpeg(&file)?;
         let id = photo_id(&paths::show(&file.with_extension("")));
         self.db().execute(

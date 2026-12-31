@@ -113,7 +113,7 @@ impl Library {
     /// Lo que cubre una selección automática, `sky`, `subject` o un objeto señalado, para la vista previa del retoque.
     /// Con `object` solo mira la foto, para que señalar después sea inmediato.
     pub fn selection(&self, id: &str, what: &str) -> Result<Vec<u8>> {
-        let (file, stamp) = self.picture(id)?;
+        let (file, stamp) = self.picture(id, true)?;
         let jpeg = exif::read_jpeg(&file)?;
         if what == "object" {
             return self.look(id, &stamp, &jpeg).map(|_| Vec::new());
@@ -146,7 +146,7 @@ impl Library {
     }
     /// Lo que la app encuentra en una foto. No depende del retoque, así que se guarda con las vistas previas.
     fn found_in(&self, id: &str, jpeg: &[u8], what: &str) -> Result<Map> {
-        let (_, stamp) = self.picture(id)?;
+        let (_, stamp) = self.picture(id, true)?;
         // El número cambia con los modelos.
         let out = self.cache.join(format!("{id}-{stamp}-{what}1.map"));
         if let Some(map) = fs::read(&out).ok().and_then(|d| Map::unpack(&d)) {
@@ -184,7 +184,7 @@ impl Library {
         let Some(id) = edit.get("double").and_then(|d| d["photo"].as_str()) else {
             return Ok(None);
         };
-        self.picture(id)
+        self.picture(id, true)
             .and_then(|(file, _)| exif::read_jpeg(&file))
             .map(Some)
             .map_err(|_| Error::new("Falta la segunda foto de la doble exposición"))
@@ -306,7 +306,7 @@ impl Library {
         let mut maps = Maps::new();
         for what in masks::wanted(&edit) {
             if !maps.contains_key(what) {
-                let jpeg = exif::read_jpeg(&self.picture(id)?.0)?;
+                let jpeg = exif::read_jpeg(&self.picture(id, true)?.0)?;
                 maps.insert(what.to_owned(), self.found_in(id, &jpeg, what)?);
             }
         }
@@ -358,7 +358,7 @@ impl Library {
     /// `paper` y `fit` lo ponen en una hoja a 300 ppp y `crisp` lo afina al tamaño final. Si el nombre existe, añade _2, _3…
     pub fn export_photo(&self, b: &Value) -> Result<Value> {
         let id = b["id"].as_str().unwrap_or("");
-        let (file, _) = self.picture(id)?;
+        let (file, _) = self.picture(id, true)?;
         let quality = b
             .get("quality")
             .map_or(Some(92), Value::as_i64)
@@ -464,7 +464,7 @@ impl Library {
             .iter()
             .map(|p| {
                 let id = p["id"].as_str().unwrap_or("");
-                Ok((id, self.picture(id)?.0, Canvas::spot(p)?))
+                Ok((id, self.picture(id, true)?.0, Canvas::spot(p)?))
             })
             .collect::<Result<Vec<_>>>()?;
         let (mut out, mut exif) = (None, None);
@@ -510,13 +510,12 @@ impl Library {
         if !known {
             return Ok(None);
         }
-        let (file, stamp) = self.picture(id)?;
         let settings = self
             .edit_of(id)?
             .filter(|_| !matches!(kind, "base" | "untouched"));
         // Entera ocupa mucho para guardarla en la caché. Sin retoque es el JPEG de la cámara tal cual.
         if max == usize::MAX {
-            let jpeg = exif::read_jpeg(&file)?;
+            let jpeg = exif::read_jpeg(&self.picture(id, true)?.0)?;
             let Some(mut edit) = settings.and_then(|s| serde_json::from_str::<Edit>(&s).ok())
             else {
                 return Ok(Some(jpeg));
@@ -527,13 +526,18 @@ impl Library {
             let full = self.develop(id, &jpeg, Some(&edit), max)?;
             return full.jpeg(92, false, None).map(Some);
         }
-        let out = self.cache.join(format!(
-            "{id}-{stamp}{}-{kind}.jpg",
-            edit_tag(settings.as_deref())
-        ));
-        if let Ok(d) = fs::read(&out) {
+        let kept = |stamp: &str| {
+            self.cache.join(format!(
+                "{id}-{stamp}{}-{kind}.jpg",
+                edit_tag(settings.as_deref())
+            ))
+        };
+        // Lo guardado se enseña sin tocar el disco de las fotos, que puede ser lento o no estar.
+        if let Ok(d) = fs::read(kept(&self.picture(id, false)?.1)) {
             return Ok(Some(d));
         }
+        let (file, stamp) = self.picture(id, true)?;
+        let out = kept(&stamp);
         // Si dos peticiones quieren la misma vista, la segunda espera a la primera.
         let turn = lock(&self.rendering)
             .entry(out.clone())
@@ -587,7 +591,7 @@ pub(super) fn export_folder(b: &Value) -> Result<PathBuf> {
             .ok_or_else(|| Error::new("Indica la carpeta de exportación"))?,
     );
     if let Some(root) = b["root"].as_str()
-        && paths::lower(&folder).starts_with(paths::lower(&dunce::canonicalize(paths::root(root))?))
+        && paths::lower(&folder).starts_with(paths::lower(&paths::real(&paths::root(root))?))
     {
         return err(
             "Exporta fuera de la carpeta de tu colección: si no, las copias aparecerían como fotos nuevas",
