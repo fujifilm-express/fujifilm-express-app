@@ -18,4 +18,15 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 12 | **Capas de objeto** | Señalar una rueda o una lata con un clic o un recuadro y ajustar solo eso |
 | 13 | **Texto para publicar** | La receta y los datos de la toma, escritos y listos para pegar en Instagram, también desde el móvil |
 
+## Con la cámara, más adelante
+
+| Idea | Qué trae | Estado |
+|---|---|---|
+| **Hoja de pruebas** | Una foto revelada de golpe con C1–C7, en cuadrícula, para elegir receta o afinar un ajuste | Usa lo que ya funciona |
+| **Revelar en lote** | Una receta para muchas fotos, una tras otra | Usa lo que ya funciona |
+| **Juegos de recetas** | Guardar C1–C7 como «Viaje» o «Noche» y cambiar las siete posiciones de una vez | Usa lo que ya funciona |
+| **Disparo conectado** | Disparar y ver la foto al momento en la pantalla grande | Por investigar |
+| **Copia de todos los ajustes** | Guardar la configuración entera de la cámara, no solo C1–C7 | Por investigar |
+| **Poner en hora** | Ajustar el reloj de la cámara al conectarla | Por investigar |
+
 Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.
