@@ -35,7 +35,7 @@ const MAX_MASKS: usize = 12;
 const MAX_ZONES: usize = 8;
 const MAX_POINTS: usize = 8000;
 /// Lado largo de la rejilla en la que se pinta el pincel.
-const GRID: f64 = 640.;
+const GRID: f64 = 1280.;
 
 fn bad() -> Error {
     Error::new("Máscara no válida")
@@ -90,6 +90,12 @@ fn shape(m: &Value, points: &mut usize) -> Result<Edit> {
                 let mut one = json!({ "r": number(&s["r"], 0.003, 0.5)?, "soft": number(&s["soft"], 0., 1.)?, "p": p });
                 if s["erase"] == true {
                     one["erase"] = json!(true);
+                }
+                if let Some(f) = s.get("flow").filter(|f| !f.is_null()) {
+                    let f = limited(f, 0.01, 1., 1e4).ok_or_else(bad)?;
+                    if f < 1. {
+                        one["flow"] = num(f);
+                    }
                 }
                 strokes.push(one);
             }
@@ -352,9 +358,16 @@ fn brush(strokes: &Value, ax: f64, ay: f64, long: f64, map: Option<&Map>) -> Are
                 }
             }
         }
-        let erase = s["erase"] == true;
+        // Con menos fuerza, cada pasada suma sobre la anterior.
+        let (erase, flow) = (s["erase"] == true, s["flow"].as_f64().unwrap_or(1.) as f32);
         for (g, c) in grid.iter_mut().zip(cover) {
-            *g = if erase { *g * (1. - c) } else { g.max(c) };
+            *g = if erase {
+                *g * (1. - c * flow)
+            } else if flow < 1. {
+                *g + (1. - *g) * c * flow
+            } else {
+                g.max(c)
+            };
         }
     }
     Area::Brush { w, h, k, grid }

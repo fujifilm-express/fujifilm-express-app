@@ -5,7 +5,7 @@ import { tr } from './i18n.js';
 import { applyTone, bytes, cleanTone, lively, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_ZONES = 8, MAX_POINTS = 8000;
-const GRID = 640; // lado largo de la rejilla en la que se pinta el pincel
+const GRID = 1280; // lado largo de la rejilla en la que se pinta el pincel
 const bad = () => new Error(tr('Máscara no válida'));
 const num = (v, min, max) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(); return Number(clamp(v, min, max).toFixed(4)) || 0; };
 /** Lo que la app encuentra sola en la foto. */
@@ -25,6 +25,8 @@ export function spotName(points) {
 }
 /** Una zona que se puede buscar en cualquier foto. Un objeto señalado es de la suya. */
 export const travels = (m) => FINDS.includes(m.what);
+/** La fuerza de un trazo, si no es toda. */
+const faint = (flow) => { const v = flow == null ? 1 : num(flow, 0.01, 1); return v < 1 ? { flow: v } : {}; };
 const RANGES = ['lights', 'mids', 'darks'];
 
 /** El nombre que se le ha puesto a una capa, si tiene. */
@@ -48,7 +50,7 @@ export function cleanMasks(list) {
       c.strokes = m.strokes.map((s) => {
         if (!Array.isArray(s?.p) || !s.p.length || s.p.length % 2) throw bad();
         points += s.p.length / 2;
-        return { r: num(s.r, 0.003, 0.5), soft: num(s.soft, 0, 1), ...(s.erase ? { erase: true } : {}), p: s.p.map((v) => num(v, -1, 2)) };
+        return { r: num(s.r, 0.003, 0.5), soft: num(s.soft, 0, 1), ...(s.erase ? { erase: true } : {}), ...faint(s.flow), p: s.p.map((v) => num(v, -1, 2)) };
       });
     } else throw bad();
     return c;
@@ -91,11 +93,12 @@ function cover(s, gw, gh, ax, ay, size) {
   }
   return c;
 }
-/** Añade un trazo a la rejilla, tocando solo su zona. */
+/** Añade un trazo a la rejilla, tocando solo su zona. Con menos fuerza, cada pasada suma sobre la anterior. */
 function lay(g, s, c) {
+  const flow = s.flow ?? 1;
   for (let y = c.y0; y <= c.y1; y++) for (let i = y * c.gw + c.x0, end = y * c.gw + c.x1; i <= end; i++) {
     const v = c.v[i];
-    if (v) g[i] = s.erase ? g[i] * (1 - v) : g[i] > v ? g[i] : v;
+    if (v) g[i] = s.erase ? g[i] * (1 - v * flow) : flow < 1 ? g[i] + (1 - g[i]) * v * flow : g[i] > v ? g[i] : v;
   }
 }
 const grids = new WeakMap(); // máscara → rejilla con los trazos ya terminados
@@ -198,7 +201,7 @@ function sign(s) {
   let c = signs.get(s);
   if (!c || c.n > s.p.length) signs.set(s, c = { n: 0, a: 7, b: 11 });
   for (; c.n < s.p.length; c.n++) { const v = Math.round(s.p[c.n] * 10000); c.a = Math.imul(c.a ^ v, 16777619); c.b = Math.imul(c.b + v, 1597334677) ^ (c.b >>> 13); }
-  return [s.r, s.soft, !!s.erase, c.n, c.a, c.b];
+  return [s.r, s.soft, !!s.erase, s.flow ?? 1, c.n, c.a, c.b];
 }
 /** Todo lo que decide dónde actúa una máscara en la vista, sin su luz ni su color. */
 export function maskKey(m, base, degrees, frame, crop, maps) {

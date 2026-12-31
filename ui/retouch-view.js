@@ -16,8 +16,8 @@ import { setupMasks } from './masks-view.js';
 import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
-import { fill } from './sliders.js';
-import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
+import { fill, setupTyping } from './sliders.js';
+import { SLIDERS, centeredCrop, cleanEdit, cropPixels, dragCrop, dragSide, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
@@ -57,6 +57,8 @@ for (const group of ['Luz', 'Color', 'Detalle', 'Efectos', 'Encuadre']) {
     box.append(label);
   }
 }
+
+setupTyping($('r-right'));
 
 /** Botones propios de una sección. */
 const MORE = {
@@ -160,6 +162,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'y') { e.preventDefault(); versus.toggle(); return; }
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
     if (e.key.toLowerCase() === 'o' && masks.current()) { e.preventDefault(); $('r-show').click(); return; }
+    if (/^[[\],.]$/.test(e.key) && masks.resize('].'.includes(e.key) ? 1 : -1)) { e.preventDefault(); return; }
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
@@ -265,7 +268,7 @@ function setCropping(on) {
 
 $('r-crop').onpointerdown = (down) => {
   down.preventDefault();
-  const box = $('r-fit').getBoundingClientRect(), corner = down.target.dataset.corner, start = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+  const box = $('r-fit').getBoundingClientRect(), { corner, side } = down.target.dataset, start = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
   const at = (e) => [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
   const [sx, sy] = at(down);
   $('r-crop').setPointerCapture(down.pointerId);
@@ -273,7 +276,7 @@ $('r-crop').onpointerdown = (down) => {
     const [x, y] = at(e);
     edit.crop = corner
       ? dragCrop(corner.includes('l') ? start.x + start.w : start.x, corner.includes('t') ? start.y + start.h : start.y, x, y, ratio())
-      : { ...start, x: clamp(start.x + x - sx, 0, 1 - start.w), y: clamp(start.y + y - sy, 0, 1 - start.h) };
+      : side ? dragSide(start, side, x, y, ratio()) : { ...start, x: clamp(start.x + x - sx, 0, 1 - start.w), y: clamp(start.y + y - sy, 0, 1 - start.h) };
     refresh();
   };
   $('r-crop').onpointerup = $('r-crop').onpointercancel = () => { $('r-crop').onpointermove = null; settle(); };
