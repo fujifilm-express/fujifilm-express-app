@@ -126,6 +126,19 @@ fn phone_needs_pairing_and_has_few_routes() {
         (vec!["a_2.jpg".into()], vec!["a.jpg".into(), "b.jpg".into()])
     );
     assert!(!l.to_string().contains("salida"), "sin rutas");
+    // Cada JPEG recuerda sus fotos, para poder escribir su texto con la receta.
+    let first = &v["photos"][0]["id"];
+    assert_eq!(l[0]["items"][0]["photos"], json!([first]));
+    assert_eq!(l[1]["items"][1]["photos"], json!([v["photos"][1]["id"]]));
+    let tail = ask(
+        "POST",
+        "/api/caption",
+        json!({ "tail": " #fujifilm " }),
+        cookie,
+        ip,
+    );
+    assert_eq!(tail.status, 200);
+    assert_eq!(app.lib.caption().unwrap(), json!({ "tail": "#fujifilm" }));
     let get = |query: &str, cookie: &str| {
         app.mobile_request(&Request {
             method: "GET".into(),

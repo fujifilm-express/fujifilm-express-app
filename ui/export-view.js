@@ -16,7 +16,7 @@ export function options(kind, pick) {
 }
 
 /** `chosen` da las fotos; `change` lleva a elegir otras; `frame` les pone marco; `done` se llama al acabar. */
-export function setupExport({ api, state, src, chosen, change, frame, folder, done: after, say }) {
+export function setupExport({ api, state, src, chosen, change, frame, folder, caption, done: after, say }) {
   let photos = [], tall = [], running = null, kind = localStorage.getItem('export-kind') ?? 'net';
   const kinds = [...$('x-kinds').children], pick = (id) => $(id).value;
   for (const id of KEPT) {
@@ -33,7 +33,7 @@ export function setupExport({ api, state, src, chosen, change, frame, folder, do
     $('x-tall').firstElementChild.textContent = tr`Instagram recortará ${plural(tall.length, tr('foto vertical'), tr('fotos verticales'))}: son más estrechas que 3:4.`;
     $('x-start').hidden = !!running;
     $('x-stop').hidden = !running;
-    $('x-start').disabled = !photos.length;
+    $('x-start').disabled = $('x-text').disabled = !photos.length;
     $('x-start').textContent = photos.length > 1 ? tr`Exportar ${photos.length} fotos` : tr('Exportar');
   }
   async function recent() {
@@ -59,6 +59,7 @@ export function setupExport({ api, state, src, chosen, change, frame, folder, do
     await recent();
   }
   $('x-frame').onclick = () => frame(photos.filter((p) => tall.includes(p)));
+  $('x-text').onclick = () => caption(photos);
   $('x-stop').onclick = () => { running = null; };
   $('x-form').onsubmit = async (e) => {
     e.preventDefault();

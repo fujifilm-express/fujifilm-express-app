@@ -5,11 +5,14 @@ import { dayLabel } from './filter.js';
 const url = (x, small) => `/export?id=${x.id}&v=${x.version}${small ? '&small=1' : ''}`;
 const day = (at) => { const d = new Date(at), two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 
-export function setupExports({ api }) {
+export function setupExports({ api, state, caption }) {
   function open(lot) {
     const many = lot.items.length > 1;
     $('s-title').textContent = many ? tr`${lot.items.length} imágenes` : lot.items[0].name;
     $('s-hint').textContent = many ? tr('Mantén pulsada cada imagen para guardarla. Súbelas en este orden.') : tr('Mantén pulsada la imagen para guardarla.');
+    const ids = new Set(lot.items.flatMap((x) => x.photos)), photos = state.photos.filter((p) => ids.has(p.id));
+    $('s-text').hidden = !photos.length; // si la carpeta abierta es otra, aquí no se conocen
+    $('s-text').onclick = () => caption(photos);
     $('s-images').replaceChildren(...lot.items.map((x, n) => {
       const box = el('figure'), img = Object.assign(new Image(), { src: url(x), alt: x.name, loading: 'lazy' });
       img.onerror = () => box.replaceChildren(el('p', 'warn', tr`${x.name}: ya no está en su carpeta`));

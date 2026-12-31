@@ -407,7 +407,7 @@ impl Library {
             true,
             exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
         )?;
-        let name = self.publish(&folder, &stem_of(&file), &data, &b["lot"])?;
+        let name = self.publish(&folder, &stem_of(&file), &data, &b["lot"], [id])?;
         self.mark_out([id])?;
         for (k, v) in [
             ("name", json!(name)),
@@ -428,7 +428,8 @@ impl Library {
                 &folder,
                 &darkroom::stem(&file, sim),
                 jpeg,
-                &Value::Null
+                &Value::Null,
+                [id],
             )?))
         })?;
         // El JPEG ya está guardado: si no se puede leer, se cuenta, pero no es un fallo del revelado.
@@ -449,7 +450,7 @@ impl Library {
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {
         let folder = export_folder(b)?;
         let (stem, data) = self.canvas_jpeg(b)?;
-        let name = self.publish(&folder, &stem, &data, &b["lot"])?;
+        let name = self.publish(&folder, &stem, &data, &b["lot"], Canvas::photos(b))?;
         self.mark_out(Canvas::photos(b))?;
         Ok(json!({ "name": name }))
     }

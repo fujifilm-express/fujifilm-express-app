@@ -3,10 +3,13 @@ import { $ } from './dom.js';
 import { plural, tr } from './i18n.js';
 import { isHole } from './layout.js';
 
-export function setupLayoutExport({ api, state, exportFolder, done: after }) {
+export function setupLayoutExport({ api, state, exportFolder, caption, done: after }) {
   let exporting = null;
   function openExport({ id, name, doc, photo, say }) {
     const empty = doc.items.filter(isHole).length, bare = Array.from({ length: doc.pages }, (_, p) => p).filter((p) => !doc.items.some((i) => !isHole(i) && i.x < (p + 1) * doc.w && i.x + i.w > p * doc.w && i.y < doc.h && i.y + i.h > 0));
+    const used = state.photos.filter((p) => doc.items.some((i) => i.photo === p.id));
+    $('o-text').hidden = !used.length;
+    $('o-text').onclick = () => caption(used);
     exporting = { id, pages: doc.pages, say };
     $('o-title').textContent = tr`Exportar ${name}`;
     $('o-dest').value = exportFolder();

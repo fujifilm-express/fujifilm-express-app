@@ -98,6 +98,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "window-bar.js",
     "chosen.js",
     "export-view.js",
+    "caption.js",
     "dom.js",
     "num.js",
     "net.js",
@@ -204,6 +205,7 @@ const PHONE: &[(&str, &[u8])] = files![
     "layout-preview.js",
     "layout-text.js",
     "exports-view.js",
+    "caption.js",
     "fonts/modern.ttf",
     "fonts/heavy.ttf",
     "fonts/poster.ttf",
@@ -423,6 +425,8 @@ impl App {
             ("POST", "/api/edit") => lib.save_edit(b["id"].as_str().unwrap_or(""), &b["edit"])?,
             ("POST", "/api/edit/paste") => lib.paste_look(b)?,
             ("GET", "/api/exports") => lib.exports()?,
+            ("GET", "/api/caption") => lib.caption()?,
+            ("POST", "/api/caption") => lib.save_caption(b)?,
             ("GET", "/api/layouts") => lib.layouts()?,
             ("POST", "/api/layouts") => lib.save_layout(b)?,
             ("POST", "/api/layouts/delete") => lib.delete_layout(b)?,
@@ -520,6 +524,8 @@ impl App {
             }
             // Solo carpetas: con un archivo, Windows lo ejecutaría.
             ("GET", "/api/exports") => lib.exports()?,
+            ("GET", "/api/caption") => lib.caption()?,
+            ("POST", "/api/caption") => lib.save_caption(b)?,
             ("POST", "/api/exports/open") => {
                 let file = lib.export_file(&b["id"].to_string())?;
                 paths::open(file.parent().unwrap_or(&file))?;
