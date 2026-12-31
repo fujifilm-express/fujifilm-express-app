@@ -28,6 +28,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 22 | **Bordes suaves en los tonos** | Una capa con un rango de tonos estrecho ya no deja contornos entre lo claro y lo oscuro |
 | 23 | **Estilos a la vista** | Al pasar por un estilo se ve en la foto antes de ponerlo y, una vez puesto, se le baja la intensidad |
 | 24 | **La Biblioteca por fechas** | Año, mes y día a la izquierda, con los filtros y sus fotos debajo, como en Capture One |
+| 25 | **Doble exposición más rápida** | La segunda foto se elige entre las que estás retocando o, en la Biblioteca, por día, puntuación y álbum |
 
 ## Con la cámara, más adelante
 

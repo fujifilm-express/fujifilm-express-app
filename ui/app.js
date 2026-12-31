@@ -398,8 +398,8 @@ async function unpaste() {
   try { while (back.length) { await api('/api/edit', back.at(-1)); back.pop(); } } finally { if (!back.length) state.pasted = null; await load(); }
   return tr('Retoque deshecho');
 }
-/** `list`: entre qué fotos se pasa con las flechas. `moved`, al pasar a otra; `kept`, tras guardar. */
-const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
+/** `list`: entre qué fotos se pasa con las flechas; `all`, si son las de la Biblioteca y no unas elegidas. `moved`, al pasar a otra; `kept`, tras guardar. */
+const retouch = (p, { list, moved, kept, step = false, all = false }) => openRetouch({
   step,
   id: p.id, name: p.name, url: src(p, 'base'), look: [src(p, 'large'), src(p, 'thumb')], current: p.edit,
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); await kept?.(); },
@@ -416,10 +416,11 @@ const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
       spread: () => state.pasted?.map((x) => x.id),
       apply: pasteOn, back: unpaste,
     },
-    to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); return retouch(next, { list, moved, kept, step }); },
+    to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); return retouch(next, { list, moved, kept, step, all }); },
+    near: () => (all ? [] : list()),
   },
 });
-$('l-retouch').onclick = inLoupe((p) => retouch(p, inGallery));
+$('l-retouch').onclick = inLoupe((p) => retouch(p, { ...inGallery, all: true }));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
 const drawPlanner = setupPlanner({ api, state, drawn: () => camera.sync() });
@@ -461,7 +462,11 @@ $('l-trash').onclick = trashThis;
 $('l-dark').onclick = inLoupe((p) => darkroom.open(p));
 const looks = setupLooks({ api, changed: () => drawSelection() });
 useLooks(looks);
-useLibrary({ find: (id) => state.photos.find((p) => p.id === id), search: (text) => sortByDate(state.photos.filter((p) => matches(p, { text }, context()))), url: (p) => src(p, 'base'), thumb: (p) => src(p, 'thumb') });
+useLibrary({
+  find: (id) => state.photos.find((p) => p.id === id), src, url: (p) => src(p, 'base'), thumb: (p) => src(p, 'thumb'),
+  search: (c) => sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, context()))),
+  albums: (select) => select.replaceChildren(new Option(tr('Álbum'), ''), ...state.albums.map((a) => new Option(a.name, a.id))),
+});
 $('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = tr('Copiado. Selecciona fotos en la galería y elige «Retoque…».'); });
 $('sel-rate').onchange = () => { const v = $('sel-rate').value; $('sel-rate').value = ''; $('sel-rate').blur(); if (v) rateMany(Number(v)); };
 $('sel-look').onchange = guard(async () => {

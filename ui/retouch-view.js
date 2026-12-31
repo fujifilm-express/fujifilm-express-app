@@ -431,7 +431,7 @@ export async function openRetouch({ id, name, url, look = [], current, save, fin
   saved = current ?? {};
   edit = structuredClone(saved);
   settled = JSON.stringify(edit); past = []; next = [];
-  view = null; second.begin(id);
+  view = null; second.begin(id, around?.near);
   base = shape = null; copies = []; clearTimeout(idle);
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
