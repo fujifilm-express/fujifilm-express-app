@@ -29,6 +29,7 @@ import { setupDarkroom } from './darkroom-view.js';
 import { families, familyOf, describe } from './recipe-groups.js';
 import { drawBook, drawRecipes, setupRecipe, versionLabel } from './recipes-side.js';
 import { drawActive, setupFolding } from './filter-bar.js';
+import { setupSideFilters } from './side-filters.js';
 import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
 import { setupBackup } from './backup-view.js';
@@ -92,25 +93,15 @@ async function load() {
   state.families = families(state.recipes, state.photos);
   $('recipe-names').replaceChildren(...state.families.filter((f) => f.named).map((f) => new Option(f.name)));
   state.versions = versionsOf(state.photos);
-  if (!state.photos.some((p) => p.edited)) $('f-edited').value = '';
   drawEdited(state);
-  options('f-sim', state.recipes.map((r) => r.settings.simulation));
-  options('f-lens', state.photos.map((p) => p.lens));
+  filters.prune(state.photos, context().recipes);
   render();
   refresh();
   if ($('loupe').open) { state.current = state.shown.findIndex((p) => p.id === currentId); drawLoupe(); }
 }
 
-function options(id, values) {
-  const keep = $(id).value;
-  $(id).replaceChildren(new Option(tr('Todas'), ''), ...[...new Set(values.filter(Boolean))].sort().map((v) => new Option(v, v)));
-  if (id === 'f-lens') $(id).options[0].text = tr('Todos');
-  $(id).value = keep;
-  if ($(id).selectedIndex < 0) $(id).value = '';
-}
-
-const FILTERS = ['f-text', 'f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out', 'f-from', 'f-to'];
-const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.recipe, version: state.version, warn: $('f-warn').checked, ...Object.fromEntries(FILTERS.map((id) => [id.slice(2), $(id).value.trim()])) });
+const filters = setupSideFilters(render);
+const criteria = () => ({ album: state.album, tag: state.tag, recipe: state.recipe, version: state.version, text: $('f-text').value.trim(), ...filters.criteria() });
 const context = () => ({ recipes: new Map(state.recipes.map((r) => [r.id, r])), albums: new Map(state.albums.map((a) => [a.id, a])) });
 const toggle = (key, value) => () => { state[key] = state[key] === value ? null : value; render(); };
 
@@ -143,12 +134,14 @@ function render() {
   $('tag-names').replaceChildren(...names.map(([name]) => new Option(name)));
   $('save-rule').hidden = !!state.album || !!state.recent || !isActive(c);
   drawRecipes(state, { choose, show: showRecipe });
+  filters.draw(state.photos, ctx.recipes);
   const recipe = familyOf(state.families, state.recipe);
   drawActive([
     state.recent && { text: tr('Última importación'), clear: () => { state.recent = null; } },
     recipe && { text: state.version ? `${recipe.name} · ${versionLabel(recipe, state.version)}` : recipe.name, clear: () => { state.recipe = state.version = null; } },
     state.album && { text: ctx.albums.get(state.album).name, clear: () => { state.album = null; } },
     state.tag && { text: state.tag, clear: () => { state.tag = null; } },
+    ...filters.active(),
   ].filter(Boolean), render);
 
   const grouped = $('series').getAttribute('aria-pressed') === 'true';
@@ -458,7 +451,7 @@ const choose = (o) => { Object.assign(state, o); render(); };
 const openEditor = setupRecipeEditor({ api, state, load, say });
 $('l-base').onclick = () => { const r = recipeOf(state.shown[state.current]); openEditor(r, r.named ? r.name : ''); };
 const showRecipe = setupRecipe({ api, state, choose: (o) => { choose(o); showTab('photos'); }, edit: openEditor, reload: load });
-setupFolding();
+const goSearch = setupFolding();
 $('l-camera').onclick = inLoupe((p) => { $('loupe').close(); return showTab('camera', 'xraw', p); });
 const darkroom = setupDarkroom({ api, state, src, folder: () => exportFolder(), saved: async (id) => { await load(); return () => { const p = state.photos.find((x) => x.id === id); if (p && $('loupe').open) goTo(p); $('l-message').textContent = tr('Revelada y guardada'); }; }, keep: async (name, settings) => { await api('/api/recipes', { name, settings: buildRecipe(settings) }); await load(); } });
 $('sel-trash').onclick = () => trashMany(picked());
@@ -567,7 +560,7 @@ const importing = setupImport({ api, onDone: guard(async (dest) => { $('path').v
     state.recent = new Set(shots);
     return showTab('photos');
   } });
-for (const id of ['f-sim', 'f-lens', 'f-rating', 'f-edited', 'f-format', 'f-out', 'f-from', 'f-to', 'f-warn', 'sort']) $(id).onchange = render;
+$('sort').onchange = render;
 let typing;
 $('f-text').oninput = () => { clearTimeout(typing); typing = setTimeout(render, 200); };
 $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
@@ -575,8 +568,8 @@ $('open-calendar').onclick = () => openCalendar(state.shown, src, (day) => {
 });
 $('sel-clear').onclick = () => { state.pasted = null; state.selected.clear(); render(); };
 function clearFilters() {
-  for (const id of FILTERS) $(id).value = '';
-  $('f-warn').checked = false;
+  $('f-text').value = '';
+  filters.clear();
   state.recipe = state.version = state.album = state.tag = null;
 }
 $('away-retry').onclick = guard(async () => { $('away-retry').disabled = true; try { await openFolder(state.root); } finally { $('away-retry').disabled = false; } });
@@ -594,6 +587,7 @@ $('l-before').onclick = () => step(-1);
 $('l-after').onclick = () => step(1);
 document.onkeydown = (e) => {
   const inLibrary = !document.querySelector('dialog[open]') && document.body.dataset.tab === 'photos' && !e.target.matches('input:not([type=checkbox]),select,textarea') && !e.altKey, key = e.key.toLowerCase();
+  if (inLibrary && key === 'f' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return goSearch(); }
   if (inLibrary && key === 'c' && !e.ctrlKey && !e.metaKey && state.selected.size) { e.preventDefault(); return compareSelected(); }
   if (inLibrary && key === 'a' && (e.ctrlKey || e.metaKey) && state.shown.length) { e.preventDefault(); for (const p of state.shown) state.selected.add(p.id); gallery.drawPicked(); return drawSelection(); }
   if (inLibrary && !e.ctrlKey && !e.metaKey && state.selected.size) {

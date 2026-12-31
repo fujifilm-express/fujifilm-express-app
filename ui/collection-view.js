@@ -2,16 +2,20 @@ import { $, button, el } from './dom.js';
 import { locale, photoCount, tr } from './i18n.js';
 import { calendarMonths, dayLabel } from './filter.js';
 
-/** Filas de la barra lateral para álbumes o etiquetas. */
+/** Fila de la barra lateral: un nombre y cuántas fotos tiene. `key` la distingue para devolverle el foco. */
+export function sideRow(r) {
+  const b = button('recipe', '', r.onclick);
+  b.setAttribute('aria-pressed', r.active);
+  if (r.key) b.dataset.key = r.key;
+  b.append(el('span', 'label', r.name));
+  if (r.auto) b.append(el('span', 'auto', 'auto'));
+  b.append(el('span', '', r.count));
+  return b;
+}
+
+/** Filas de la barra lateral para álbumes, etiquetas o filtros. */
 export function sideList(target, rows, empty) {
-  target.replaceChildren(...rows.map((r) => {
-    const b = button('recipe', '', r.onclick);
-    b.setAttribute('aria-pressed', r.active);
-    b.append(el('span', 'label', r.name));
-    if (r.auto) b.append(el('span', 'auto', 'auto'));
-    b.append(el('span', '', r.count));
-    return b;
-  }));
+  target.replaceChildren(...rows.map(sideRow));
   if (!rows.length) target.append(el('p', 'dim', empty));
 }
 

@@ -15,37 +15,30 @@
   <button id="phone" class="quiet" data-icon="phone" aria-label="Usar en el móvil"></button>
   <button id="update" title="Versión y actualizaciones" hidden></button>
 </header>
-<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="export" hidden></button><button type="button" id="rejects" hidden></button><button type="button" id="safety">Copias de seguridad</button></div>
+<div id="menu-folder" class="menu" popover><form id="open"><input id="path" aria-label="Carpeta de fotos" placeholder="C:\Users\…\Pictures\Originals" spellcheck="false" required><button type="button" data-pick="path" hidden>Elegir…</button><button>Abrir</button></form><button type="button" id="export" hidden></button><button type="button" id="rejects" hidden></button><button type="button" id="open-edited">Fotos editadas</button><button type="button" id="safety">Copias de seguridad</button></div>
 <main>
   <aside id="side">
-    <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
+    <input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar" title="Por ejemplo: playa, 28 noviembre, acros o DSCF32 (Ctrl+F)">
+    <section id="s-dates"><details id="d-dates" open><summary>Fechas</summary><div id="dates"></div></details></section>
     <section><details id="d-albums" open><summary>Álbumes</summary><div id="albums"></div>
       <div id="album-tools" hidden><button id="album-rename" class="compact">Renombrar</button> <button id="album-delete" class="compact">Borrar</button></div></details><button id="album-new" data-icon="plus" aria-label="Nuevo álbum"></button></section>
+    <section><details id="d-recipes" open><summary>Recetas</summary><div id="recipes"></div></details></section>
     <section id="s-tags"><details id="d-tags" open><summary>Etiquetas</summary><div id="tags"></div></details></section>
-    <section><details id="d-edited" open><summary>Editadas</summary><p id="ed-info" class="dim"></p><button id="ed-use" class="compact" hidden></button> <button id="ed-pick" class="compact"></button> <button id="ed-clear" class="compact" hidden>Quitar</button><p id="ed-error" class="warn" role="alert"></p></details></section>
+    <section><details id="d-rating" open><summary>Puntuación</summary><div id="v-rating"></div></details></section>
+    <section><details id="d-format"><summary>Formato</summary><div id="v-format"></div></details></section>
+    <section><details id="d-sim"><summary>Simulación</summary><div id="v-sim"></div></details></section>
+    <section><details id="d-lens"><summary>Objetivo</summary><div id="v-lens"></div></details></section>
+    <section><details id="d-state"><summary>Estado</summary><div id="v-state"></div></details></section>
   </aside>
   <div id="center">
     <div id="toolbar">
       <button id="open-side" aria-controls="side" data-icon="side" aria-label="Mostrar u ocultar la barra lateral"></button>
-      <input type="search" id="f-text" aria-label="Buscar" placeholder="Buscar" title="Por ejemplo: playa, 28 noviembre, acros o DSCF32">
+      <div id="active-row" hidden><span id="active" class="chips"></span><button id="clear" class="quiet compact">Quitar</button> <button id="save-rule" class="quiet compact" hidden>Guardar como álbum</button></div>
       <select id="sort" aria-label="Orden"><option value="">Recientes</option><option value="old">Antiguas</option></select>
       <input type="range" id="card-size" min="140" max="620" step="10" aria-label="Tamaño de las miniaturas" title="Tamaño de las miniaturas (Ctrl y rueda, + y −). Doble clic: el de siempre">
-      <button id="open-filters" aria-controls="filters" data-icon="filter" aria-label="Filtros"><span></span></button>
       <button id="series" data-icon="stack" aria-label="Agrupar series" title="Agrupar las fotos seguidas"></button>
       <button id="open-calendar" data-icon="calendar" aria-label="Calendario"></button>
     </div>
-    <div id="filters" hidden>
-      <label>Simulación<select id="f-sim"></select></label>
-      <label>Objetivo<select id="f-lens"></select></label>
-      <label>Puntuación<select id="f-rating"><option value="">Todas</option><option value="none">Sin puntuar</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option><option value="reject">Descartadas</option></select></label>
-      <label>Origen<select id="f-edited"><option value="">Todas</option><option value="yes">Reveladas y editadas</option><option value="no">Solo originales</option></select></label>
-      <label>Formato<select id="f-format"><option value="">Todos</option><option value="RAF">Con RAF</option><option value="JPG">Con JPG</option><option value="both">RAF+JPG</option><option value="raw">Solo RAF</option><option value="jpg">Solo JPG</option></select></label>
-      <label>Exportación<select id="f-out"><option value="">Todas</option><option value="no">Sin exportar</option><option value="yes">Ya exportadas</option></select></label>
-      <label>Desde<input type="date" id="f-from"></label>
-      <label>Hasta<input type="date" id="f-to"></label>
-      <label class="check"><input type="checkbox" id="f-warn"> Con aviso</label>
-    </div>
-    <div id="active-row" hidden><span id="active" class="chips"></span><button id="clear" class="quiet compact">Quitar</button> <button id="save-rule" class="quiet compact" hidden>Guardar como álbum</button></div>
     <div id="away" role="status" hidden><span class="warn">No encuentro la carpeta. Ves lo que la app ya conocía.</span><button id="away-retry" class="compact">Reintentar</button></div>
     <div id="grid"></div>
     <div id="selection" hidden>
@@ -380,6 +373,13 @@
 <dialog id="calendar">
   <div class="topbar"><div><button type="button" id="cal-close" class="quiet leave" data-icon="left">Volver</button></div><h2>Calendario</h2><div></div></div>
   <div id="c-months"></div>
+</dialog>
+<dialog id="edited" class="modal">
+  <div class="bar"><h2>Fotos editadas</h2><button id="ed-close" aria-label="Cerrar" data-icon="close"></button></div>
+  <p class="dim">Di en qué carpeta exporta Capture One o Lightroom. Cada JPEG que guarden ahí saldrá en la Biblioteca junto a su original.</p>
+  <p id="ed-info"></p>
+  <p id="ed-error" class="warn" role="alert"></p>
+  <div class="foot"><button id="ed-clear" class="first" hidden>Dejar de usarla</button><button id="ed-use" hidden>Usar la de Capture One</button><button id="ed-pick" class="main"></button></div>
 </dialog>
 <dialog id="backups" class="modal">
   <div class="bar"><h2>Copias de seguridad</h2><button id="b-close" aria-label="Cerrar" data-icon="close"></button></div>

@@ -8,6 +8,10 @@ const format = (options) => { const f = new Intl.DateTimeFormat(locale, options)
 export const shortDay = format({ day: 'numeric', month: 'short', year: 'numeric' });
 export const timeOf = (p) => p.taken?.slice(11, 16) ?? '';
 export const dayLabel = format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const monthOnly = format({ month: 'long' }), monthYear = format({ month: 'long', year: 'numeric' }), weekDay = format({ weekday: 'short', day: 'numeric' });
+/** «noviembre», o «noviembre de 2026» con su año. */
+export const monthName = (month, year) => (year ? monthYear : monthOnly)(`${month}-15`);
+export const dayName = weekDay;
 export const stars = (n) => (n > 0 ? '★'.repeat(n) : n < 0 ? '✕' : '');
 /** Qué es una versión de una foto. */
 export const kindOf = (p) => (p.kind === 'developed' ? tr('Revelada') : p.edited ? tr('Editada') : tr('Original'));
@@ -120,4 +124,44 @@ export function calendarMonths(photos) {
       days: Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => { const day = `${month}-${String(i + 1).padStart(2, '0')}`; return { day, photos: days.get(day) ?? [] }; }),
     };
   });
+}
+
+/** Años con fotos, del más reciente al más antiguo, con sus meses y sus días: [{ key, count, inside }]. Las claves son «2026», «2026-11» y «2026-11-28». */
+export function dateTree(photos) {
+  const days = new Map();
+  for (const p of photos) { const d = dayOf(p); if (d) days.set(d, (days.get(d) ?? 0) + 1); }
+  const group = (nodes, length) => [...Map.groupBy(nodes, (n) => n.key.slice(0, length))].map(([key, inside]) => ({ key, count: inside.reduce((n, x) => n + x.count, 0), inside }));
+  return group(group([...days].sort(([a], [b]) => (a < b ? 1 : -1)).map(([key, count]) => ({ key, count })), 7), 4);
+}
+/** Primer y último día de un año, un mes o un día. */
+export function periodRange(key) {
+  if (key.length === 10) return [key, key];
+  if (key.length === 4) return [`${key}-01-01`, `${key}-12-31`];
+  const [y, m] = key.split('-').map(Number);
+  return [`${key}-01`, `${key}-${new Date(y, m, 0).getDate()}`];
+}
+/** El año, mes o día que va justo de una fecha a otra, o null. */
+export const periodOf = (from, to) => (from && to ? [from.slice(0, 4), from.slice(0, 7), from].find((k) => { const [a, b] = periodRange(k); return a === from && b === to; }) ?? null : null);
+
+/** Filtros que se eligen de una lista de valores. */
+export const VALUES = ['rating', 'format', 'sim', 'lens', 'out', 'edited', 'warn'];
+/** Cuántas fotos tiene cada valor de cada filtro. */
+export function tally(photos, recipes) {
+  const out = Object.fromEntries(VALUES.map((k) => [k, new Map()]));
+  const add = (k, v) => out[k].set(v, (out[k].get(v) ?? 0) + 1);
+  for (const p of photos) {
+    if (p.rating > 0) for (let n = 1; n <= p.rating; n++) add('rating', String(n));
+    else add('rating', p.rating ? 'reject' : 'none');
+    const raf = p.formats.includes('RAF'), jpg = p.formats.includes('JPG');
+    if (raf) add('format', 'RAF');
+    if (jpg) add('format', 'JPG');
+    if (raf || jpg) add('format', raf && jpg ? 'both' : raf ? 'raw' : 'jpg');
+    const sim = recipes.get(p.recipe)?.settings.simulation;
+    if (sim) add('sim', sim);
+    if (p.lens) add('lens', p.lens);
+    add('out', p.out ? 'yes' : 'no');
+    add('edited', p.edited ? 'yes' : 'no');
+    if (p.warnings.length) add('warn', true);
+  }
+  return out;
 }
