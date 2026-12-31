@@ -92,6 +92,9 @@ export function setupSideFilters(render) {
     draw,
     criteria: () => ({ ...set }),
     clear: () => Object.assign(set, EMPTY),
+    /** Ver solo un año, un mes o un día; `period`, el que se ve. */
+    pick(key) { [set.from, set.to] = periodRange(key); unfold(key.slice(0, 4), true); unfold(key.slice(0, 7), true); render(); },
+    period: () => periodOf(set.from, set.to),
     /** Lo que ya no existe en la biblioteca deja de filtrar. */
     prune(photos, recipes) {
       const counts = tally(photos, recipes);

@@ -73,3 +73,4 @@ a.main{display:block;padding:var(--s3);border-radius:var(--r1);text-align:center
 .keys{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s3)}#y-inside[aria-pressed=true]{border-color:var(--warn);background:none;color:var(--warn)}#y-frame:not([hidden]){display:block}#y-no-frame:has(+ #y-frame:not([hidden])){display:none}
 #s-grid{margin:0 calc(-1*var(--s4))}#s-hint{color:var(--dim)}#s-text{margin-bottom:var(--s4)}:is(#g-pages,#s-images) figure{margin:0 0 26px}:is(#g-pages,#s-images) img{display:block;max-width:100%;max-height:70vh;margin:0 auto var(--s3);outline:1px solid var(--line);-webkit-touch-callout:default}
 @media(orientation:landscape) and (max-height:520px){#y-stage{height:52dvh}#y-info{display:none}}
+#c-years{display:flex;gap:var(--s1);margin-left:auto;overflow-x:auto}#c-months .year{position:static}
