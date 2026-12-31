@@ -9,17 +9,17 @@ Una capa no puede depender de otra superior.
 | Carpeta | Contenido |
 |---|---|
 | `crates/engine` | Todo lo que hace la app: biblioteca, recetas, EXIF, retoque, importación, móvil y rutas (`api.rs`). Sin ventana, se prueba en cualquier sistema |
-| `apps/fujifilm-express` | La ventana de Windows (Tauri). Solo conecta el motor con el sistema |
+| `apps/fujifilm-express` | La ventana (Tauri), en Windows, Linux y macOS. Solo conecta el motor con el sistema |
 | `ui` | Interfaz del ordenador y del móvil: HTML, CSS y JavaScript sin dependencias ni compilación |
 | `assets/app-icon` | Icono y logotipo |
 | `assets/models` | Modelos que buscan el sujeto y el cielo, con su origen y licencia |
-| `packaging/windows` | Instalador (NSIS) y `package.ps1` |
+| `packaging` | Un `package` por sistema: instalador de Windows (NSIS), `.deb`, `.rpm` y `.tar.gz` de Linux y `.dmg` de macOS |
 
 La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único que escucha en la red es `mobile.rs`, apagado al arrancar.
 
 ## Reglas
 
-1. **Los originales no se tocan.** RAF y JPEG se abren solo para leer. Junto a ellos solo se escribe el `.xmp`, y solo cuando lo pide el usuario. La única excepción es borrar una foto: lo pide el usuario, lo confirma y sus archivos van a la papelera de Windows (`paths::recycle`), nunca se borran para siempre. Las pruebas de borrado usan solo archivos que ellas mismas crean.
+1. **Los originales no se tocan.** RAF y JPEG se abren solo para leer. Junto a ellos solo se escribe el `.xmp`, y solo cuando lo pide el usuario. La única excepción es borrar una foto: lo pide el usuario, lo confirma y sus archivos van a la papelera del sistema (`paths::recycle`), nunca se borran para siempre. Las pruebas de borrado usan solo archivos que ellas mismas crean.
 2. Nada pisa un archivo que ya exista: ni la importación ni las exportaciones. Se escribe en un temporal y se renombra.
 3. Una copia de la tarjeta no se da por buena sin releerla y compararla.
 4. La **firma de una receta** (`recipe::signature`) es la clave en las bibliotecas de los usuarios: su formato no puede cambiar.
@@ -28,12 +28,19 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 7. Un archivo nuevo de `ui/` hay que añadirlo a `DESKTOP` o `PHONE` en `api.rs`: va dentro del ejecutable.
 8. El retoque se calcula dos veces: `ui/develop.js` para la vista previa y `develop.rs` para exportar, con sus máscaras (`ui/masks.js` y `masks.rs`, y los tonos de cada capa, en `ui/tone-soft.js` y `soft.rs`). Si cambia uno, cambia el otro, y los casos de `ui/tests/fixtures`.
    Lo mismo vale para los lienzos (`ui/canvas.js` y `canvas.rs`) y los layouts (`ui/layout.js` y `layout.rs`), con sus textos (`ui/layout-text.js` y `text.rs`).
-9. El código que no es de prueba no usa `unwrap`, `expect` ni `panic!`. `unsafe` solo para las llamadas a Windows de `paths.rs` y `wpd.rs`.
+9. El código que no es de prueba no usa `unwrap`, `expect` ni `panic!`. `unsafe` solo para las llamadas al sistema de `paths.rs`, `desktop.rs` y `wpd.rs`.
 10. Lo que falla o se omite se cuenta al usuario; nunca se presenta como hecho.
 11. Una dependencia nueva debe tener una licencia aceptada en `deny.toml`.
 12. Ni datos personales ni rutas de nadie en el código, las pruebas o los registros.
 13. Hasta la 0.6 la app se llamaba Fuji Companion. Conservan ese nombre, y no se pueden cambiar sin más, el `identifier` de Tauri (de él cuelgan las preferencias de la interfaz) y el comentario de la firma, el único que aceptan las versiones hasta la 0.31.0. Las 0.4 a 0.6 ya no se actualizan solas: hay que instalar a mano.
 14. En la cámara solo escriben `presets.rs` y `darkroom.rs`. `presets.rs` cambia C1–C7, con el modelo y el firmware de su lista, después de guardar una copia y releyendo cada posición. Un firmware nuevo se añade cuando alguien lo haya comprobado con una cámara real. Los códigos salen de FujiKit (MIT); no se copia código de proyectos con otra licencia. `darkroom.rs` revela un RAF en su memoria: solo cambia ajustes de un perfil que coincide con la foto, borra únicamente el resultado que ha creado y, si algo no cuadra, para y lo cuenta.
+
+## Sistemas
+
+- **En el motor**, lo que cambia fuera de Windows (papelera, tarjetas, idioma, suspensión) está en `desktop.rs`, y se usa siempre a través de `paths.rs`.
+- **En la interfaz**, lo que no existe en todos los sistemas lleva `data-only="windows macos"`. La cámara por cable solo funciona en Windows.
+- **La barra de la ventana** es de la app en Windows y Linux. En macOS quedan los botones del sistema, a la izquierda, y `.framed.mac` les deja sitio.
+- Los textos hablan del sistema o de la papelera, no de Windows, salvo que algo solo pase ahí.
 
 ## Idiomas
 
@@ -89,14 +96,14 @@ cargo test
 cargo deny check licenses bans sources
 ```
 
-La ventana se compila y se comprueba en Windows (`cargo clippy --workspace`), en local o en la CI.
+La ventana se compila y se comprueba en cada sistema (`cargo clippy --workspace`), en local o en la CI.
 No se borra ni se debilita una prueba para que pase.
 
 ## Cambios y versiones
 
 - Ramas: `feature/`, `bugfix/`, `refactor/`, `docs/`, `test/` o `chore/`. Un pull request por cambio.
 - La versión vive solo en `[workspace.package]` de `Cargo.toml`. Un sufijo (`0.4.0-rc.1`) la publica como preliminar.
-- Para publicar: sube la versión en `main` y lleva `main` a la rama `release` (`git push origin main:release`). `release.yml` compila, prueba el instalador y crea la release `v<versión>` con el instalador, el portable y las sumas firmadas.
+- Para publicar: sube la versión en `main` y lleva `main` a la rama `release` (`git push origin main:release`). `release.yml` compila, prueba el instalador y crea la release `v<versión>` con los paquetes de cada sistema y las sumas firmadas.
 - `SHA256SUMS.txt` va firmado con minisign, y la app solo instala lo que valida `packaging/minisign.pub`. La clave secreta está en el secreto `MINISIGN_SECRET_KEY` del repositorio y en la copia de quien mantiene el proyecto. Si se pierde, las apps instaladas no podrán actualizarse solas; para cambiarla, publica antes una versión con la clave pública nueva, firmada con la antigua.
 - Publicar no se deshace con otro commit: pregunta antes de llevar nada a `release`.
 - Los pull requests que tocan `packaging/` o `release.yml` hacen un ensayo, sin publicar.

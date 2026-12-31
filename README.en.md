@@ -4,7 +4,7 @@
 
 [Español](README.md)
 
-A Windows app for photographers who shoot with a Fujifilm X-T4. It reads the recipe of every photo, organizes the collection and helps you pick, without ever changing the originals. It complements Lightroom and Capture One: the quick way for light work.
+An app for Windows, Linux and macOS, for photographers who shoot with a Fujifilm X-T4. It reads the recipe of every photo, organizes the collection and helps you pick, without ever changing the originals. It complements Lightroom and Capture One: the quick way for light work.
 
 This is an independent project, not affiliated with Fujifilm.
 
@@ -16,9 +16,11 @@ The app tells you about new versions and updates itself when you ask it to. When
 
 The executable has no Windows signature: if Windows warns about an “unknown publisher”, choose **More info → Run anyway**.
 
-The app is in English and Spanish. It follows the Windows language, and you can change it in the version button; on the phone, in **Filters**.
+**Linux:** the `.deb` (Debian 12, Ubuntu 22.04 or later), the `.rpm` (Fedora) or the `.tar.gz`, for `x64` and `arm64`. **macOS (in testing):** the `.dmg`, for Apple silicon and Intel, from macOS 13 with Safari 17 or later. It isn't signed by Apple: the first time, go to **Settings → Privacy & Security → Open Anyway**. On both, the camera by cable doesn't work yet: import from the card.
 
-Your library (stars, albums, tags, recipes and edits) lives in `%LOCALAPPDATA%\Fujifilm Express`. Uninstalling doesn't delete it. The app backs it up once a day; photos are not part of these backups.
+The app is in English and Spanish. It follows the system language, and you can change it in the version button; on the phone, in **Filters**.
+
+Your library (stars, albums, tags, recipes and edits) lives in `%LOCALAPPDATA%\Fujifilm Express` (Windows), `~/.local/share/fujifilm-express` (Linux) or `~/Library/Application Support/Fujifilm Express` (macOS). Uninstalling doesn't delete it. The app backs it up once a day; photos are not part of these backups.
 
 ## What it does
 

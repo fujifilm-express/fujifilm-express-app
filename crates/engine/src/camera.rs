@@ -35,7 +35,7 @@ impl Cameras for System {
         Vec::new()
     }
     fn connect(&self, _: &str) -> Result<Box<dyn Device>> {
-        crate::error::err("La cámara por cable solo funciona en Windows")
+        crate::error::err("La cámara por cable solo funciona, por ahora, en Windows")
     }
 }
 #[cfg(windows)]

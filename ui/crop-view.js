@@ -103,6 +103,11 @@ export function setupCrop({ edit, frame, active, done, refresh, sync, settle }) 
     edit().crop = { ...c, x: clamp(c.x + d[0] / 100, 0, 1 - c.w), y: clamp(c.y + d[1] / 100, 0, 1 - c.h) };
     refresh(); settle();
   };
+  // Un botón pulsado con el ratón se queda con el foco, pero Intro es para terminar. Si se ha llegado con el tabulador, es suyo.
+  let pointed = true;
+  addEventListener('pointerdown', () => { pointed = true; }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Tab') pointed = false; }, true);
+
   return {
     /** Una foto nueva: su proporción se lee de su recorte. */
     begin() { kind = ''; fresh = true; },
@@ -126,7 +131,7 @@ export function setupCrop({ edit, frame, active, done, refresh, sync, settle }) 
     key(e) {
       if (!active()) return false;
       if (e.key.toLowerCase() === 'x') swap();
-      else if (e.key === 'Enter' && !e.target.closest('button')) done();
+      else if (e.key === 'Enter' && (pointed || !e.target.closest('button'))) done();
       else return false;
       return true;
     },

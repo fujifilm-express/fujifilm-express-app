@@ -126,9 +126,8 @@ impl Library {
             }
         }
         if !kept.is_empty() && problem.is_none() {
-            problem = Some(
-                "Windows no ha podido borrarlas. Puede que otro programa las tenga abiertas".into(),
-            );
+            problem =
+                Some("No he podido borrarlas. Puede que otro programa las tenga abiertas".into());
         }
         Ok(json!({ "deleted": deleted, "kept": kept, "problem": problem }))
     }

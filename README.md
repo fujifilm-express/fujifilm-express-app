@@ -4,7 +4,7 @@
 
 [English](README.en.md)
 
-Aplicación de Windows para fotógrafos que usan una Fujifilm X-T4. Lee la receta de cada foto, organiza la colección y ayuda en la selección, sin modificar nunca los originales.
+Aplicación para Windows, Linux y macOS, para fotógrafos que usan una Fujifilm X-T4. Lee la receta de cada foto, organiza la colección y ayuda en la selección, sin modificar nunca los originales.
 
 ## Instalar
 
@@ -14,15 +14,31 @@ Desde la 0.4.0 la app avisa de las versiones nuevas y se actualiza sola cuando l
 
 El ejecutable no lleva firma de Windows: si Windows avisa de «editor desconocido», pulsa **Más información → Ejecutar de todas formas**.
 
+### Linux
+
+En la misma página, según tu sistema (`x64` o `arm64`):
+
+- **Debian 12, Ubuntu 22.04 o posteriores:** `sudo apt install ./fujifilm-express-<versión>-linux-x64.deb`
+- **Fedora:** `sudo dnf install ./fujifilm-express-<versión>-linux-x64.rpm`
+- **Otros:** descomprime el `.tar.gz` y abre `bin/fujifilm-express`. Necesita GTK 3 y WebKitGTK 4.1.
+
+### macOS (en pruebas)
+
+Abre el `.dmg` y arrastra la app a Aplicaciones. Vale para Apple silicon e Intel, desde macOS 13 con Safari 17 o posterior. No lleva firma de Apple: la primera vez, ve a **Ajustes → Privacidad y seguridad → Abrir igualmente**.
+
+En Linux y macOS todavía no funciona la cámara por cable: ni importar, ni leer o escribir C1–C7, ni cambiar la simulación. Las fotos se importan desde la tarjeta. La app avisa de las versiones nuevas, pero se instalan a mano.
+
+### Tus datos
+
 Antes se llamaba Fuji Companion. Al instalarla encima, conserva tu biblioteca y cambia la carpeta y los accesos directos.
 
-La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fujifilm Express`. No se borra al desinstalar.
+La biblioteca (estrellas, álbumes, etiquetas, recetas y retoques) está en `%LOCALAPPDATA%\Fujifilm Express` (Windows), `~/.local/share/fujifilm-express` (Linux) o `~/Library/Application Support/Fujifilm Express` (macOS). No se borra al desinstalar.
 
 La app guarda una copia al día en la carpeta `backups`, y antes de estrenar versión. Conserva las 14 últimas y una por mes. En **Copias de seguridad**, dentro del menú de la carpeta, se puede volver a una y elegir otra carpeta donde guardarlas también. Si la biblioteca se daña, la app vuelve sola a la última copia buena. Las fotos no van en estas copias.
 
 ## Qué hace
 
-La app está en español y en inglés. Usa el idioma de Windows, y se cambia en el botón de la versión, arriba a la derecha; en el móvil, en **Filtros**.
+La app está en español y en inglés. Usa el idioma del sistema, y se cambia en el botón de la versión, arriba a la derecha; en el móvil, en **Filtros**.
 
 La cabecera sigue el orden del trabajo: **Importar**, **Biblioteca** (ver, elegir y organizar), **Retocar**, **Montar** (una foto con marco o un layout) y **Exportar**. Las fotos que marques pasan contigo de un paso a otro. **Cámara** queda aparte, con lo que configura la Fujifilm: recetas, C1–C7, recetas por USB y X RAW Studio. Los bordes de los paneles se arrastran para darles más o menos sitio. Las miniaturas de la Biblioteca se agrandan o se encogen con su control, con `Ctrl` y la rueda o con `+` y `-`. La tecla `?` enseña los atajos de la pantalla en la que estás.
 
@@ -39,7 +55,7 @@ La cabecera sigue el orden del trabajo: **Importar**, **Biblioteca** (ver, elegi
 - **Retoque ligero:** luz (con ajuste automático), curva de tonos, color (con cuentagotas de blancos), cada color por separado, claridad, nitidez, ruido, desenfoque, neblina en las luces, doble exposición con otra foto, viñeta, grano, corrector de manchas, enderezar, corregir la perspectiva, girar, voltear y recortar, con exportación a JPEG. Con capas a las que se suman o restan zonas, que se dibujan sobre la foto y se ordenan arrastrando (sujeto, cielo o el objeto que señales, que encuentra sola y sin conexión, degradado, radial, pincel o la foto entera, para todos los tonos o solo los que elijas, de sombras a luces) se ajusta una parte de la foto. Un retoque se puede guardar como estilo y aplicar a muchas fotos a la vez: el sujeto y el cielo se buscan en cada una. Las capas se nombran, se ocultan, se duplican y se atenúan por separado, y cada una tiene los mismos ajustes que la foto entera, salvo la viñeta y el grano. Se puede ampliar para trabajar un detalle y pasar de una foto a otra sin salir. Trabaja sobre el JPEG que la cámara incrusta en el RAF, no sobre los datos RAW. Una línea que se arrastra sobre la foto compara el antes y el después (`Y`).
 - **Lienzos para redes:** coloca de una a cuatro fotos en el tamaño de un post o una historia de Instagram, con marco, separación y fondo blanco, negro, de color o con la propia foto difuminada. También prepara varios lienzos de una vez. El mismo lienzo se guarda de una vez en varios formatos, por ejemplo como post y como historia.
 - **Exportar:** para las redes, a la medida de cada una y con un punto de nitidez; para imprimir, en el papel que elijas a 300 ppp, entera, con marco blanco o llenándolo; o al tamaño original. Avisa si Instagram va a recortar una vertical o si a una foto le falta resolución para ese papel.
-- **Borrar:** con `Supr` o la papelera, una foto, las elegidas o todas las descartadas. Su RAF, su JPG y su XMP van a la papelera de Windows; si los restauras, vuelven con sus estrellas y su retoque.
+- **Borrar:** con `Supr` o la papelera, una foto, las elegidas o todas las descartadas. Su RAF, su JPG y su XMP van a la papelera del sistema; si los restauras, vuelven con sus estrellas y su retoque.
 - **Ya exportadas:** cada foto recuerda cuándo salió, sola o en un lienzo o layout. Filtra las que faltan y guarda ese filtro como álbum, por ejemplo «4 estrellas sin exportar».
 - **Texto para publicar:** la receta y los datos de la toma, escritos y listos para pegar en Instagram, con tus etiquetas al final. También en las exportadas del móvil.
 - **Layouts:** compón un carrusel o una historia de hasta 20 páginas. Marca fotos en la galería y las tendrás a mano al montarlo, pon marcos con plantillas o a mano, busca más fotos de tu biblioteca por día, formato, puntuación o álbum y arrástralas a ellos, deja que una foto siga en la página siguiente o monta un collage que ocupe dos o tres páginas y añade textos y exporta cada página como JPEG numerado. Las fotos se intercambian entre marcos y las páginas se reordenan y duplican. Cada foto se puede retocar sin salir del layout, y un estilo se aplica a todas a la vez. Los marcos y textos de una página se pueden guardar como plantilla propia. La vista previa las pasa una a una, como al publicarlas. Se guardan solos en la biblioteca y también se pueden crear y editar desde el móvil.
@@ -57,10 +73,12 @@ La cabecera sigue el orden del trabajo: **Importar**, **Biblioteca** (ver, elegi
 Necesitas [rustup](https://rustup.rs), que instala la versión de Rust del proyecto, y, para las pruebas de la interfaz, Node 22 o posterior. No hay paquetes de npm.
 
 ```sh
-cargo test                 # motor, en Windows o Linux
+cargo test                 # motor, en cualquier sistema
 (cd ui && node --test)     # interfaz
 FUJI_DATA=/ruta/de/prueba cargo run --example server   # interfaz en http://localhost:4170
 ```
+
+En Linux, con `libwebkit2gtk-4.1-dev` y `libgtk-3-dev`, `packaging/linux/package.sh` deja los paquetes en `dist/release`. En macOS, `packaging/macos/package.sh` deja el `.dmg`.
 
 En Windows, con las Build Tools de Visual Studio:
 

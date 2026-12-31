@@ -1,6 +1,6 @@
 # Licencias y procedencia de las dependencias: `cargo deny check licenses bans sources`.
 [graph]
-targets = ["x86_64-pc-windows-msvc"]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"]
 
 [licenses]
 allow = [
@@ -14,6 +14,8 @@ allow = [
     "IJG",     # jpeg-encoder; el README lleva el aviso que pide
 ]
 confidence-threshold = 0.9
+# Solo se usa al compilar en Linux. Es la Apache-2.0 con un permiso más.
+exceptions = [{ allow = ["Apache-2.0 WITH LLVM-exception"], crate = "target-lexicon" }]
 # El código propio no se publica en crates.io ni lleva licencia.
 private = { ignore = true }
 

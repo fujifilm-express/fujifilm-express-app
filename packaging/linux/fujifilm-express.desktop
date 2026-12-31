@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Fujifilm Express
+GenericName=Photo library
+GenericName[es]=Biblioteca de fotos
+Comment=Sort, retouch and publish the photos from your Fujifilm camera
+Comment[es]=Ordena, retoca y publica las fotos de tu cámara Fujifilm
+Exec=fujifilm-express
+Icon=fujifilm-express
+Terminal=false
+Categories=Graphics;Photography;
+Keywords=fujifilm;raf;jpeg;recipe;receta;photo;foto;
+StartupWMClass=fujifilm-express

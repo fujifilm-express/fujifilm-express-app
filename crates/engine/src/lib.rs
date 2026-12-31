@@ -4,6 +4,8 @@ mod camera_line;
 pub mod canvas;
 pub mod collection;
 pub mod darkroom;
+#[cfg(not(windows))]
+mod desktop;
 mod detail;
 pub mod develop;
 mod double;

@@ -444,6 +444,7 @@ export async function openRetouch({ id, name, url, look = [], current, save, fin
     $('retouch').classList.toggle('docked', docked);
     zoom.reset();
     if (docked) $('retouch').show(); else $('retouch').showModal();
+    $('retouch').focus(); // si no, el foco empieza en «Volver» e Intro lo pulsa
   }
   masks.select(null);
   setCropping(false);

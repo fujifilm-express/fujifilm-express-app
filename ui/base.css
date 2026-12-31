@@ -146,3 +146,5 @@ dialog{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;pad
 .day-cell :is(strong,span){position:absolute;z-index:1;text-shadow:var(--halo)}.day-cell strong{left:6px;top:4px}.day-cell span{right:6px;bottom:4px;font-size:var(--f1);font-variant-numeric:tabular-nums}
 .logo{display:block;flex:none}.word{fill:var(--text)}.word.hot{fill:var(--brand)}
 .mark path{fill:var(--ink);stroke:var(--behind,var(--bg));stroke-width:18;stroke-linejoin:round}.mark .hot{fill:var(--brand)}
+/* Lo que solo existe en algunos sistemas. Sin ventana propia, como en las pruebas, vale lo de Windows. */
+:root:not([data-system]) [data-only]:not([data-only~=windows]),[data-system=windows] [data-only]:not([data-only~=windows]),[data-system=linux] [data-only]:not([data-only~=linux]),[data-system=macos] [data-only]:not([data-only~=macos]){display:none!important}

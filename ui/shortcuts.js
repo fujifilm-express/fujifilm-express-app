@@ -1,7 +1,7 @@
 // Los atajos de teclado y ratón de cada pantalla, con la tecla ? o con el icono del teclado.
 import { $, el } from './dom.js';
 import { tr } from './i18n.js';
-const CTRL = 'Ctrl', SHIFT = tr('Mayús'), DEL = tr('Supr'), CLICK = tr('Clic'), DOUBLE = tr('Doble clic'), WHEEL = tr('Rueda'), DRAG = tr('Arrastrar');
+const CTRL = /Mac/.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl', SHIFT = tr('Mayús'), DEL = tr('Supr'), CLICK = tr('Clic'), DOUBLE = tr('Doble clic'), WHEEL = tr('Rueda'), DRAG = tr('Arrastrar');
 const RATE = [
   [['1', '–', '5'], tr('Puntuar')], [['0'], tr('Quitar la puntuación')], [['X'], tr('Descartar')],
 ];
