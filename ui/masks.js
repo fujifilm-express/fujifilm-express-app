@@ -27,7 +27,7 @@ export function spotName(points) {
 export const travels = (m) => FINDS.includes(m.what);
 /** La fuerza de un trazo, si no es toda. */
 const faint = (flow) => { const v = flow == null ? 1 : num(flow, 0.01, 1); return v < 1 ? { flow: v } : {}; };
-const RANGES = ['lights', 'mids', 'darks'];
+const RANGES = ['lights', 'mids', 'darks']; // como los guardaban las versiones anteriores a los cuatro puntos
 
 /** El nombre que se le ha puesto a una capa, si tiene. */
 const named = (v) => (typeof v === 'string' ? [...v.replace(/\s+/g, ' ').trim()].slice(0, 40).join('').trim() : '');
@@ -66,7 +66,8 @@ export function cleanMasks(list) {
     const name = named(m.name);
     if (name) c.name = name;
     if (m.amount != null) { const a = num(m.amount, 0, 1); if (a < 1) c.amount = a; }
-    if (m.range != null) { if (!RANGES.includes(m.range)) throw bad(); c.range = m.range; }
+    const range = tones(m.range);
+    if (range) c.range = range;
     if (!Object.keys(tone).length || (c.type === 'brush' && !c.strokes.length && !c.invert && !c.zones)) continue;
     out.push({ ...c, tone });
   }
@@ -150,9 +151,21 @@ export function weigher(m, w, h, maps = {}) {
   const first = m.invert ? (x, y) => 1 - f(x, y) : f;
   return own.length ? (x, y) => own.reduce((v, [less, g]) => (less ? v * (1 - g(x, y)) : Math.max(v, g(x, y))), first(x, y)) : first;
 }
-/** Cuánto entra un tono (0–255) en luces, medios o sombras. */
+/** Los tonos a los que afecta una capa: un nombre o cuatro puntos que no se cruzan. Nulo si son todos. */
+function tones(range) {
+  if (range == null || RANGES.includes(range)) return range;
+  if (!Array.isArray(range) || range.length !== 4) throw bad();
+  const r = range.map((v) => Math.round(num(v, 0, 255)));
+  if (r.some((v, i) => i && v < r[i - 1])) throw bad();
+  return r[1] === 0 && r[2] === 255 ? null : r;
+}
+/** Cuánto entra un tono (0–255) en el rango: crece del primer punto al segundo y mengua del tercero al cuarto. */
 export function toneWeight(range, l) {
   if (!range) return 1;
+  if (Array.isArray(range)) {
+    const [a, b, c, d] = range, x = Math.min(l, 255);
+    return (b > a ? smooth((x - a) / (b - a)) : x >= a ? 1 : 0) * (d > c ? 1 - smooth((x - c) / (d - c)) : x <= c ? 1 : 0);
+  }
   const lights = smooth((l / 255 - 0.45) / 0.35), darks = 1 - smooth((l / 255 - 0.2) / 0.35);
   return range === 'lights' ? lights : range === 'darks' ? darks : 1 - Math.max(lights, darks);
 }

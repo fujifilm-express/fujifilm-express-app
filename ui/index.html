@@ -248,7 +248,7 @@
     <div class="switch" role="group" aria-label="Herramienta"><button id="r-tune" data-icon="sliders" aria-pressed="true">Ajustes</button><button id="r-crop-toggle" data-icon="crop" aria-pressed="false">Recorte</button><button id="r-heal" data-icon="heal" aria-pressed="false" title="Quita manchas y cosas pequeñas">Corrector</button></div>
     <div id="r-scroll">
       <div id="r-adjust">
-        <div class="head"><h3 id="r-layer"></h3><button id="r-name" data-icon="pencil" aria-label="Cambiar el nombre de la capa" hidden></button></div>
+        <div class="head"><h3 id="r-layer"></h3><span id="r-layer-tools" hidden><button id="r-name" data-icon="pencil" aria-label="Cambiar el nombre de la capa"></button><button id="r-invert" data-icon="invert" aria-pressed="false" aria-label="Invertir la zona"></button><button id="r-show" data-icon="mark" aria-pressed="false" aria-label="Ver la zona en rojo (O)"></button></span></div>
         <div id="r-mask" hidden>
           <div id="r-zones" role="group" aria-label="Zonas de la capa"></div>
           <div class="row"><button id="r-more" data-icon="plus" data-menu="menu-more" title="Suma otra zona a esta capa">Sumar</button><button id="r-less" data-icon="minus" data-menu="menu-less" title="Quita una zona de esta capa">Restar</button></div>
@@ -258,8 +258,8 @@
           <label class="slider" id="r-feather-row"><span>Suavidad</span><output id="rv-feather"></output><input id="r-feather" type="range" min="0" max="100" step="1" value="60"></label>
           <label class="slider" id="r-flow-row" title="Con menos fuerza, cada pasada suma sobre la anterior"><span>Fuerza del trazo</span><output id="rv-flow"></output><input id="r-flow" type="range" min="5" max="100" step="5" value="100"></label>
           <label class="slider" id="r-amount-row"><span>Intensidad</span><output id="rv-amount"></output><input id="r-amount" type="range" min="0" max="100" step="1" value="100"></label>
-          <div class="row"><select id="r-range" aria-label="A qué tonos afecta"><option value="">Todos los tonos</option><option value="lights">Solo luces</option><option value="mids">Solo medios</option><option value="darks">Solo sombras</option></select>
-            <button id="r-invert" data-icon="invert" aria-pressed="false" aria-label="Invertir la zona"></button><button id="r-show" data-icon="mark" aria-pressed="false" aria-label="Ver la zona en rojo (O)"></button></div>
+          <div class="slider" id="r-tone-row"><span>Tonos</span><output id="rv-tones"></output></div>
+          <div id="r-tones" title="Dos clics, todos los tonos"></div><div class="switch" id="r-tone-picks" role="group" aria-label="Tonos"></div>
         </div>
         <div>
         <details open data-name="Luz"><summary>Luz</summary><div id="r-luz"></div></details>
