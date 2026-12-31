@@ -22,7 +22,7 @@ import { SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, 
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
-let situated, flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, fillLooks, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
+let situated, flat = {}, copies = [], whole = 0, shape, idle, turn = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current() && !masks.aiming(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
@@ -197,7 +197,7 @@ function settle() {
   settled = now; next = [];
   history();
 }
-const history = () => { $('r-undo').disabled = !past.length; $('r-redo').disabled = !next.length; };
+const history = () => { $('r-undo').disabled = !past.length; $('r-redo').disabled = !next.length; styles.sync(); };
 function step(from, to) {
   if (!from.length) return;
   to.push(settled);
@@ -247,7 +247,7 @@ function draw(full) {
   clearTimeout(idle);
   if (!copies.length) return;
   if (flying) { again = true; return; }
-  const live = strips.live, started = performance.now(), hid = before, e = hid ? geometryOnly(edit) : edit, list = e.masks ?? [];
+  const live = strips.live, started = performance.now(), hid = before, e = hid ? geometryOnly(edit) : trying ?? edit, list = e.masks ?? [];
   const cut = (photo) => { const f = frameSize(photo.width, photo.height, e); return [f, cropPixels(f, cropping ? null : e.crop)]; };
   // Si cambia el encuadre hay que situar de nuevo todas las máscaras: es lo único que baja un escalón mientras se mueve.
   const now = JSON.stringify([turn, { ...geometryOnly(e), spots: null, ...(cropping && { crop: null }) }, cropping]), moved = !!shape && shape !== now && list.length > 0;
@@ -255,13 +255,13 @@ function draw(full) {
   shape = now;
   const { n, win: crop, scale: z } = zoom.place(copies.map((c) => cut(c)[1]), whole, drop);
   const photo = hid ? copies[n] : ground(n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
-  const at = list.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, n]) : groundKey(n), tint = hid ? null : masks.tinted(), next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
+  const at = list.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, n]) : groundKey(n), tint = hid || trying ? null : masks.tinted(), next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
   const key = JSON.stringify([healed, degrees, own, crop]);
   // Los tiradores y el recuadro no esperan a la foto, salvo que cambie el encuadre: entonces van juntos.
   const place = () => {
     base = photo; frame = own; view = next; situated = [size, degrees, own, crop];
     $('r-fit').style.width = `${crop.w * z}px`; $('r-fit').style.height = `${crop.h * z}px`;
-    masks.draw(!cropping && !before); spots.draw(!before);
+    masks.draw(!cropping && !before && !trying); spots.draw(!before);
     $('r-crop').hidden = !cropping;
     if (!cropping) return;
     const c = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
@@ -404,17 +404,19 @@ const spread = setupSpread({
 });
 
 /** Busca lo que falte para las máscaras automáticas y dice qué no se ha encontrado. */
-async function findAll() {
-  const photo = copies[0], wanted = [...new Set((edit.masks ?? []).flatMap(needs).filter((k) => !maps[k]))];
-  $('r-status').textContent = wanted.length ? tr('Cargando las capas…') : '';
+async function findAll(from = edit, quiet = false) {
+  const photo = copies[0], wanted = [...new Set((from.masks ?? []).flatMap(needs).filter((k) => !maps[k]))];
+  if (!quiet) tell(wanted.length ? tr('Cargando las capas…') : '');
   if (!wanted.length) return;
   const answers = await Promise.allSettled(wanted.map(find));
-  if (copies[0] === photo) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
+  if (copies[0] === photo && !quiet) $('r-status').textContent = answers.filter((a) => a.reason).map((a) => `${a.reason.message}.`).join(' ');
 }
 /** Conecta los estilos guardados con el retoque abierto. */
 export function useLooks(looks) {
-  fillLooks = looks.bind({
-    edit: () => edit, say: tell, apply: replace,
+  styles = looks.bind({
+    edit: () => edit, say: tell, apply: replace, settle: () => settle(),
+    wear: (e) => { edit = e; sync(); },
+    show(e) { if (e === trying) return; trying = e; refresh(); if (e) findAll(e, true); },
   });
 }
 
@@ -442,7 +444,7 @@ export async function openRetouch({ id, name, url, current, save, find: ask, go:
   }
   masks.select(null);
   setCropping(false);
-  fillLooks(); history(); $('r-paste').disabled = !around?.look.get();
+  styles.fill(); history(); $('r-paste').disabled = !around?.look.get();
   spread.show(around?.strip() ?? [], around?.id);
   const img = Object.assign(new Image(), { src: url });
   try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = tr('No puedo cargar esta foto.'); return; }

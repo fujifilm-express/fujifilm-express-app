@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, turnCrop, snapshot } from '../develop.js';
+import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, turnCrop, snapshot, fade } from '../develop.js';
 
 const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
 
@@ -57,4 +57,12 @@ test('lo guardado no cambia al seguir retocando la misma foto', () => {
 test('la pantalla de retoque no se queda con el mismo objeto como guardado', async () => {
   const { readFileSync } = await import('node:fs');
   assert.doesNotMatch(readFileSync(new URL('../retouch-view.js', import.meta.url), 'utf8'), /saved = edit;/);
+});
+test('un estilo con menos fuerza se queda a medio camino, también sus capas', () => {
+  const look = { exposure: 1, saturation: -40, mix: { red: [20, -40, 10] }, curve: [[0, 40], [255, 235]], masks: [{ type: 'tones', range: 'lights', amount: 0.8, tone: { mist: 60 } }] };
+  const half = fade(look, 0.5);
+  assert.deepEqual([half.exposure, half.saturation, half.mix.red, half.curve], [0.5, -20, [10, -20, 5], [[0, 20], [255, 245]]]);
+  assert.deepEqual([half.masks[0].amount, half.masks[0].tone], [0.4, { mist: 60 }]);
+  assert.deepEqual([fade(look, 1), fade({ exposure: 1 }, 0)], [cleanEdit(look), {}]);
+  assert.deepEqual(look.curve[0], [0, 40], 'el estilo guardado no cambia');
 });
