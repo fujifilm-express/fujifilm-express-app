@@ -7,7 +7,7 @@ import { complete, difference, ev, filterable, hasTones, rangeOf, ranges, splitS
 import { offered } from './recipe-groups.js';
 import { setupZoom } from './loupe-zoom.js';
 import { FIELDS, WHITE_BALANCES, applies, isMono } from './options.js';
-import { fill } from './sliders.js';
+import { fill, setupTyping } from './sliders.js';
 const field = (key) => FIELDS.find((f) => f.key === key);
 const FILMS = [...new Set(field('simulation').options.map(([v]) => splitSim(v).film))];
 const GROUPS = {
@@ -15,6 +15,8 @@ const GROUPS = {
   color: ['whiteBalance', 'kelvin', 'wbRed', 'wbBlue', 'color', 'colorChrome', 'colorChromeBlue'],
   detail: ['sharpness', 'clarity', 'noiseReduction', 'grain'],
 };
+/** Nombres cortos: cada ajuste cabe en una línea y el entero sale al pasar el puntero. */
+const SHORT = { dynamicRange: 'DR', colorChrome: 'Chrome', whiteBalance: 'WB', wbRed: tr('WB rojo'), wbBlue: tr('WB azul'), colorChromeBlue: tr('Chrome azul'), noiseReduction: tr('Reducir ruido') };
 const PAUSE = 350, KEEP = 24; // espera tras mover un control, en ms, y versiones que se conservan
 const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(locale)}`;
 
@@ -71,7 +73,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
   const touch = () => { draw(); clearTimeout(waiting); waiting = setTimeout(develop, PAUSE); };
   const slider = (id, label, [min, max, step], read, write, show) => {
     const input = make('input', { type: 'range', min, max, step, id: `dk-${id}` }), out = make('output');
-    const row = make('label', { className: 'slider' }, make('span', { textContent: label }), out, input);
+    const row = make('label', { className: 'slider', title: label }, make('span', { textContent: SHORT[id] ?? label }), out, input);
     const paint = () => { fill(input, read()); out.textContent = show(read()); };
     // Mientras se arrastra solo cambia el número: se revela al soltar.
     input.oninput = () => { write(Number(input.value)); paint(); };
@@ -80,7 +82,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     return { row, paint };
   };
   const choose = (id, label, options, read, write) => {
-    const box = make('div', { className: 'switch' }), row = make('div', { className: 'pickone' }, make('span', { textContent: label }), box);
+    const box = make('div', { className: 'switch' }), row = make('div', { className: 'pickone', title: label }, make('span', { textContent: SHORT[id] ?? label }), box);
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', label); box.id = `dk-${id}`;
     const paint = () => box.replaceChildren(...options().map(([v, text]) => {
       const b = make('button', { type: 'button', value: v, textContent: text, onclick: () => { write(v); touch(); } });
@@ -91,14 +93,14 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
   };
   const list = (id, label, options, read, write) => {
     const input = make('select', { id: `dk-${id}`, onchange: () => { write(input.value); touch(); } });
-    return { row: make('label', {}, label, input), paint: () => { input.replaceChildren(...options().map(([v, text]) => new Option(text, v))); input.value = read(); } };
+    return { row: make('label', { className: 'pickone', title: label }, make('span', { textContent: SHORT[id] ?? label }), input), paint: () => { input.replaceChildren(...options().map(([v, text]) => new Option(text, v))); input.value = read(); } };
   };
   const whites = () => [['shot', tr('Como la toma')], ...WHITE_BALANCES.filter(([v]) => v !== shot.whiteBalance)];
   for (const [group, keys] of Object.entries(GROUPS)) for (const k of keys) {
     const f = field(k), read = () => now[k], write = (v) => { now[k] = v; };
     controls[k] = k === 'exposure' ? slider(k, tr('Exposición'), [-3, 9, 1], () => exposure, (v) => { exposure = v; }, ev)
-      : k === 'kelvin' ? slider(k, tr('Temperatura'), [2500, 10000, 100], () => parseInt(now.whiteBalance, 10) || 5500, (v) => { now.whiteBalance = `${v}K`; }, (v) => `${v} K`)
-      : k === 'dynamicRange' ? choose(k, f.label, () => ranges(shot).map((v) => [v, f.options.find(([o]) => o === v)?.[1] ?? v]), () => rangeOf(now, shot), write)
+      : k === 'kelvin' ? slider(k, tr('Temperatura'), [2500, 10000, 100], () => parseInt(now.whiteBalance, 10) || 5500, (v) => { now.whiteBalance = `${v}K`; }, String)
+      : k === 'dynamicRange' ? choose(k, f.label, () => ranges(shot).map((v) => [v, (f.options.find(([o]) => o === v)?.[1] ?? v).replace(/^DR/, '')]), () => rangeOf(now, shot), write)
       : k === 'whiteBalance' ? list(k, f.label, whites, () => (kelvin ? 'Kelvin' : now.whiteBalance === shot.whiteBalance ? 'shot' : now.whiteBalance), (v) => {
         kelvin = v === 'Kelvin';
         now.whiteBalance = kelvin ? `${parseInt(shot.whiteBalance, 10) || 5500}K` : v === 'shot' ? shot.whiteBalance : v;
@@ -153,7 +155,8 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     for (const id of ['dk-before', 'dk-save', 'dk-reset', 'dk-keep']) $(id).disabled = !shot || plain();
     $('dk-save').disabled ||= busy || !ready || !look;
     drawLists();
-    if (now) for (const [k, c] of Object.entries(controls)) { c.row.hidden = !shows(k); if (!c.row.hidden) c.paint(); }
+    const changed = now ? difference(shot, now) : {}; // lo que ya no es como en la toma, en claro
+    if (now) for (const [k, c] of Object.entries(controls)) { c.row.hidden = !shows(k); c.row.classList.toggle('changed', k === 'exposure' ? !!exposure : (k === 'kelvin' ? 'whiteBalance' : k) in changed); if (!c.row.hidden) c.paint(); }
     $('dk-no-exposure').hidden = !shot || exposes;
     $('dk-strip').hidden = !looks.length;
     const tile = (url, name, more, on, onclick) => {
@@ -232,6 +235,7 @@ export function setupDarkroom({ api, state, src, folder, saved, keep }) {
     e.preventDefault();
     versus.toggle();
   });
+  setupTyping($('dk-right'));
   $('dk-zoom').onclick = () => zoom.toggle();
   $('dk-reset').onclick = reset;
   $('dk-retry').onclick = send;

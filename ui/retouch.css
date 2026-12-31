@@ -71,9 +71,6 @@
 /* Con sitio de sobra, los ajustes van en dos columnas. */
 #r-right,#dk-right{container-type:inline-size}
 @container(min-width:520px){#r-adjust,#dk-scroll{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 var(--s5)}#r-adjust>:is(h3,#r-mask){grid-column:1/-1}}
-/* Cada ajuste, en una línea: nombre, barra y valor */
-#r-right label.slider{grid-template-columns:minmax(0,88px) minmax(0,1fr) 42px;align-items:center;min-height:24px;margin-bottom:0}
-#r-right label.slider>*{grid-row:1}#r-right label.slider>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#r-right label.slider>input[type=range]{grid-column:2}#r-right label.slider>:is(output,.typed){grid-column:3;text-align:right}#r-right .typed{width:100%}
 #r-scroll{flex:1;min-height:0;overflow:auto;padding:10px var(--s4) var(--s4)}
 #r-layer,#r-frame h3,#r-spots h3{padding-bottom:var(--s2)}
 #r-mask{padding-bottom:10px}#r-mask .switch{margin-bottom:10px}#r-mask .row{flex-wrap:nowrap}#r-mask select{flex:1;min-width:0}
