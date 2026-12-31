@@ -130,6 +130,8 @@ export function setupCrop({ edit, frame, active, done, refresh, sync, settle }) 
       else return false;
       return true;
     },
+    /** Coge o suelta el nivel. */
+    level: () => aim(!level),
     /** Suelta el nivel. Verdadero si lo había en la mano. */
     rest() { const had = level; if (had) aim(false); return had; },
   };
