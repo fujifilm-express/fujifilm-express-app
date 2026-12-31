@@ -35,6 +35,7 @@ import { setupZoom } from './loupe-zoom.js';
 import { setupCompare, MOST } from './compare-view.js';
 import { setupLayoutExport } from './layout-export.js';
 import { setupExport } from './export-view.js';
+import { setupCaption } from './caption.js';
 import { drawChosen } from './chosen.js';
 setupIcons();
 setupMenus();
@@ -480,8 +481,10 @@ function chosen() {
   return state.photos.filter((p) => wanted.has(p.id)).sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
 }
 const change = () => showTab('photos');
-const layouts = setupLayouts({ chosen, api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, done: load, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
-const exporter = setupExport({ api, state, src, chosen, change, say, frame: (photos) => openLayout(photos), folder: () => exportFolder(), done: () => load() });
+const writeCaption = setupCaption({ api, state }), caption = guard(writeCaption);
+$('l-text').onclick = inLoupe((p) => writeCaption([p]));
+const layouts = setupLayouts({ chosen, api, state, src, context, looks: () => looks, retouch: (p, list, kept) => retouch(p, { list, kept }), exportPages: setupLayoutExport({ api, state, caption, done: load, exportFolder: () => localStorage.getItem('export-dest') ?? (state.root ? exportFolder() : '') }) });
+const exporter = setupExport({ api, state, src, chosen, change, caption, say, frame: (photos) => openLayout(photos), folder: () => exportFolder(), done: () => load() });
 const SECTIONS = { photos: document.querySelector('main'), retouch: $('no-retouch'), layouts: $('layouts'), export: $('exporter'), camera: $('cam') };
 const PANES = {
   book: () => drawBook(state, { show: showRecipe, src }),

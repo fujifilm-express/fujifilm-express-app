@@ -9,6 +9,7 @@ import { chips, openCalendar } from './collection-view.js';
 import { openCanvas } from './canvas-view.js';
 import { setupLayouts } from './layouts-view.js';
 import { setupExports } from './exports-view.js';
+import { setupCaption } from './caption.js';
 import { isHole } from './layout.js';
 import { families, versionName } from './recipe-groups.js';
 import { drawSettings, slotName, fillForm, readForm, syncForm } from './recipe-view.js';
@@ -450,7 +451,7 @@ const layouts = setupLayouts({
     if (!history.state?.layout) history.pushState({ layout: true }, '');
   },
 });
-const exports = setupExports({ api });
+const exports = setupExports({ api, state, caption: guard(setupCaption({ api, state })) });
 let making = null;
 async function makePages({ id, name, doc, photo }) {
   const job = making = {}, stamp = Date.now(), total = doc.pages; // el sello evita ver un JPEG anterior de la misma página

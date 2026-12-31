@@ -16,5 +16,6 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 10 | **Borrar fotos** | A la papelera de Windows, con su RAF, su JPG y su XMP |
 | 11 | **Doble exposición** | Dos fotos en una, con los modos de la cámara y la segunda colocada a mano |
 | 12 | **Capas de objeto** | Señalar una rueda o una lata con un clic o un recuadro y ajustar solo eso |
+| 13 | **Texto para publicar** | La receta y los datos de la toma, escritos y listos para pegar en Instagram, también desde el móvil |
 
 Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.
