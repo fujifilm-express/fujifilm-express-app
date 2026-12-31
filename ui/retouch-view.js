@@ -8,7 +8,7 @@ import { setupBeforeAfter } from './before-after.js';
 import { setupDouble } from './double-view.js';
 import { setupHeal } from './heal-view.js';
 import { drawStrip } from './film-strip.js';
-import { drawHistogram } from './histogram.js';
+import { drawHistogram, lost, markLost } from './histogram.js';
 import { iconButton } from './icons.js';
 import { setupMix } from './mix-view.js';
 import { setupCurve } from './curve-view.js';
@@ -61,6 +61,12 @@ for (const group of ['Luz', 'Color', 'Detalle', 'Efectos', 'Encuadre']) {
 
 setupTyping($('r-right'));
 
+/** Las esquinas del histograma: se encienden si hay zonas sin detalle y, al pulsarlas, las señalan en la foto. */
+const ALARMS = [$('r-black'), $('r-burnt')];
+const alarm = (b, on) => { b.setAttribute('aria-pressed', on); refresh(); };
+for (const b of ALARMS) b.onclick = () => alarm(b, b.getAttribute('aria-pressed') !== 'true');
+const alarms = () => { const on = ALARMS.some((b) => b.getAttribute('aria-pressed') !== 'true'); for (const b of ALARMS) alarm(b, on); };
+
 /** Botones propios de una sección. */
 const MORE = {
   Luz: () => Object.assign(el('button', '', tr('Auto')), {
@@ -79,13 +85,18 @@ const MORE = {
     b.id = 'r-pick';
     return b;
   },
+  'Por color': () => {
+    const b = iconButton('dropper', tr('Elige un color en la foto. Arrastra a los lados para la saturación, y arriba o abajo para la luz'), (e) => { e.preventDefault(); $('r-by-color').open = true; masks.rest(); picking(dropping !== 'mix' && 'mix'); });
+    b.id = 'r-mix-pick';
+    return b;
+  },
 };
 let dropping = false;
 /** Con el cuentagotas en la mano, el siguiente clic en la foto elige lo que debe quedar gris. */
-/** `on` es lo que se toma de la foto: `white`, el blanco; `tone`, los tonos de la capa. */
+/** `on` es lo que se toma de la foto: `white`, el blanco; `tone`, los tonos de la capa; `mix`, un color, y sigue en la mano. */
 function picking(on) {
   dropping = on;
-  $('r-pick').setAttribute('aria-pressed', on === 'white'); $('r-tone-pick').setAttribute('aria-pressed', on === 'tone');
+  $('r-pick').setAttribute('aria-pressed', on === 'white'); $('r-tone-pick').setAttribute('aria-pressed', on === 'tone'); $('r-mix-pick').setAttribute('aria-pressed', on === 'mix');
   $('r-stage').classList.toggle('pick', !!on);
 }
 $('r-tone-pick').onclick = () => { masks.rest(); picking(dropping !== 'tone' && 'tone'); };
@@ -94,15 +105,27 @@ function around(e, r) {
   const b = $('r-fit').getBoundingClientRect(), [x, y] = view.toBase((e.clientX - b.left) / b.width * view.w, (e.clientY - b.top) / b.height * view.h);
   return base.getContext('2d').getImageData(Math.round(x) - r, Math.round(y) - r, 2 * r + 1, 2 * r + 1).data;
 }
-/** La luz (0–255) que hay en un punto cuando le toca a la capa elegida: con el retoque de la foto y las capas de debajo. */
-function lightAt(e) {
+/** El color medio (0–255) de un punto cuando le toca a lo que se ajusta: con el retoque de la foto y las capas de debajo. */
+function colorAt(e) {
   const r = 3, d = around(e, r), b = $('r-fit').getBoundingClientRect(), [size, degrees, own, crop] = situated, n = 2 * r + 1;
   const x = Math.round(crop.x + (e.clientX - b.left) / b.width * crop.w) - r, y = Math.round(crop.y + (e.clientY - b.top) / b.height * crop.h) - r;
-  applyTone(d, 4, edit);
-  applyMasks(d, size, degrees, own, { x, y, w: n, h: n }, (edit.masks ?? []).slice(0, edit.masks.indexOf(masks.current())), null, maps);
-  let sum = 0, count = 0;
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { count++; sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; }
-  return count ? sum / count : null;
+  const layer = masks.current();
+  applyTone(d, 4, layer ? edit : { ...edit, mix: undefined });
+  if (layer) applyMasks(d, size, degrees, own, { x, y, w: n, h: n }, edit.masks.slice(0, edit.masks.indexOf(layer)), null, maps);
+  return mean(d);
+}
+const mean = (d) => {
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { n++; for (let c = 0; c < 3; c++) sum[c] += d[i + c]; }
+  return n ? sum.map((v) => v / n) : null;
+};
+const lightAt = (e) => { const c = colorAt(e); return c && 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+/** Elige el color que se pulsa y, al arrastrar, lo ajusta. */
+function takeColor(down) {
+  const color = colorAt(down), pull = color && mix.take(color);
+  $('r-status').textContent = pull ? '' : tr('Ahí no hay color: prueba en otro sitio.');
+  if (pull) follow((e) => pull(e.clientX - down.clientX, e.clientY - down.clientY), () => settle());
 }
 /** Toma los tonos por donde pasa el puntero, hasta soltar. */
 function takeTones(down) {
@@ -121,10 +144,8 @@ addEventListener('pointerdown', (e) => {
   e.preventDefault(); e.stopPropagation();
   if (!view || !$('r-fit').contains(e.target)) return;
   if (dropping === 'tone') { takeTones(e); return; }
-  const d = around(e, 4), sum = [0, 0, 0];
-  let n = 0;
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { n++; for (let c = 0; c < 3; c++) sum[c] += d[i + c]; }
-  const found = n && neutral(sum.map((v) => v / n));
+  if (dropping === 'mix') { takeColor(e); return; }
+  const color = mean(around(e, 4)), found = color && neutral(color);
   $('r-status').textContent = found ? '' : tr('Prueba en un sitio menos claro y menos oscuro.');
   if (!found) return;
   for (const k in found) if (found[k]) edit[k] = found[k]; else delete edit[k];
@@ -155,7 +176,7 @@ function sync() {
   $('r-second-box').hidden = !!masks.current();
   for (const id of ['r-auto', 'r-pick']) $(id).hidden = !!masks.current();
   for (const id of ['r-vignette', 'r-grain']) $(id).parentElement.hidden = !!masks.current();
-  if (dropping && (dropping === 'tone') !== !!masks.current()) picking(false);
+  if (dropping && dropping !== 'mix' && (dropping === 'tone') !== !!masks.current()) picking(false);
   $('r-adjust').hidden = !!cropping || spots.active(); $('r-frame').hidden = !cropping;
   $('r-stage').classList.toggle('cropping', !!cropping);
   $('r-tune').setAttribute('aria-pressed', !cropping && !spots.active()); $('r-crop-toggle').setAttribute('aria-pressed', !!cropping);
@@ -192,6 +213,7 @@ document.addEventListener('keydown', (e) => {
   if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
     if (e.key.toLowerCase() === 'y') { e.preventDefault(); versus.toggle(); return; }
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
+    if (e.key.toLowerCase() === 'j') { e.preventDefault(); alarms(); return; }
     if (e.key.toLowerCase() === 'o' && masks.current()) { e.preventDefault(); $('r-show').click(); return; }
     if (/^[[\],.]$/.test(e.key) && masks.resize('].'.includes(e.key) ? 1 : -1)) { e.preventDefault(); return; }
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
@@ -256,10 +278,15 @@ function draw(full) {
     },
   };
   const finish = (data) => {
+    if (!hid && !tint) {
+      drawHistogram($('r-histogram'), data);
+      lost(data).forEach((v, i) => ALARMS[i].classList.toggle('lit', v));
+      const [black, burnt] = ALARMS.map((b) => b.getAttribute('aria-pressed') === 'true');
+      if (black || burnt) markLost(data, black, burnt);
+    }
     const canvas = $('r-canvas');
     if (canvas.width !== crop.w || canvas.height !== crop.h) { canvas.width = crop.w; canvas.height = crop.h; }
     canvas.getContext('2d').putImageData(new ImageData(data, crop.w, crop.h), 0, 0);
-    if (!hid && !tint) drawHistogram($('r-histogram'), data);
     versus.draw(JSON.stringify([turn, n, degrees, own, crop]), (to) => {
       to.width = crop.w; to.height = crop.h;
       const raw = copies[n];

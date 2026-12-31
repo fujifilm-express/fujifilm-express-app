@@ -10,6 +10,24 @@ export function bins(px, count = 128) {
 /** Altura que llena el dibujo. Los extremos, que suelen acumular mucho, no cuentan. */
 export const top = (all) => Math.max(1, ...all.flatMap((b) => [...b.subarray(1, -1)]));
 
+const BURNT = 252, BLACK = 3, FEW = 0.001;
+const isBurnt = (px, i) => px[i] >= BURNT && px[i + 1] >= BURNT && px[i + 2] >= BURNT, isBlack = (px, i) => px[i] <= BLACK && px[i + 1] <= BLACK && px[i + 2] <= BLACK;
+/** Si hay zonas sin detalle: [negras, quemadas]. Lo que queda fuera de la foto no cuenta. */
+export function lost(px) {
+  const step = Math.max(1, Math.floor(px.length / 4 / MOST)) * 4;
+  let all = 0, black = 0, burnt = 0;
+  for (let i = 0; i < px.length; i += step) if (px[i + 3]) { all++; if (isBlack(px, i)) black++; else if (isBurnt(px, i)) burnt++; }
+  return [black > all * FEW, burnt > all * FEW];
+}
+/** Pinta de azul lo negro y de rojo lo quemado, en los mismos píxeles. */
+export function markLost(px, black, burnt) {
+  for (let i = 0; i < px.length; i += 4) {
+    if (!px[i + 3]) continue;
+    if (burnt && isBurnt(px, i)) { px[i] = 255; px[i + 1] = px[i + 2] = 40; }
+    else if (black && isBlack(px, i)) { px[i] = 40; px[i + 1] = 110; px[i + 2] = 255; }
+  }
+}
+
 export function drawHistogram(canvas, px) {
   const all = bins(px), high = top(all), ctx = canvas.getContext('2d'), { width: w, height: h } = canvas;
   ctx.globalCompositeOperation = 'source-over';
