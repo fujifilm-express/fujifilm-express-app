@@ -101,6 +101,7 @@ fn shape(m: &Value, points: &mut usize) -> Result<Edit> {
             }
             c.insert("strokes".into(), json!(strokes));
         }
+        Some("tones") => {} // la foto entera: solo elige el rango de tonos
         _ => return Err(bad()),
     }
     Ok(c)
@@ -193,6 +194,7 @@ enum Area {
         cos: f64,
         soft: f64,
     },
+    Whole,
     Brush {
         w: usize,
         h: usize,
@@ -241,6 +243,7 @@ impl Area {
         let n = |k: &str| m[k].as_f64().unwrap_or(0.);
         let long = w.max(h);
         match m["type"].as_str() {
+            Some("tones") => Area::Whole,
             Some("linear") => {
                 let from = [n("x0") * w, n("y0") * h];
                 let by = [n("x1") * w - from[0], n("y1") * h - from[1]];
@@ -271,6 +274,7 @@ impl Area {
     }
     fn weight(&self, x: f64, y: f64) -> f64 {
         match self {
+            Area::Whole => 1.,
             Area::Linear { from, by, len } => {
                 1. - smooth(((x - from[0]) * by[0] + (y - from[1]) * by[1]) / len)
             }

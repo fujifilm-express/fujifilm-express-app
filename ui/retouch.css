@@ -12,7 +12,7 @@
 :is(#r-left,#r-adjust)>.head{display:flex;justify-content:space-between;align-items:center}#r-left .head{margin-top:20px}
 #r-add{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:var(--s2) -4px 10px}
 #r-add button{flex-direction:column;gap:3px;padding:7px 0 5px;font-size:var(--f1);color:var(--dim);background:none;border-color:transparent}
-#r-add button:hover:enabled{background:var(--field);color:var(--text)}#r-add .ic{width:20px;height:20px}
+#r-add button:hover:enabled{background:var(--field);color:var(--text)}#r-add .ic{width:20px;height:20px}#r-add [data-mask=tones]{grid-column:1/-1;flex-direction:row;gap:var(--s2);padding:var(--s1) 0}
 #r-masks,#r-looks{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
 .layer{user-select:none;display:flex;align-items:center;border:1px solid transparent;border-radius:var(--r2);background:var(--field)}
 .layer:hover{background:var(--hover)}

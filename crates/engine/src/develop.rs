@@ -44,9 +44,15 @@ pub(crate) fn get(e: &Edit, k: &str) -> f64 {
 
 /// Una zona que se puede buscar en cualquier foto. Un objeto señalado es de la suya.
 fn travels(m: &Value) -> bool {
-    matches!(m["what"].as_str(), Some("sky" | "subject"))
+    m["type"] == "tones" || matches!(m["what"].as_str(), Some("sky" | "subject"))
 }
-/// Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano.
+/// Quita lo pintado a mano.
+fn wipe(m: &mut Value) {
+    if let Some(s) = m.get_mut("strokes") {
+        *s = json!([]);
+    }
+}
+/// Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto, cielo o tonos, sin lo corregido a mano.
 pub fn portable(e: Edit) -> Edit {
     let mut out = Edit::new();
     for (k, v) in e {
@@ -55,13 +61,13 @@ pub fn portable(e: Edit) -> Edit {
         } else if let (true, Value::Array(mut list)) = (k == "masks", v) {
             list.retain(|m| travels(m) && m["off"] != true);
             for m in &mut list {
-                m["strokes"] = json!([]);
+                wipe(m);
                 let Some(zones) = m.get_mut("zones").and_then(Value::as_array_mut) else {
                     continue;
                 };
                 zones.retain(travels);
                 for z in zones {
-                    z["strokes"] = json!([]);
+                    wipe(z);
                 }
             }
             if !list.is_empty() {
