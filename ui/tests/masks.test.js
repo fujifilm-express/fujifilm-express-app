@@ -31,6 +31,13 @@ test('un trazo que sigue creciendo da lo mismo que uno entero, y el borrador qui
   whole.strokes.push({ r: 0.1, soft: 0, erase: true, p: [0.6, 0.5] });
   assert.equal(weigher(whole, 300, 200)(180, 100), 0);
 });
+test('un trazo flojo suma en cada pasada y solo guarda su fuerza si no es toda', () => {
+  const s = { r: 0.1, soft: 0, flow: 0.5, p: [0.5, 0.5] }, at = (...strokes) => weigher({ type: 'brush', strokes }, 300, 200)(150, 100);
+  near(at(s), 0.5); near(at(s, { ...s }), 0.75); near(at({ ...s, flow: 1 }, { ...s, erase: true }), 0.5);
+  const kept = (flow) => cleanEdit({ masks: [{ type: 'brush', strokes: [{ ...s, flow }], tone: { exposure: 1 } }] }).masks[0].strokes[0].flow;
+  assert.deepEqual([kept(0.5), kept(1), kept(undefined), kept(0)], [0.5, undefined, undefined, 0.01]);
+  assert.throws(() => kept('x'));
+});
 test('la vista y la foto se corresponden con giro, enderezado y recorte', () => {
   const v = placing({ w: 300, h: 200 }, 93, { w: 180, h: 270 }, { x: 20, y: 30, w: 100, h: 90 }), [x, y] = v.toView(120, 80), back = v.toBase(x, y);
   near(back[0], 120); near(back[1], 80);

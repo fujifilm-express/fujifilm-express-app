@@ -128,6 +128,17 @@ export function dragCrop(ax, ay, px, py, ratio) {
   if (ratio) { w = Math.min(Math.max(w, h * ratio), maxW, maxH * ratio); h = w / ratio; }
   return { x: right ? ax : ax - w, y: down ? ay : ay - h, w, h };
 }
+/** Recorte al tirar de un lado (l, r, t, b). Con proporción, el otro par de lados se abre desde su centro. */
+export function dragSide(c, side, px, py, ratio) {
+  const wide = side === 'l' || side === 'r', fixed = { l: c.x + c.w, r: c.x, t: c.y + c.h, b: c.y }[side], back = side === 'l' || side === 't';
+  const room = back ? fixed : 1 - fixed, p = wide ? px : py;
+  let size = clamp(back ? fixed - p : p - fixed, Math.min(MIN_CROP, room), room);
+  if (!ratio) return wide ? { ...c, x: back ? fixed - size : fixed, w: size } : { ...c, y: back ? fixed - size : fixed, h: size };
+  const [at, held] = wide ? [c.y, c.h] : [c.x, c.w], mid = at + held / 2, k = wide ? 1 / ratio : ratio; // lo que mide el otro par por cada parte de este
+  size = Math.min(size, 1 / k);
+  const other = size * k, from = clamp(mid - other / 2, 0, 1 - other), own = back ? fixed - size : fixed;
+  return wide ? { x: own, y: from, w: size, h: other } : { x: from, y: own, w: other, h: size };
+}
 export function centeredCrop(ratio) {
   const w = Math.min(1, ratio), h = w / ratio;
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };

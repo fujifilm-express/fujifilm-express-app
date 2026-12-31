@@ -44,12 +44,19 @@
 .marks .on{stroke:var(--accent)}
 .marks .soft{stroke-dasharray:5 4;opacity:.7}
 .marks :is(.grab,.hit){fill:transparent;pointer-events:all;cursor:move}
-.marks .dot{fill:var(--accent);stroke:var(--ink);stroke-width:2;pointer-events:all;cursor:grab}
+.marks .dot{fill:var(--ink);stroke:var(--shade);stroke-width:1.5;pointer-events:all;cursor:grab;transition:fill .12s}
+.marks .knob:hover .dot{fill:var(--accent)}.marks .knob .hit{cursor:grab}
+/* Fuera de la foto se ajusta: los tiradores se quitan de en medio */
+#r-marks{transition:opacity .15s}#r-stage:not(:hover) #r-marks:not(.hold){opacity:0}
 .marks .area{fill:transparent;pointer-events:all;cursor:none}.marks [data-h=aim]{cursor:crosshair}
 #r-second{position:absolute;inset:0;cursor:move;touch-action:none}#r-second[hidden]{display:none}
 #r-crop{--third:transparent 33.2%,var(--glass-line) 33.2% 33.5%,transparent 33.5% 66.5%,var(--glass-line) 66.5% 66.8%,transparent 66.8%;position:absolute;box-shadow:0 0 0 9999px var(--shade);border:1px solid var(--ink);cursor:move;touch-action:none;background:linear-gradient(90deg,var(--third)),linear-gradient(var(--third))}
 #r-crop i{position:absolute;width:28px;height:28px}
 #r-crop i::after{content:'';position:absolute;inset:8px;background:var(--ink);border-radius:2px}
+#r-crop [data-side]{width:auto;height:auto}#r-crop [data-side]::after{inset:auto;border-radius:2px}
+#r-crop :is([data-side=l],[data-side=r]){top:14px;bottom:14px;width:20px;cursor:ew-resize}#r-crop [data-side=l]{left:-10px}#r-crop [data-side=r]{right:-10px}
+#r-crop :is([data-side=t],[data-side=b]){left:14px;right:14px;height:20px;cursor:ns-resize}#r-crop [data-side=t]{top:-10px}#r-crop [data-side=b]{bottom:-10px}
+#r-crop :is([data-side=l],[data-side=r])::after{left:8px;top:calc(50% - 12px);width:4px;height:24px}#r-crop :is([data-side=t],[data-side=b])::after{top:8px;left:calc(50% - 12px);width:24px;height:4px}
 [data-corner=tl]{left:-14px;top:-14px;cursor:nwse-resize}[data-corner=tr]{right:-14px;top:-14px;cursor:nesw-resize}
 [data-corner=bl]{left:-14px;bottom:-14px;cursor:nesw-resize}[data-corner=br]{right:-14px;bottom:-14px;cursor:nwse-resize}
 #r-stage.pick,#r-stage.pick *{cursor:crosshair!important}

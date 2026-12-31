@@ -80,6 +80,7 @@ label>:is(input:not([type=checkbox],[type=color]),select){width:100%}
 .check{display:flex;align-items:center;gap:var(--s2);color:var(--text);font-size:var(--f3);cursor:pointer}
 .slider{grid-template-columns:1fr auto;gap:2px var(--s2);margin-bottom:var(--s2);font-size:var(--f3)}
 .slider output{color:var(--text);font-variant-numeric:tabular-nums}.slider input{grid-column:1/-1}
+.slider .typed{grid-area:1/2;width:58px;min-height:0;height:20px;padding:0 var(--s1);text-align:right;font-size:var(--f3)}
 .with{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:var(--s2);margin-bottom:var(--s3)}.with>label{margin:0}.with:has(>[hidden]){grid-template-columns:minmax(0,1fr)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 

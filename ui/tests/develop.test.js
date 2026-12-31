@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, centeredCrop, turnCrop, snapshot } from '../develop.js';
+import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, centeredCrop, turnCrop, snapshot } from '../develop.js';
 
 const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
 
@@ -30,6 +30,11 @@ test('recorte: límites, proporción y giro', () => {
   near(dragCrop(0.2, 0.2, 5, 5, null), { x: 0.2, y: 0.2, w: 0.8, h: 0.8 });
   near(dragCrop(0.8, 0.8, 0.3, 0.7, 2), { x: 0.3, y: 0.55, w: 0.5, h: 0.25 });
   near(dragCrop(0.9, 0.5, 2, 0.6, 1), { x: 0.9, y: 0.5, w: 0.1, h: 0.1 });
+  const all = { x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+  near(dragSide(all, 'l', 0.4, 0.9, null), { x: 0.4, y: 0.2, w: 0.4, h: 0.6 });
+  near(dragSide(all, 'b', 0, 5, null), { x: 0.2, y: 0.2, w: 0.6, h: 0.8 });
+  near(dragSide(all, 'r', 0.6, 0, 1), { x: 0.2, y: 0.3, w: 0.4, h: 0.4 }); // con proporción se abre desde el centro
+  near(dragSide(all, 't', 0, -3, 2), { x: 0, y: 0.3, w: 1, h: 0.5 });
   near(centeredCrop(0.5), { x: 0.25, y: 0, w: 0.5, h: 1 });
   let c = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }; const first = c;
   for (let i = 0; i < 4; i++) c = turnCrop(c);

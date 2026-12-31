@@ -17,6 +17,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 11 | **Doble exposición** | Dos fotos en una, con los modos de la cámara y la segunda colocada a mano |
 | 12 | **Capas de objeto** | Señalar una rueda o una lata con un clic o un recuadro y ajustar solo eso |
 | 13 | **Texto para publicar** | La receta y los datos de la toma, escritos y listos para pegar en Instagram, también desde el móvil |
+| 14 | **Máscaras más finas** | Dibujarlas arrastrando sobre la foto, pincel con fuerza, tiradores que no estorban y valores escritos a mano |
 
 ## Con la cámara, más adelante
 

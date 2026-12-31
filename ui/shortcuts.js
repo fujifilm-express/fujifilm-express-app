@@ -19,7 +19,8 @@ export const SCREENS = {
   ],
   retouch: [
     [['Z', '/', CLICK], tr('Ampliar')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [['Y'], tr('Antes y después')], [['F'], tr('Solo la foto')],
-    [['O'], tr('Ver la zona de la capa')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
+    [['O'], tr('Ver la zona de la capa')], [[SHIFT, WHEEL], tr('Más grande o más pequeño el pincel')], [['Alt'], tr('Con el pincel, borrar')], [[SHIFT, CLICK], tr('Con el pincel, línea recta desde el último trazo')],
+    [[CLICK], tr('En el número de un ajuste, escribirlo')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
     [[CTRL, 'Z'], tr('Deshacer')], [[CTRL, SHIFT, 'Z'], tr('Rehacer')], [[CTRL, '←', '→'], tr('Guardar y cambiar de foto')],
   ],
   darkroom: [[[CLICK], tr('Ampliar')], [['Y'], tr('Antes y después')], [[DOUBLE], tr('En un ajuste, como en la toma')]],

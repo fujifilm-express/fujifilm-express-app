@@ -10,7 +10,7 @@ const named = (cls, text, label, onclick) => button(cls, text, onclick, { ariaLa
 export function setupPreview({ photo, src, kind, closed }) {
   let doc = null, page = 0, width = 1;
   const box = Object.assign(el('dialog'), { id: 'y-show' });
-  const count = el('span', 'count'), marks = el('div', 'marks'), view = el('div', 'view'), paper = el('div', 'paper bare'), stops = el('div', 'stops');
+  const count = el('span', 'count'), marks = el('div', 'pips'), view = el('div', 'view'), paper = el('div', 'paper bare'), stops = el('div', 'stops');
   const back = named('turn', '‹', tr('Página anterior'), () => go(page - 1)), next = named('turn', '›', tr('Página siguiente'), () => go(page + 1));
   const top = el('div', 'topbar'), left = el('div'), right = el('div'), leave = named('quiet leave', tr('Volver'), tr('Volver al layout'), () => box.close()), middle = el('div', 'middle');
   count.setAttribute('role', 'status');
