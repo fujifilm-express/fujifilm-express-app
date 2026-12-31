@@ -33,6 +33,8 @@
 #r-stage{grid-area:stage;position:relative;min-width:0;min-height:0;display:grid;place-items:center;overflow:hidden;touch-action:none}
 #r-status{position:absolute;left:50%;bottom:16px;translate:-50%;margin:0;max-width:80%;padding:7px 14px;border-radius:var(--pill);background:var(--glass);color:var(--ink);pointer-events:none}
 #r-fit{position:relative;cursor:zoom-in}
+/* Mientras carga se ve la foto como está en la Biblioteca, en el mismo sitio, y nada de la anterior. */
+#r-wait{position:absolute;inset:20px;background:center/contain no-repeat}#retouch.fresh :is(#r-fit,#r-histogram){visibility:hidden}#retouch:not(.fresh) #r-wait{display:none}
 #r-stage.zoom #r-fit,#r-stage.grab{cursor:grab}#r-stage.grab .marks :is(.area,.grab){cursor:grab}
 #r-canvas{display:block;width:100%;height:100%}
 .old{position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 calc(100% - var(--at)) 0 0);pointer-events:none}

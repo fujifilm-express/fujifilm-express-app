@@ -305,6 +305,7 @@ function draw(full) {
     });
     placed = key;
     place();
+    $('retouch').classList.remove('fresh');
   };
   $('r-save').disabled = !drop && same(edit, saved);
   if (!live) {
@@ -424,7 +425,7 @@ export function useLooks(looks) {
 export const useLibrary = (library) => second.use(library);
 
 /** `step`: es un paso de la app, bajo su cabecera, y no una pantalla de la que volver. */
-export async function openRetouch({ id, name, url, current, save, find: ask, go: around, step: inside = false }) {
+export async function openRetouch({ id, name, url, look = [], current, save, find: ask, go: around, step: inside = false }) {
   const mine = ++turn;
   onSave = save; onFind = ask; onGo = around; maps = {};
   saved = current ?? {};
@@ -435,6 +436,8 @@ export async function openRetouch({ id, name, url, current, save, find: ask, go:
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
   $('r-status').textContent = tr('Cargando…');
+  $('r-wait').style.backgroundImage = look.map((u) => `url("${u}")`).join();
+  $('retouch').classList.add('fresh');
   framing.begin();
   if (!$('retouch').open) {
     docked = inside;
