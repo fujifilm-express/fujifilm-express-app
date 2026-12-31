@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WHOLE, pointsOf, slide } from '../tone-range.js';
+import { WHOLE, around, pointsOf, slide } from '../tone-range.js';
 import { cleanEdit } from '../develop.js';
 
 test('los puntos de un rango no se cruzan y conservan su suavidad', () => {
@@ -20,4 +20,11 @@ test('el rango se guarda con la capa, y los de antes siguen valiendo', () => {
   assert.equal(kept('lights'), 'lights');
   assert.deepEqual(pointsOf('lights'), [115, 204, 255, 255]);
   for (const bad of [[1, 2, 3], [9, 2, 30, 40], [0, NaN, 3, 4], {}]) assert.throws(() => kept(bad), /Máscara/);
+});
+
+test('los tonos tomados de la foto dan un rango con margen, abierto en los extremos', () => {
+  assert.deepEqual(around(100, 100), [32, 82, 118, 168]);
+  assert.deepEqual(around(80, 150), [12, 62, 168, 218], 'al arrastrar, de lo más oscuro a lo más claro');
+  assert.deepEqual(around(235, 240).slice(2), [255, 255], 'una nube coge todas las luces');
+  assert.deepEqual(around(10, 12).slice(0, 2), [0, 0]);
 });

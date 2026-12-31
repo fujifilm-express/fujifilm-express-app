@@ -142,10 +142,16 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
       pick.append(icon(kind), make('span', { textContent: text }));
       box.append(pick);
       if (!layer) return box;
+      const part = make('output', {}), bar = make('input', { type: 'range', min: 0, max: 100, step: 1, title: tr('Intensidad'), ariaLabel: tr`Intensidad de ${text}` });
+      const write = () => { fill(bar, Math.round((layer.amount ?? 1) * 100)); part.textContent = `${bar.value} %`; };
+      bar.oninput = () => { strength(layer, bar.value); write(); };
+      bar.onchange = settle;
+      bar.ondblclick = () => { strength(layer, 100); write(); settle(); };
+      write();
       const tool = (name, label, fn) => { const b = iconButton(name, label, fn); b.classList.add('tool'); return b; };
       const eye = iconButton(layer.off ? 'eye-off' : 'eye', `${layer.off ? tr('Mostrar') : tr('Ocultar')} ${text}`, () => { if (layer.off) delete layer.off; else layer.off = true; sync(); settle(); });
       eye.classList.add('eye');
-      box.append(tool('copy', tr`Duplicar ${text}`, () => copy(n)), tool('trash', tr`Borrar ${text}`, () => { if (n === sel) zone = null; drop(n); }), eye);
+      box.append(part, tool('copy', tr`Duplicar ${text}`, () => copy(n)), tool('trash', tr`Borrar ${text}`, () => { if (n === sel) zone = null; drop(n); }), eye, bar);
       return box;
     };
     // La última capa se aplica encima de las demás: va arriba, y la foto, abajo del todo.
@@ -164,7 +170,6 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     tones.sync();
     $('r-invert').setAttribute('aria-pressed', !!p.invert);
     $('r-erase').setAttribute('aria-pressed', erase); $('r-draw').setAttribute('aria-pressed', !erase);
-    $('r-amount').value = Math.round((m.amount ?? 1) * 100);
     numbers();
   }
   /** Pone nombre a una capa. */
@@ -210,7 +215,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     };
     follow(move, () => { if (moved) { sync(); settle(); } });
   };
-  function numbers() { for (const k of ['size', 'feather', 'flow', 'amount']) fill($(`r-${k}`)); $('rv-flow').textContent = `${$('r-flow').value} %`; $('rv-amount').textContent = `${$('r-amount').value} %`; $('rv-size').textContent = `${Number($('r-size').value).toLocaleString(locale)} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
+  function numbers() { for (const k of ['size', 'feather', 'flow']) fill($(`r-${k}`)); $('rv-flow').textContent = `${$('r-flow').value} %`; $('rv-size').textContent = `${Number($('r-size').value).toLocaleString(locale)} %`; $('rv-feather').textContent = `${$('r-feather').value} %`; }
   $('r-size').oninput = () => { numbers(); draw(true); };
   $('r-feather').oninput = () => { numbers(); const m = part(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
   $('r-feather').onchange = settle;
@@ -221,8 +226,8 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   $('r-invert').onclick = () => { const m = part(); if (m.invert) delete m.invert; else m.invert = true; fresh = true; sync(); settle(); };
   $('r-draw').onclick = () => { erase = false; panel(); draw(true); };
   $('r-erase').onclick = () => { erase = true; panel(); draw(true); };
-  $('r-amount').oninput = () => { const m = current(), v = $('r-amount').value / 100; if (v < 1) m.amount = v; else delete m.amount; fresh = false; numbers(); refresh(); };
-  $('r-amount').onchange = settle;
+  /** La intensidad de una capa, en tanto por ciento. Se cambia en su fila de la lista. */
+  function strength(m, v) { if (v < 100) m.amount = v / 100; else delete m.amount; fresh = false; refresh(); }
   $('r-show').onclick = () => { fresh = false; $('r-show').setAttribute('aria-pressed', $('r-show').getAttribute('aria-pressed') !== 'true'); refresh(); };
   /** Sin `n`, borra la zona elegida o, si es la primera, la capa entera. */
   function drop(n = sel) {
@@ -413,7 +418,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   box.addEventListener('pointerleave', () => { if (!drawing && pointer) { pointer = null; draw(true); } });
 
   return {
-    current, select, draw, resize, sync: panel, rest, aiming: () => !!aim,
+    current, select, draw, resize, tones, sync: panel, rest, aiming: () => !!aim,
     /** Tras deshacer, la máscara elegida puede ya no estar. */
     drop: () => { if (sel !== null) drop(); },
     keep: () => { if (sel !== null && !list()[sel]) select(null); if (!part()) zone = null; fresh = false; },
