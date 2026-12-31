@@ -1,4 +1,3 @@
-import { clamp } from './num.js';
 import { $, el, follow, make } from './dom.js';
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
@@ -11,6 +10,7 @@ import { setupSpread } from './spread-view.js';
 import { drawHistogram, lost, markLost } from './histogram.js';
 import { iconButton } from './icons.js';
 import { setupMix } from './mix-view.js';
+import { setupCrop } from './crop-view.js';
 import { setupCurve } from './curve-view.js';
 import { setupMasks } from './masks-view.js';
 import { setupPace, setupPaint } from './retouch-paint.js';
@@ -18,7 +18,7 @@ import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill, setupTyping } from './sliders.js';
 import { around as toneSpan } from './tone-range.js';
-import { SLIDERS, applyTone, centeredCrop, cleanEdit, cropPixels, dragCrop, portable, restyle, dragSide, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
+import { SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
@@ -30,6 +30,10 @@ const second = setupDouble({ edit: () => edit, view: () => view, base: () => bas
 const ground = (n) => second.photo(spots.photo(copies, n), n, groundKey(n)), groundKey = (n) => JSON.stringify([turn, n, edit.spots, second.key()]);
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 const versus = setupBeforeAfter({ box: $('r-fit'), button: $('r-before'), free: () => !cropping && !before && copies.length > 0, whole: (on) => { before = on; refresh(); }, refresh: () => refresh() });
+const framing = setupCrop({
+  edit: () => edit, frame: () => copies[0] && frameSize(copies[0].width, copies[0].height, edit), active: () => !!cropping && !$('r-crop').hidden, // sin el marco a la vista, aún no
+  done: () => setCropping(false), refresh: () => refresh(), sync: () => sync(), settle: () => settle(),
+});
 /** Pide al motor lo que cubre el cielo, el sujeto o un objeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {
   const own = maps, answer = own[what] ? null : await onFind(what);
@@ -180,6 +184,7 @@ function sync() {
   $('r-adjust').hidden = !!cropping || spots.active(); $('r-frame').hidden = !cropping;
   $('r-stage').classList.toggle('cropping', !!cropping);
   $('r-tune').setAttribute('aria-pressed', !cropping && !spots.active()); $('r-crop-toggle').setAttribute('aria-pressed', !!cropping);
+  framing.sync();
   changed();
   refresh();
 }
@@ -211,6 +216,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && zoom.hold(true)) { e.preventDefault(); return; }
   if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
   if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
+    if (framing.key(e)) { e.preventDefault(); return; }
     if (e.key.toLowerCase() === 'y') { e.preventDefault(); versus.toggle(); return; }
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
     if (e.key.toLowerCase() === 'j') { e.preventDefault(); alarms(); return; }
@@ -219,6 +225,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' && spots.active() && spots.drop()) { e.preventDefault(); return; }
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
+  if (e.key === 'Escape' && framing.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && !dropping && masks.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && !dropping && second.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
@@ -311,13 +318,6 @@ function draw(full) {
   strips.draw(job).then((data) => { if (mine !== turn || !copies.length) return; finish(data); if (drop && !again) idle = setTimeout(() => draw(true), 130); }, () => { again = true; }).finally(() => { flying = false; if (again) { again = false; refresh(); } });
 }
 
-/** Proporción elegida, en coordenadas normalizadas del marco. */
-function ratio() {
-  const v = $('r-ratio').value;
-  if (!v) return null;
-  const px = v === 'original' ? frame.w / frame.h : v.split(':').reduce((a, b) => a / b);
-  return (px * frame.h) / frame.w;
-}
 function setCropping(on) {
   cropping = on;
   spots.open(false);
@@ -325,53 +325,12 @@ function setCropping(on) {
   sync();
 }
 
-$('r-crop').onpointerdown = (down) => {
-  down.preventDefault();
-  const box = $('r-fit').getBoundingClientRect(), { corner, side } = down.target.dataset, start = edit.crop ?? { x: 0, y: 0, w: 1, h: 1 };
-  const at = (e) => [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
-  const [sx, sy] = at(down);
-  $('r-crop').setPointerCapture(down.pointerId);
-  $('r-crop').onpointermove = (e) => {
-    const [x, y] = at(e);
-    edit.crop = corner
-      ? dragCrop(corner.includes('l') ? start.x + start.w : start.x, corner.includes('t') ? start.y + start.h : start.y, x, y, ratio())
-      : side ? dragSide(start, side, x, y, ratio()) : { ...start, x: clamp(start.x + x - sx, 0, 1 - start.w), y: clamp(start.y + y - sy, 0, 1 - start.h) };
-    refresh();
-  };
-  $('r-crop').onpointerup = $('r-crop').onpointercancel = () => { $('r-crop').onpointermove = null; settle(); };
-};
-/** Fuera del recorte se gira la foto, alrededor del centro del recorte. */
-$('r-stage').addEventListener('pointerdown', (down) => {
-  if (!cropping || $('r-crop').hidden || down.button > 0 || down.target.closest('#r-crop')) return; // sin el marco a la vista, aún no
-  down.preventDefault();
-  const b = $('r-crop').getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2, input = $('r-angle');
-  const at = (e) => Math.atan2(e.clientY - cy, e.clientX - cx);
-  let last = at(down), angle = edit.angle ?? 0;
-  $('r-stage').classList.add('turning');
-  follow((e) => {
-    const now = at(e);
-    let by = now - last;
-    if (by > Math.PI) by -= 2 * Math.PI; else if (by < -Math.PI) by += 2 * Math.PI;
-    last = now; angle += by * 180 / Math.PI;
-    input.value = clamp(angle, Number(input.min), Number(input.max));
-    input.dispatchEvent(new Event('input'));
-  }, () => { $('r-stage').classList.remove('turning'); settle(); });
-});
-$('r-crop').onkeydown = (e) => {
-  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-  if (!d || !edit.crop) return;
-  e.preventDefault();
-  const c = edit.crop;
-  edit.crop = { ...c, x: clamp(c.x + d[0] / 100, 0, 1 - c.w), y: clamp(c.y + d[1] / 100, 0, 1 - c.h) };
-  refresh(); settle();
-};
 $('r-crop-toggle').onclick = () => setCropping(true);
 $('r-heal').onclick = () => { masks.select(null); picking(false); setCropping(false); spots.open(true); sync(); };
 $('r-tune').onclick = $('r-crop-done').onclick = () => setCropping(false);
 $('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('retouch').classList.toggle('clean')); refresh(); };
-$('r-ratio').onchange = () => { const r = ratio(); if (r) edit.crop = centeredCrop(r); setCropping(true); settle(); };
 for (const [id, move] of [['r-turn', turned], ['r-flip', flipped]]) $(id).onclick = () => { edit = move(edit); sync(); settle(); };
-$('r-reset').onclick = () => { edit = {}; masks.select(null); $('r-ratio').value = ''; setCropping(false); settle(); };
+$('r-reset').onclick = () => { edit = {}; masks.select(null); setCropping(false); settle(); };
 /** Lo guardado es una copia: los controles cambian `edit` sin crear otro, y lo que se toque mientras se guarda sigue pendiente. */
 async function keep() {
   const now = snapshot(edit);
@@ -405,7 +364,7 @@ $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
 const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
-$('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else leave(); };
+$('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else if (!framing.rest()) leave(); };
 $('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = []; flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); spread.clear(); turn++; };
 addEventListener('resize', refresh);
 
@@ -473,7 +432,7 @@ export async function openRetouch({ id, name, url, current, save, find: ask, go:
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
   $('r-status').textContent = tr('Cargando…');
-  $('r-ratio').value = '';
+  framing.begin();
   if (!$('retouch').open) {
     docked = inside;
     $('retouch').classList.toggle('docked', docked);

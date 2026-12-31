@@ -140,10 +140,6 @@ export function dragSide(c, side, px, py, ratio) {
   const other = size * k, from = clamp(mid - other / 2, 0, 1 - other), own = back ? fixed - size : fixed;
   return wide ? { x: own, y: from, w: size, h: other } : { x: from, y: own, w: other, h: size };
 }
-export function centeredCrop(ratio) {
-  const w = Math.min(1, ratio), h = w / ratio;
-  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
-}
 /** El recorte acompaña a la foto al girarla 90° a la derecha. */
 export const turnCrop = (c) => c && { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w };
 /** Gira 90° a la derecha lo que se ve, con su recorte y su perspectiva. */

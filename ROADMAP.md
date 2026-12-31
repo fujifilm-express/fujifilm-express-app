@@ -24,6 +24,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 18 | **Cambiar simulación, igual de compacto** | Los ajustes de la cámara en una línea, con valores escritos a mano y lo que cambia respecto a la toma a la vista |
 | 19 | **Color sobre la foto** | Pulsar un color y arrastrar para cambiar su saturación o su luz, y avisos de zonas quemadas o negras en el histograma |
 | 20 | **Un retoque para varias fotos** | Marcar fotos en la tira y aplicarles lo que se está haciendo, con copiar y pegar, sin volver a la Biblioteca |
+| 21 | **Recorte más preciso** | Proporciones a un clic, de pie o tumbadas, nivelar trazando el horizonte y quitar solo el recorte |
 
 ## Con la cámara, más adelante
 
