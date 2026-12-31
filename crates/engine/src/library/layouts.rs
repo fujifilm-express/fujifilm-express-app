@@ -233,7 +233,7 @@ impl Library {
                     .to_owned()
             };
             let jpeg = self
-                .picture(id)
+                .picture(id, true)
                 .and_then(|(file, _)| exif::read_jpeg(&file))
                 .map_err(|e| Error::new(format!("{}: {e}", name())))?;
             let photo = self

@@ -47,6 +47,22 @@ pub fn show(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
+/// Windows escribe las rutas de red reales como `\\?\UNC\NAS\Fotos`. Si es corta, vale `\\NAS\Fotos`, que entienden todos los programas.
+fn plain(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\UNC\")) {
+        Some(rest) if rest.len() < 240 => PathBuf::from(format!(r"\\{rest}")),
+        _ => p,
+    }
+}
+/// La ruta real de algo que existe: sin enlaces ni letras de unidades de red.
+pub fn real(p: &Path) -> std::io::Result<PathBuf> {
+    dunce::canonicalize(p).map(plain)
+}
+/// Si dos rutas llevan al mismo archivo.
+pub fn same(a: &Path, b: &Path) -> bool {
+    matches!((real(a), real(b)), (Ok(a), Ok(b)) if lower(&a) == lower(&b))
+}
+
 pub fn require_folder(input: &str, label: &str) -> Result<PathBuf> {
     if input.trim().is_empty() {
         return err(format!("Indica {label}"));
@@ -65,7 +81,7 @@ pub fn require_folder(input: &str, label: &str) -> Result<PathBuf> {
     if !m.is_dir() {
         return err(format!("No es una carpeta: {input}"));
     }
-    Ok(dunce::canonicalize(p)?)
+    Ok(real(&p)?)
 }
 
 #[cfg(windows)]
@@ -301,8 +317,8 @@ pub fn lower(p: &Path) -> PathBuf {
 /// Si `p` está dentro de `root`, su ruta escrita a partir de `root`. Compara las carpetas reales: en Windows una
 /// misma ruta se puede escribir con otras mayúsculas o con nombres cortos.
 pub fn within(p: &Path, root: &Path) -> Option<PathBuf> {
-    let real = |x: &Path| dunce::canonicalize(x).unwrap_or_else(|_| x.into());
-    let (p, r) = (real(p), real(root));
+    let known = |x: &Path| real(x).unwrap_or_else(|_| x.into());
+    let (p, r) = (known(p), known(root));
     lower(&p).starts_with(lower(&r)).then(|| {
         root.components()
             .chain(p.components().skip(r.components().count()))
@@ -328,4 +344,18 @@ pub fn data_folder(base: &Path) -> PathBuf {
         }
     }
     old
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_paths_are_written_plainly() {
+        let to = |p: &str| show(&plain(p.into()));
+        assert_eq!(to(r"\\?\UNC\NAS\Fotos\2025"), r"\\NAS\Fotos\2025");
+        assert_eq!(to(r"C:\Fotos"), r"C:\Fotos");
+        let long = format!(r"\\?\UNC\NAS\{}", "a".repeat(300));
+        assert_eq!(to(&long), long);
+    }
 }

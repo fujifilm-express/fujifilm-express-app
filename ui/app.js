@@ -55,15 +55,22 @@ function ready() {
   setTimeout(() => splash.remove(), 250);
 }
 async function openFolder(path) {
-  const { root } = await api('/api/scan', { path });
+  // Lo que ya se conoce sale sin esperar al disco, que puede ser de red o no estar.
+  const before = state.root, blank = !state.photos.length;
+  if (blank) { state.root = path; await load(); say(tr('Buscando fotos…')); }
+  const { root, away } = await api('/api/scan', { path }).catch(async (e) => {
+    if (blank) { state.root = before; await load(); }
+    throw e;
+  });
   state.root = root;
+  state.away = away;
+  $('away').hidden = !away;
   $('folder').lastChild.textContent = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
   $('folder').title = root;
   state.recipe = state.version = state.album = state.tag = state.recent = null;
-  state.scanning = true;
   localStorage.setItem('folder', path);
-  // Al abrir la app se enseña lo que ya se conoce mientras se busca lo nuevo.
-  if (!state.photos.length) await load();
+  if (away) { say(''); return load(); }
+  state.scanning = true;
   let s, lastLoad = Date.now();
   do {
     await new Promise((r) => setTimeout(r, 400));
@@ -559,6 +566,7 @@ function clearFilters() {
   $('f-warn').checked = false;
   state.recipe = state.version = state.album = state.tag = null;
 }
+$('away-retry').onclick = guard(async () => { $('away-retry').disabled = true; try { await openFolder(state.root); } finally { $('away-retry').disabled = false; } });
 $('clear').onclick = () => { clearFilters(); render(); };
 $('close').onclick = () => $('loupe').close();
 $('loupe').onclose = () => {

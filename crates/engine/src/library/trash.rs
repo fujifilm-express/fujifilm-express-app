@@ -64,6 +64,12 @@ impl Library {
                 for l in used.query_map([id], |r| r.get::<_, i64>(0))? {
                     layouts.insert(l?);
                 }
+                let files = files(&stem, known);
+                if files.is_empty() && !Path::new(&stem).parent().is_some_and(Path::is_dir) {
+                    return err(
+                        "No encuentro la carpeta de esas fotos. Conecta su disco para poder borrarlas",
+                    );
+                }
                 photos.push(Doomed {
                     id: id.into(),
                     name: Path::new(&stem)
@@ -71,7 +77,7 @@ impl Library {
                         .unwrap_or_default()
                         .to_string_lossy()
                         .into(),
-                    files: files(&stem, known),
+                    files,
                 });
             }
         }

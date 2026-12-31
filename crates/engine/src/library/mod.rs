@@ -101,7 +101,7 @@ impl Library {
     }
     pub fn status(&self) -> Value {
         let s = self.scan_state();
-        json!({ "running": s.running, "total": s.total, "done": s.done, "errors": s.errors, "root": s.root.as_deref().map(paths::show) })
+        json!({ "running": s.running, "total": s.total, "done": s.done, "errors": s.errors, "root": s.root.as_deref().map(paths::show), "away": s.away })
     }
 
     pub fn rate(&self, b: &Value) -> Result<Value> {
@@ -176,7 +176,8 @@ impl Library {
     }
     /// De dónde sale la imagen de una foto y qué la identifica. Con RAF y JPEG manda el JPEG, que es el acabado
     /// y tiene toda la resolución; el que va dentro del RAF es más pequeño.
-    fn picture(&self, id: &str) -> Result<(PathBuf, String)> {
+    /// Con `look` mira si el JPEG sigue ahí: si lo han borrado y aún no se ha vuelto a leer la carpeta, queda el RAF.
+    fn picture(&self, id: &str, look: bool) -> Result<(PathBuf, String)> {
         let (file, jpg, size, mtime, jpg_at): (String, Option<String>, i64, f64, i64) = self
             .db()
             .query_row(
@@ -186,9 +187,8 @@ impl Library {
             )
             .optional()?
             .ok_or_else(|| Error::new("Foto desconocida"))?;
-        // Si han borrado el JPEG y aún no se ha vuelto a leer la carpeta, queda el RAF.
         let (file, jpg_at) = match jpg.map(PathBuf::from) {
-            Some(j) if j.is_file() => (j, jpg_at),
+            Some(j) if !look || j.is_file() => (j, jpg_at),
             _ => (PathBuf::from(file), 0),
         };
         Ok((file, stamp(size, mtime, jpg_at)))

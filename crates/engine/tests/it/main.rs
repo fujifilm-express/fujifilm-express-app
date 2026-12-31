@@ -2,6 +2,7 @@
 //! `clippy.toml` ya permite `unwrap` en las pruebas, pero no en las funciones que las ayudan.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod away;
 mod backup;
 mod canvas;
 mod darkroom;
