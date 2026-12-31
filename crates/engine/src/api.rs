@@ -557,6 +557,8 @@ impl App {
                 ok
             }
             ("GET", "/api/camera") => self.camera().read(lib)?,
+            ("GET", "/api/camera/seen") => self.presets.compare(lib)?,
+            ("GET", "/api/camera/progress") => self.presets.progress(),
             ("POST", "/api/camera/write") => self.camera().write(lib, &b["slots"])?,
             ("POST", "/api/camera/take") => lib.take_recipes(b)?,
             ("GET", "/api/camera/backups") => self.presets.backups()?,

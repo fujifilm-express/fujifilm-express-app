@@ -16,6 +16,7 @@ use std::{
     fs,
     io::Write,
     path::PathBuf,
+    sync::atomic::{AtomicU8, Ordering},
     sync::{Mutex, TryLockError},
     thread::sleep,
     time::Duration,
@@ -412,6 +413,7 @@ fn same(prop: u16, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Info {
     pub model: String,
     pub firmware: String,
@@ -621,6 +623,10 @@ pub struct Presets {
     folder: PathBuf,
     pause: Duration,
     turn: Mutex<()>,
+    /// Lo último leído, para compararlo con el planificador sin volver a molestar a la cámara.
+    seen: Mutex<Option<(Info, Vec<Snapshot>)>>,
+    /// Posición que se está leyendo; 0 si ninguna.
+    at: AtomicU8,
 }
 /// Ajuste de la biblioteca: la app ya ha escrito bien una posición con este firmware.
 const PROVEN: &str = "camera-proven";
@@ -633,6 +639,8 @@ impl Presets {
             folder,
             pause,
             turn: Mutex::default(),
+            seen: Mutex::default(),
+            at: AtomicU8::new(0),
         }
     }
     pub fn busy(&self) -> bool {
@@ -660,8 +668,28 @@ impl Presets {
     /// Lo que hay en la cámara junto a lo planificado. No cambia ningún ajuste.
     pub fn read(&self, lib: &Library) -> Result<Value> {
         let _turn = lock(&self.turn);
+        *lock(&self.seen) = None;
         let mut s = self.session()?;
-        let now = s.read_all()?;
+        let now = (1..=7)
+            .map(|n| {
+                self.at.store(n, Ordering::Relaxed);
+                s.read(n)
+            })
+            .collect::<Result<Vec<_>>>();
+        self.at.store(0, Ordering::Relaxed);
+        *lock(&self.seen) = Some((s.info.clone(), now?));
+        self.compare(lib)
+    }
+    /// Por qué posición va la lectura; 0 si no se está leyendo.
+    pub fn progress(&self) -> Value {
+        json!({ "slot": self.at.load(Ordering::Relaxed) })
+    }
+    /// Lo último leído junto a lo planificado ahora, sin hablar con la cámara. Nulo si aún no se ha leído.
+    pub fn compare(&self, lib: &Library) -> Result<Value> {
+        let seen = lock(&self.seen);
+        let Some((info, now)) = &*seen else {
+            return Ok(Value::Null);
+        };
         let plan = planned(lib)?;
         let names = lib.recipe_names()?;
         let slots: Vec<Value> = now
@@ -687,8 +715,8 @@ impl Presets {
             })
             .collect();
         Ok(json!({
-            "model": s.info.model, "firmware": s.info.firmware, "refusal": Self::refusal(&s.info),
-            "first": lib.setting(PROVEN)?.as_deref() != Some(&s.info.firmware), "slots": slots,
+            "model": info.model, "firmware": info.firmware, "refusal": Self::refusal(info),
+            "first": lib.setting(PROVEN)?.as_deref() != Some(&info.firmware), "slots": slots,
             "names": names.iter().map(|n| &n.1).collect::<Vec<_>>()
         }))
     }
@@ -702,7 +730,7 @@ impl Presets {
             let p = plan
                 .iter()
                 .find(|p| p.slot == *n)
-                .ok_or_else(|| Error::new(format!("C{n} está vacía en el planificador")))?;
+                .ok_or_else(|| Error::new(format!("C{n} está vacía en la tabla")))?;
             let w = p
                 .writes
                 .as_ref()
@@ -716,6 +744,7 @@ impl Presets {
         if jobs.len() > 1 && lib.setting(PROVEN)?.as_deref() != Some(&s.info.firmware) {
             return err("La primera vez escribe una sola posición y compruébala en la cámara");
         }
+        *lock(&self.seen) = None; // lo que hay en la cámara va a cambiar
         let before = s.read_all()?;
         let old = |n: u8| &before[n as usize - 1];
         for (n, _, w) in &jobs {
@@ -834,6 +863,7 @@ impl Presets {
         if model != s.info.model {
             return err("Esa copia es de otra cámara");
         }
+        *lock(&self.seen) = None;
         let now = s.read_all()?;
         let changed: Vec<&Snapshot> = old
             .iter()

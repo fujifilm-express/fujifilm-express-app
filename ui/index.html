@@ -88,27 +88,24 @@
   <div class="carry none"><strong>Ninguna foto elegida</strong><button type="button" id="r-pick-photos">Elegir fotos</button></div>
 </div>
 <section id="cam" hidden>
-  <nav id="cam-nav" aria-label="Cámara"><button data-pane="book">Recetas</button><button id="plan" data-pane="planner">C1–C7</button><button id="k-open" data-pane="camera">Recetas por USB</button><button id="w-open" data-pane="xraw">X RAW Studio</button></nav>
+  <nav id="cam-nav" aria-label="Cámara"><button data-pane="book">Recetas</button><button id="plan" data-pane="planner">C1–C7</button><button id="w-open" data-pane="xraw">X RAW Studio</button></nav>
 <div id="book" class="pane page" hidden>
   <div class="bar"><h2>Recetas</h2><button id="from-camera">Traer de la cámara</button><button id="new" class="main" data-icon="plus">Nueva</button></div>
   <div id="cards"></div>
 </div>
 <div id="planner" class="pane page" hidden>
-  <div class="bar"><h2>C1–C7</h2><span id="p-status" role="status"></span>
-    <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="p-camera">Escribir en la cámara</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button></div>
+  <div class="bar"><h2>C1–C7</h2><span id="p-status" role="status"></span><span id="k-status" role="status"></span>
+    <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="k-read" class="main" data-icon="camera">Leer cámara</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button></div>
   <div class="sheet"><table id="p-table"></table></div>
   <ul id="p-notes"></ul>
-  <details class="help"><summary>Copiarlas a mano</summary><p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p></details>
-</div>
-<div id="camera" class="pane page" hidden>
-  <div class="bar"><h2 id="k-title">Recetas de la cámara</h2><span id="k-status" role="status"></span>
-    <button id="k-read">Leer cámara</button></div>
-  <p class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
+  <div id="camera">
+  <p id="k-how" class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
   <p id="k-note" class="warn" role="alert"></p>
   <div id="k-found" hidden>
+    <h2 id="k-title"></h2>
     <form id="k-take-form" class="block"><h2>Traer al ordenador</h2>
       <div class="sheet"><table id="k-in"></table></div>
-      <label class="check"><input type="checkbox" id="k-plan"> Ponerlas también en el planificador</label>
+      <label class="check"><input type="checkbox" id="k-plan"> Ponerlas también en la tabla</label>
       <button id="k-take" class="main">Traer</button></form>
     <form id="k-form" class="block"><h2>Escribir lo planificado</h2>
       <p class="how">Antes se guarda una copia de C1–C7. No desconectes la cámara mientras escribe. <span id="k-first">La primera vez solo se escribe una posición: elige una que no uses.</span></p>
@@ -116,9 +113,11 @@
       <div class="sheet"><table id="k-table"></table></div>
       <button id="k-write" class="main">Escribir</button></form>
   </div>
-  <section id="k-old" class="block"><h2>Volver a una copia</h2>
+  <details id="k-old" class="help"><summary>Volver a una copia de la cámara</summary>
     <p class="how">Devuelve las posiciones que hayan cambiado desde entonces.</p>
-    <div class="row"><select id="k-backup" aria-label="Copia de la cámara"></select><button id="k-restore">Restaurar</button></div></section>
+    <div class="row"><select id="k-backup" aria-label="Copia de la cámara"></select><button id="k-restore">Restaurar</button></div></details>
+</div>
+  <details class="help"><summary>Copiarlas a mano</summary><p class="how">En la cámara: Ajuste de calidad de imagen → Editar/guardar ajuste personalizado → elige la posición → Editar. Las filas siguen el orden de ese menú.</p></details>
 </div>
 <div id="xraw" class="pane page" hidden>
   <div class="bar"><h2>X RAW Studio</h2></div>

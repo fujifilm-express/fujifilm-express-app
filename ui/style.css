@@ -119,7 +119,8 @@ main{flex:1;display:flex;min-height:0}
 .day{display:grid;grid-template-columns:var(--check) 1fr auto;align-items:center;gap:var(--s1) var(--s3);margin:0;padding:var(--s2) 0;border-bottom:1px solid var(--line);color:var(--text);font-size:var(--f3);cursor:pointer}.day .dim{grid-column:2/-1;font-size:var(--f2)}.day .dim:empty{display:none}
 .sheet{overflow-x:auto}#p-table{min-width:1040px;table-layout:fixed}#p-table thead th{font-size:var(--f4)}#p-table thead select{width:100%;margin-top:5px;font-size:var(--f3);font-weight:400}#p-table thead .name{margin-top:5px}
 #p-notes{color:var(--warn);padding-left:18px}
-#k-table,#k-in{min-width:640px}#camera .block{max-width:1100px}#camera :is(th,td):first-child{width:80px}#camera td .check{margin:0}#k-in .title{width:100%}#camera .sheet{margin-bottom:var(--s3)}
+#k-table,#k-in{min-width:640px}#camera .block{max-width:1100px}#k-title{margin:var(--s5) 0 var(--s3)}
+@media (min-width:1900px){#k-found{display:grid;grid-template-columns:repeat(2,minmax(0,1100px));gap:0 var(--s4);align-items:start}#k-found[hidden]{display:none}#k-title{grid-column:1/-1}}#camera :is(th,td):first-child{width:80px}#camera td .check{margin:0}#k-in .title{width:100%}#camera .sheet{margin-bottom:var(--s3)}
 #w-setup{border-color:var(--warn)}#w-setup ol{margin:var(--s2) 0 var(--s3);padding-left:20px}#w-message{white-space:pre-line}
 #w-recipes{max-width:760px;max-height:44vh;margin:var(--s3) 0;overflow:auto}#w-recipes label{display:grid;grid-template-columns:var(--check) 1fr auto;align-items:center;gap:var(--s3);margin:0;padding:var(--s2) 0;border-bottom:1px solid var(--line);color:var(--text);font-size:var(--f3);cursor:pointer}
 
@@ -166,7 +167,7 @@ body[data-tab=layouts]:has(#y-editor:not([hidden]))>header{display:none}
 @media print{
   @page{size:A4 landscape;margin:10mm}
   :root{color-scheme:light;--bg:#fff;--text:#000;--dim:#444;--line:#999}
-  body>header,body>main,#cam-nav,.bar button,.help,#p-status,#p-notes,#p-table thead select{display:none!important}
+  body>header,body>main,#cam-nav,.bar button,.help,#camera,#p-status,#k-status,#p-notes,#p-table thead select{display:none!important}
   body{height:auto}#cam,#planner{display:block;padding:0;overflow:visible}.sheet{overflow:visible}#p-table{min-width:0;font-size:var(--f1)}
 }
 
