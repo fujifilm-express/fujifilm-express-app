@@ -16,7 +16,7 @@ The app tells you about new versions and updates itself when you ask it to. When
 
 The executable has no Windows signature: if Windows warns about an “unknown publisher”, choose **More info → Run anyway**.
 
-**Linux:** the `.deb` (Debian 12, Ubuntu 22.04 or later), the `.rpm` (Fedora) or the `.tar.gz`, for `x64` and `arm64`. **macOS (in testing):** the `.dmg`, for Apple silicon and Intel, from macOS 13 with Safari 17 or later. It isn't signed by Apple: the first time, go to **Settings → Privacy & Security → Open Anyway**. On both, the camera by cable doesn't work yet: import from the card.
+**Linux:** the `.deb` (Debian 12, Ubuntu 22.04 or later), the `.rpm` (Fedora) or the `.tar.gz`, for `x64` and `arm64`. **macOS (in testing):** the `.dmg`, for Apple silicon and Intel, from macOS 13 with Safari 17 or later. It isn't signed by Apple: the first time, go to **Settings → Privacy & Security → Open Anyway**. On both, the camera by cable is also in testing. With the `.tar.gz`, first copy `lib/udev/rules.d/70-fujifilm-express.rules` to `/etc/udev/rules.d` and plug the camera in again.
 
 The app is in English and Spanish. It follows the system language, and you can change it in the version button; on the phone, in **Filters**.
 

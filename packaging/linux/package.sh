@@ -42,6 +42,7 @@ TREE="$WORK/tree"
 install -Dm755 "$BIN" "$TREE/bin/$ID"
 install -Dm644 packaging/linux/$ID.desktop "$TREE/share/applications/$ID.desktop"
 install -Dm644 assets/app-icon/icon.svg "$TREE/share/icons/hicolor/scalable/apps/$ID.svg"
+install -Dm644 packaging/linux/70-$ID.rules "$TREE/lib/udev/rules.d/70-$ID.rules"
 install -Dm644 README.md "$TREE/share/doc/$ID/README.md"
 
 # La glibc más nueva que pide. MAX_GLIBC, que pone la release, corta si dejaría fuera a sistemas que se prometen.
@@ -63,7 +64,7 @@ Architecture: $DEB_ARCH
 Maintainer: Fujifilm Express <fujifilm-express@users.noreply.github.com>
 Installed-Size: $(du -sk "$DEB/usr" | cut -f1)
 Depends: libc6 (>= $GLIBC), libgtk-3-0 | libgtk-3-0t64, libwebkit2gtk-4.1-0 (>= 2.42)
-Recommends: curl, xdg-utils
+Recommends: curl, libglib2.0-bin, xdg-utils
 Section: graphics
 Priority: optional
 Homepage: $HOMEPAGE
@@ -97,6 +98,7 @@ cp -r $TREE %{buildroot}/usr
 /usr/share/applications/$ID.desktop
 /usr/share/icons/hicolor/scalable/apps/$ID.svg
 /usr/share/doc/$ID
+/usr/lib/udev/rules.d/70-$ID.rules
 SPEC
   rpmbuild --define "_topdir $RPM" --target "$(uname -m)" -bb "$RPM/$ID.spec" >/dev/null
   cp "$RPM/RPMS/$(uname -m)/"*.rpm "$DIST/$NAME.rpm"

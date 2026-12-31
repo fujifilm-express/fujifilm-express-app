@@ -34,11 +34,12 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 12. Ni datos personales ni rutas de nadie en el código, las pruebas o los registros.
 13. Hasta la 0.6 la app se llamaba Fuji Companion. Conservan ese nombre, y no se pueden cambiar sin más, el `identifier` de Tauri (de él cuelgan las preferencias de la interfaz) y el comentario de la firma, el único que aceptan las versiones hasta la 0.31.0. Las 0.4 a 0.6 ya no se actualizan solas: hay que instalar a mano.
 14. En la cámara solo escriben `presets.rs` y `darkroom.rs`. `presets.rs` cambia C1–C7, con el modelo y el firmware de su lista, después de guardar una copia y releyendo cada posición. Un firmware nuevo se añade cuando alguien lo haya comprobado con una cámara real. Los códigos salen de FujiKit (MIT); no se copia código de proyectos con otra licencia. `darkroom.rs` revela un RAF en su memoria: solo cambia ajustes de un perfil que coincide con la foto, borra únicamente el resultado que ha creado y, si algo no cuadra, para y lo cuenta.
+15. **Todo lo nuevo es para Windows, Linux y macOS.** Se diseña para los tres desde el principio y se comprueba en los tres. Si algo aún no puede estar en uno, no se enseña ahí, se cuenta al usuario y se apunta en `ROADMAP.md`.
 
 ## Sistemas
 
-- **En el motor**, lo que cambia fuera de Windows (papelera, tarjetas, idioma, suspensión) está en `desktop.rs`, y se usa siempre a través de `paths.rs`.
-- **En la interfaz**, lo que no existe en todos los sistemas lleva `data-only="windows macos"`. La cámara por cable solo funciona en Windows.
+- **En el motor**, lo que cambia fuera de Windows (papelera, tarjetas, idioma, suspensión) está en `desktop.rs`, y se usa siempre a través de `paths.rs`. La cámara por cable es `wpd.rs` en Windows, y `ptp.rs` (lo que se dicen) con `usb.rs` (el cable) en los demás.
+- **En la interfaz**, lo que no existe en todos los sistemas lleva `data-only="windows macos"`.
 - **La barra de la ventana** es de la app en Windows y Linux. En macOS quedan los botones del sistema, a la izquierda, y `.framed.mac` les deja sitio.
 - Los textos hablan del sistema o de la papelera, no de Windows, salvo que algo solo pase ahí.
 

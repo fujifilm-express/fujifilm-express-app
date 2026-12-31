@@ -26,7 +26,7 @@ En la misma página, según tu sistema (`x64` o `arm64`):
 
 Abre el `.dmg` y arrastra la app a Aplicaciones. Vale para Apple silicon e Intel, desde macOS 13 con Safari 17 o posterior. No lleva firma de Apple: la primera vez, ve a **Ajustes → Privacidad y seguridad → Abrir igualmente**.
 
-En Linux y macOS todavía no funciona la cámara por cable: ni importar, ni leer o escribir C1–C7, ni cambiar la simulación. Las fotos se importan desde la tarjeta. La app avisa de las versiones nuevas, pero se instalan a mano.
+La cámara por cable también funciona en Linux y macOS, **en pruebas**. Si el sistema la está usando (Fotos, Captura de Imagen o el explorador de archivos), la app le pide que la suelte. Con el `.tar.gz` de Linux hay que copiar antes `lib/udev/rules.d/70-fujifilm-express.rules` a `/etc/udev/rules.d` y volver a conectarla. En los dos, la app avisa de las versiones nuevas, pero se instalan a mano.
 
 ### Tus datos
 
