@@ -64,8 +64,7 @@ async function findCards() {
   }));
   if (!cards.length) {
     const none = el('div', 'nothing');
-    const cable = (document.documentElement.dataset.system ?? 'windows') === 'windows';
-    none.append(icon(cable ? 'camera' : 'card'), el('strong', '', cable ? tr('Conecta la cámara o una tarjeta') : tr('Conecta la tarjeta')), el('span', '', cable ? tr('La cámara, encendida y en modo USB CARD READER.') : tr('Ponla en el lector del ordenador.')));
+    none.append(icon('camera'), el('strong', '', tr('Conecta la cámara o una tarjeta')), el('span', '', tr('La cámara, encendida y en modo USB CARD READER.')));
     $('i-cards').append(none);
   }
   able();

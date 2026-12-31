@@ -30,14 +30,14 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 24 | **La Biblioteca por fechas** | Año, mes y día a la izquierda, con los filtros y sus fotos debajo, como en Capture One |
 | 25 | **Doble exposición más rápida** | La segunda foto se elige entre las que estás retocando o, en la Biblioteca, por día, puntuación y álbum |
 | 26 | **Calendario más vistoso** | Días más grandes, años a un clic y, al pasar el ratón por un día, sus fotos |
-| 27 | **Linux y Mac** | La misma app en Linux y, en pruebas, en Mac. De momento, sin la cámara por cable |
+| 27 | **Linux y Mac** | La misma app en Linux y, en pruebas, en Mac. También la cámara por cable, en pruebas |
 
 ## Linux y Mac, más adelante
 
 | Idea | Qué trae | Estado |
 |---|---|---|
 | **Fotos de Apple** | Ver y retocar las fotos de la app Fotos sin copiarlas a otro sitio, y devolver lo exportado a un álbum | Necesita un Mac |
-| **Cámara por cable** | Importar, C1–C7 y cambiar la simulación, como en Windows. Primero Linux | Por investigar |
+| **Cámara por cable** | Importar, C1–C7 y cambiar la simulación, como en Windows | Hecho; falta probarlo con una cámara real |
 
 ## Con la cámara, más adelante
 

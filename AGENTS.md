@@ -38,8 +38,8 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 
 ## Sistemas
 
-- **En el motor**, lo que cambia fuera de Windows (papelera, tarjetas, idioma, suspensión) está en `desktop.rs`, y se usa siempre a través de `paths.rs`.
-- **En la interfaz**, lo que no existe en todos los sistemas lleva `data-only="windows macos"`. La cámara por cable solo funciona en Windows.
+- **En el motor**, lo que cambia fuera de Windows (papelera, tarjetas, idioma, suspensión) está en `desktop.rs`, y se usa siempre a través de `paths.rs`. La cámara por cable es `wpd.rs` en Windows, y `ptp.rs` (lo que se dicen) con `usb.rs` (el cable) en los demás.
+- **En la interfaz**, lo que no existe en todos los sistemas lleva `data-only="windows macos"`.
 - **La barra de la ventana** es de la app en Windows y Linux. En macOS quedan los botones del sistema, a la izquierda, y `.framed.mac` les deja sitio.
 - Los textos hablan del sistema o de la papelera, no de Windows, salvo que algo solo pase ahí.
 

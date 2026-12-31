@@ -1,0 +1,2 @@
+# Deja que quien ha iniciado sesión en el equipo hable con una cámara Fujifilm conectada por USB.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="04cb", TAG+="uaccess"

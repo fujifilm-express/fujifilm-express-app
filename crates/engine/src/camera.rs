@@ -1,4 +1,5 @@
-//! Cámara conectada por cable en modo «USB CARD READER». Windows la ofrece como dispositivo portátil, sin letra de unidad.
+//! Cámara conectada por cable en modo «USB CARD READER». No aparece como un disco: en Windows es un
+//! dispositivo portátil (`wpd.rs`) y en Linux y macOS se le habla directamente (`usb.rs` y `ptp.rs`).
 //! Se abre solo para leer.
 use crate::{error::Result, exif};
 use chrono::{NaiveDate, NaiveDateTime, TimeDelta};
@@ -27,15 +28,15 @@ pub trait Cameras: Send + Sync {
     fn connect(&self, id: &str) -> Result<Box<dyn Device>>;
 }
 
-/// Las cámaras que ve Windows.
+/// Las cámaras conectadas por cable.
 pub struct System;
 #[cfg(not(windows))]
 impl Cameras for System {
     fn list(&self) -> Vec<(String, String)> {
-        Vec::new()
+        crate::usb::list().unwrap_or_default()
     }
-    fn connect(&self, _: &str) -> Result<Box<dyn Device>> {
-        crate::error::err("La cámara por cable solo funciona, por ahora, en Windows")
+    fn connect(&self, id: &str) -> Result<Box<dyn Device>> {
+        crate::usb::connect(id)
     }
 }
 #[cfg(windows)]

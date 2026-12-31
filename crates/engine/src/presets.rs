@@ -30,7 +30,7 @@ pub trait Port: Send + Sync {
     /// La primera cámara Fujifilm conectada, si hay alguna.
     fn open(&self) -> Result<Option<Box<dyn Link>>>;
 }
-/// Las cámaras que ve Windows.
+/// Las cámaras conectadas por cable.
 pub struct System;
 impl Port for System {
     #[cfg(windows)]
@@ -39,7 +39,7 @@ impl Port for System {
     }
     #[cfg(not(windows))]
     fn open(&self) -> Result<Option<Box<dyn Link>>> {
-        err("La cámara por cable solo funciona, por ahora, en Windows")
+        crate::usb::link()
     }
 }
 
@@ -231,7 +231,7 @@ pub(crate) fn ptp_text(s: &str) -> Vec<u8> {
     out.extend(units.iter().flat_map(|u| u.to_le_bytes()));
     out
 }
-fn read_text(b: &[u8]) -> String {
+pub(crate) fn read_text(b: &[u8]) -> String {
     let units: Vec<u16> = b
         .get(1..)
         .unwrap_or(&[])

@@ -23,6 +23,8 @@ mod mix;
 pub mod mobile;
 pub mod paths;
 pub mod presets;
+#[cfg(not(windows))]
+mod ptp;
 pub mod recipe;
 pub mod rgb;
 pub mod segment;
@@ -30,6 +32,8 @@ mod soft;
 pub mod text;
 pub mod tone_curve;
 pub mod update;
+#[cfg(not(windows))]
+mod usb;
 pub mod util;
 #[cfg(windows)]
 mod wpd;

@@ -83,17 +83,16 @@
 <section id="cam" hidden>
   <nav id="cam-nav" aria-label="Cámara"><button data-pane="book">Recetas</button><button id="plan" data-pane="planner">C1–C7</button><button id="w-open" data-pane="xraw" data-only="windows macos">X RAW Studio</button></nav>
 <div id="book" class="pane page" hidden>
-  <div class="bar"><h2>Recetas</h2><button id="from-camera" data-only="windows">Traer de la cámara</button><button id="new" class="main" data-icon="plus">Nueva</button></div>
+  <div class="bar"><h2>Recetas</h2><button id="from-camera">Traer de la cámara</button><button id="new" class="main" data-icon="plus">Nueva</button></div>
   <div id="cards"></div>
 </div>
 <div id="planner" class="pane page" hidden>
   <div class="bar"><h2>C1–C7</h2><span id="p-status" role="status"></span><span id="k-status" role="status"></span>
-    <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="k-read" data-only="windows" class="main" data-icon="camera">Leer cámara</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button></div>
+    <button id="p-fill" title="Con las recetas que más usas">Rellenar huecos</button><button id="k-read" class="main" data-icon="camera">Leer cámara</button><button id="p-copy" data-icon="copy" aria-label="Copiar como texto"></button><button id="p-print" data-icon="print" aria-label="Imprimir o guardar en PDF"></button></div>
   <div class="sheet"><table id="p-table"></table></div>
   <ul id="p-notes"></ul>
   <div id="camera">
-  <p class="how" data-only="linux macos">La cámara por cable solo funciona, por ahora, en Windows.</p>
-  <p id="k-how" class="how" data-only="windows">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
+  <p id="k-how" class="how">Pon la cámara en modo <b>USB RAW CONV./BACKUP RESTORE</b>, conéctala y cierra X RAW Studio. Leer no cambia nada.</p>
   <p id="k-note" class="warn" role="alert"></p>
   <div id="k-found" hidden>
     <h2 id="k-title"></h2>
@@ -107,7 +106,7 @@
       <div class="sheet"><table id="k-table"></table></div>
       <button id="k-write" class="main">Escribir</button></form>
   </div>
-  <details id="k-old" class="help" data-only="windows"><summary>Volver a una copia de la cámara</summary>
+  <details id="k-old" class="help"><summary>Volver a una copia de la cámara</summary>
     <p class="how">Devuelve las posiciones que hayan cambiado desde entonces.</p>
     <div class="row"><select id="k-backup" aria-label="Copia de la cámara"></select><button id="k-restore">Restaurar</button></div></details>
 </div>
@@ -205,7 +204,7 @@
     <div id="l-series" class="row" hidden><span class="dim"></span><button type="button" id="l-compare" title="Verlas juntas (C)">Comparar</button><button type="button" id="l-keep" title="Descarta las demás de la serie que no tengan estrellas (Q)">Quedarme con esta</button></div>
     <label class="check"><input type="checkbox" id="l-next"> Pasar sola al puntuar</label>
     <div id="l-actions"><button id="l-retouch">Retocar</button><button id="l-mount">Montar</button><button id="l-export">Exportar</button><button id="l-more" data-icon="more" data-menu="menu-photo" aria-label="Más"></button></div>
-    <div id="menu-photo" class="menu" popover><button type="button" id="l-send" data-only="windows macos">Enviar al editor</button><button type="button" id="l-open">Abrir con otro programa</button><button type="button" id="l-canvas">Foto con marco</button><button type="button" id="l-layout">Nuevo layout</button><button type="button" id="l-text">Texto para publicar</button><button type="button" id="l-dark" data-only="windows">Cambiar simulación</button><button type="button" id="l-camera" data-only="windows macos">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button><button type="button" id="l-trash">Borrar</button></div>
+    <div id="menu-photo" class="menu" popover><button type="button" id="l-send" data-only="windows macos">Enviar al editor</button><button type="button" id="l-open">Abrir con otro programa</button><button type="button" id="l-canvas">Foto con marco</button><button type="button" id="l-layout">Nuevo layout</button><button type="button" id="l-text">Texto para publicar</button><button type="button" id="l-dark">Cambiar simulación</button><button type="button" id="l-camera" data-only="windows macos">Probar en X RAW Studio</button><button type="button" id="l-base">Nueva versión de la receta</button><button type="button" id="l-copy" hidden>Copiar retoque</button><button type="button" id="l-trash">Borrar</button></div>
     <p id="l-message" role="status"></p>
     <div id="l-albums" class="chips"></div><div id="l-tags" class="chips"></div>
     <div id="l-add"><select id="l-album" aria-label="Añadir a un álbum"></select><form id="l-tag"><input id="l-tag-name" list="tag-names" maxlength="80" aria-label="Nueva etiqueta" placeholder="Etiqueta…"></form></div>
