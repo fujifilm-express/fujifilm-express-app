@@ -1,5 +1,5 @@
 import { clamp } from './num.js';
-import { $, el, make } from './dom.js';
+import { $, el, follow, make } from './dom.js';
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
 import { needs, placing, readMap, warp } from './masks.js';
@@ -127,6 +127,7 @@ function sync() {
   for (const id of ['r-vignette', 'r-grain']) $(id).parentElement.hidden = !!masks.current();
   if (masks.current()) picking(false);
   $('r-adjust').hidden = !!cropping || spots.active(); $('r-frame').hidden = !cropping;
+  $('r-stage').classList.toggle('cropping', !!cropping);
   $('r-tune').setAttribute('aria-pressed', !cropping && !spots.active()); $('r-crop-toggle').setAttribute('aria-pressed', !!cropping);
   changed();
   refresh();
@@ -281,6 +282,23 @@ $('r-crop').onpointerdown = (down) => {
   };
   $('r-crop').onpointerup = $('r-crop').onpointercancel = () => { $('r-crop').onpointermove = null; settle(); };
 };
+/** Fuera del recorte se gira la foto, alrededor del centro del recorte. */
+$('r-stage').addEventListener('pointerdown', (down) => {
+  if (!cropping || $('r-crop').hidden || down.button > 0 || down.target.closest('#r-crop')) return; // sin el marco a la vista, aún no
+  down.preventDefault();
+  const b = $('r-crop').getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2, input = $('r-angle');
+  const at = (e) => Math.atan2(e.clientY - cy, e.clientX - cx);
+  let last = at(down), angle = edit.angle ?? 0;
+  $('r-stage').classList.add('turning');
+  follow((e) => {
+    const now = at(e);
+    let by = now - last;
+    if (by > Math.PI) by -= 2 * Math.PI; else if (by < -Math.PI) by += 2 * Math.PI;
+    last = now; angle += by * 180 / Math.PI;
+    input.value = clamp(angle, Number(input.min), Number(input.max));
+    input.dispatchEvent(new Event('input'));
+  }, () => { $('r-stage').classList.remove('turning'); settle(); });
+});
 $('r-crop').onkeydown = (e) => {
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!d || !edit.crop) return;

@@ -18,6 +18,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 12 | **Capas de objeto** | Señalar una rueda o una lata con un clic o un recuadro y ajustar solo eso |
 | 13 | **Texto para publicar** | La receta y los datos de la toma, escritos y listos para pegar en Instagram, también desde el móvil |
 | 14 | **Máscaras más finas** | Dibujarlas arrastrando sobre la foto, pincel con fuerza, tiradores que no estorban y valores escritos a mano |
+| 15 | **Rango de tonos** | Cada capa afecta solo a los tonos que se eligen en una barra, y el recorte se gira arrastrando por fuera |
 
 ## Con la cámara, más adelante
 

@@ -160,11 +160,10 @@ pub fn clean(input: Option<&Value>) -> Result<Vec<Value>> {
                 c.insert("amount".into(), num(a));
             }
         }
-        if let Some(r) = m.get("range").filter(|r| !r.is_null()) {
-            if !matches!(r.as_str(), Some("lights" | "mids" | "darks")) {
-                return Err(bad());
-            }
-            c.insert("range".into(), r.clone());
+        if let Some(r) = m.get("range").filter(|r| !r.is_null())
+            && let Some(r) = clean_range(r).ok_or_else(bad)?
+        {
+            c.insert("range".into(), r);
         }
         if tone.is_empty() || empty {
             continue;
@@ -373,15 +372,67 @@ fn brush(strokes: &Value, ax: f64, ay: f64, long: f64, map: Option<&Map>) -> Are
     Area::Brush { w, h, k, grid }
 }
 
-/// Cuánto entra un tono (0–255) en luces, medios o sombras.
-pub(crate) fn tone_weight(range: Option<&str>, l: f64) -> f64 {
-    let lights = || smooth((l / 255. - 0.45) / 0.35);
-    let darks = || 1. - smooth((l / 255. - 0.2) / 0.35);
-    match range {
-        Some("lights") => lights(),
-        Some("darks") => darks(),
-        Some(_) => 1. - lights().max(darks()),
-        None => 1.,
+/// Los tonos a los que afecta una capa: un nombre, como en versiones anteriores, o cuatro puntos que no se cruzan.
+/// `Some(None)` si son todos y `None` si no vale.
+fn clean_range(r: &Value) -> Option<Option<Value>> {
+    if matches!(r.as_str(), Some("lights" | "mids" | "darks")) {
+        return Some(Some(r.clone()));
+    }
+    let p = r.as_array().filter(|p| p.len() == 4)?;
+    let p: Vec<i64> = p
+        .iter()
+        .map(|v| limited(v, 0., 255., 1.).map(|v| v as i64))
+        .collect::<Option<_>>()?;
+    if !p.is_sorted() {
+        return None;
+    }
+    Some((p[1] != 0 || p[2] != 255).then(|| json!(p)))
+}
+
+/// Cuánto entra un tono (0–255) en el rango de una capa.
+pub(crate) enum Tones {
+    All,
+    /// Crece del primer punto al segundo y mengua del tercero al cuarto.
+    Points([f64; 4]),
+    /// Los medios de versiones anteriores: lo que no es ni luces ni sombras.
+    Mids,
+}
+const LIGHTS: [f64; 4] = [0.45 * 255., 0.8 * 255., 255., 255.];
+const DARKS: [f64; 4] = [0., 0., 0.2 * 255., 0.55 * 255.];
+impl Tones {
+    pub(crate) fn new(range: &Value) -> Self {
+        match range.as_str() {
+            Some("lights") => Tones::Points(LIGHTS),
+            Some("darks") => Tones::Points(DARKS),
+            Some(_) => Tones::Mids,
+            None => match range.as_array() {
+                Some(p) if p.len() == 4 => {
+                    Tones::Points(std::array::from_fn(|i| p[i].as_f64().unwrap_or(0.)))
+                }
+                _ => Tones::All,
+            },
+        }
+    }
+    pub(crate) fn weight(&self, l: f64) -> f64 {
+        let x = l.min(255.);
+        let inside = |[a, b, c, d]: [f64; 4]| {
+            let up = if b > a {
+                smooth((x - a) / (b - a))
+            } else {
+                f64::from(x >= a)
+            };
+            let down = if d > c {
+                1. - smooth((x - c) / (d - c))
+            } else {
+                f64::from(x <= c)
+            };
+            up * down
+        };
+        match self {
+            Tones::All => 1.,
+            Tones::Points(p) => inside(*p),
+            Tones::Mids => 1. - inside(LIGHTS).max(inside(DARKS)),
+        }
     }
 }
 
@@ -409,7 +460,7 @@ pub(crate) fn apply(
         if m["what"].as_str().is_some_and(|k| !maps.contains_key(k)) {
             continue;
         }
-        let (mask, range) = (Mask::new(m, bw, bh, maps), m["range"].as_str());
+        let (mask, range) = (Mask::new(m, bw, bh, maps), Tones::new(&m["range"]));
         let Some(tone) = m["tone"].as_object() else {
             continue;
         };
@@ -437,7 +488,7 @@ pub(crate) fn apply(
                     }
                     let luma = |v: [f64; 3]| 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
                     let old = p.map(f64::from);
-                    k *= amount * tone_weight(range, luma(old));
+                    k *= amount * range.weight(luma(old));
                     if let Some(full) = &full {
                         let n = (y * w + x) * 3;
                         for c in 0..3 {
@@ -491,8 +542,25 @@ mod tests {
             }
         }
         for t in f["tones"].as_array().unwrap() {
-            let got = tone_weight(t[0].as_str(), t[1].as_f64().unwrap());
+            let got = Tones::new(&t[0]).weight(t[1].as_f64().unwrap());
             assert!((got - t[2].as_f64().unwrap()).abs() < 0.002, "{t}: {got}");
+        }
+    }
+    #[test]
+    fn a_tone_range_has_four_points_in_order() {
+        assert_eq!(
+            clean_range(&json!([70, 120.4, 200, 230])),
+            Some(Some(json!([70, 120, 200, 230])))
+        );
+        assert_eq!(clean_range(&json!([0, 0, 255, 255])), Some(None));
+        assert_eq!(clean_range(&json!("mids")), Some(Some(json!("mids"))));
+        for bad in [
+            json!([9, 2, 30, 40]),
+            json!([1, 2, 3]),
+            json!("x"),
+            json!({}),
+        ] {
+            assert_eq!(clean_range(&bad), None, "{bad}");
         }
     }
     #[test]

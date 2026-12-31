@@ -6,6 +6,7 @@ import { locale, tr } from './i18n.js';
 import { icon, iconButton } from './icons.js';
 import { MAX_MASKS, MAX_ZONES, spotName } from './masks.js';
 import { fill } from './sliders.js';
+import { setupToneRange } from './tone-range.js';
 const NAMES = { linear: tr('Lineal'), radial: tr('Radial'), brush: tr('Pincel'), sky: tr('Cielo'), subject: tr('Sujeto'), object: tr('Objeto') };
 /** Las que se dibujan arrastrando, y cómo se pide. */
 const SHAPES = { linear: tr('Arrastra desde donde quieras todo el efecto hasta donde se acabe'), radial: tr('Arrastra desde el centro hacia fuera') };
@@ -152,14 +153,14 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     $('r-masks').replaceChildren(...rows.reverse(), row('photo', tr('Toda la foto'), null));
     $('r-masks').querySelectorAll('.eye')[kept]?.focus();
     $('r-layer').textContent = names.on ?? tr('Toda la foto');
-    $('r-mask').hidden = $('r-name').hidden = !m;
+    $('r-mask').hidden = $('r-layer-tools').hidden = !m;
     if (!m) return;
     const p = part();
     zones(m);
     $('r-size-row').hidden = $('r-strokes').hidden = $('r-flow-row').hidden = !paints(p);
     $('r-feather-row').hidden = p.type === 'linear';
     if (p.type === 'radial') $('r-feather').value = Math.round(p.feather * 100);
-    $('r-range').value = m.range ?? '';
+    tones.sync();
     $('r-invert').setAttribute('aria-pressed', !!p.invert);
     $('r-erase').setAttribute('aria-pressed', erase); $('r-draw').setAttribute('aria-pressed', !erase);
     $('r-amount').value = Math.round((m.amount ?? 1) * 100);
@@ -213,7 +214,8 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   $('r-feather').oninput = () => { numbers(); const m = part(); if (m.type === 'radial') { m.feather = $('r-feather').value / 100; refresh(); } else draw(true); };
   $('r-feather').onchange = settle;
   $('r-flow').oninput = numbers;
-  $('r-range').onchange = () => { const m = current(); if ($('r-range').value) m.range = $('r-range').value; else delete m.range; refresh(); settle(); };
+  // Se enseña en rojo mientras se elige, para ver qué tonos entran.
+  const tones = setupToneRange({ layer: current, change: () => { fresh = true; refresh(); }, settle });
   // Se enseña en rojo hasta tocar un control: así se ve qué lado ha quedado.
   $('r-invert').onclick = () => { const m = part(); if (m.invert) delete m.invert; else m.invert = true; fresh = true; sync(); settle(); };
   $('r-draw').onclick = () => { erase = false; panel(); draw(true); };

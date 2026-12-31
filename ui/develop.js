@@ -25,7 +25,7 @@ export const SLIDERS = [
   { key: 'mist', label: tr('Neblina'), min: 0, max: 100, step: 1, group: 'Efectos' },
   { key: 'vignette', label: tr('Viñeta'), min: -100, max: 100, step: 1, group: 'Efectos' },
   { key: 'grain', label: tr('Grano'), min: 0, max: 100, step: 1, group: 'Efectos' },
-  { key: 'angle', label: tr('Enderezar'), min: -15, max: 15, step: 0.1, group: 'Encuadre' },
+  { key: 'angle', label: tr('Enderezar'), min: -45, max: 45, step: 0.1, group: 'Encuadre' },
   { key: 'vertical', label: tr('Vertical'), min: -100, max: 100, step: 1, group: 'Encuadre' },
   { key: 'horizontal', label: tr('Horizontal'), min: -100, max: 100, step: 1, group: 'Encuadre' },
 ];
