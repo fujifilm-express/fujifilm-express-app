@@ -22,6 +22,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 16 | **Capa de tonos** | Ajustar las luces, los medios o las sombras de toda la foto sin dibujar nada, también dentro de un estilo |
 | 17 | **Panel de edición compacto** | Cada ajuste en una línea, la intensidad de cada capa en su lista y un cuentagotas para elegir los tonos en la foto |
 | 18 | **Cambiar simulación, igual de compacto** | Los ajustes de la cámara en una línea, con valores escritos a mano y lo que cambia respecto a la toma a la vista |
+| 19 | **Color sobre la foto** | Pulsar un color y arrastrar para cambiar su saturación o su luz, y avisos de zonas quemadas o negras en el histograma |
 
 ## Con la cámara, más adelante
 

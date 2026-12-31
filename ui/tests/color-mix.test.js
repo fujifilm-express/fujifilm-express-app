@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COLORS, applyMix, cleanMix, mixRail } from '../color-mix.js';
+import { COLORS, applyMix, cleanMix, familyOf, mixRail } from '../color-mix.js';
 import { applyTone, cleanEdit, geometryOnly, portable } from '../develop.js';
 
 const one = (rgb, mix) => { const px = Uint8Array.from(rgb); applyMix(px, 3, mix); return [...px]; };
@@ -49,4 +49,10 @@ test('la barra de cada control enseña a qué color lleva', () => {
   assert.ok(spread(sat[0]) < spread(same) / 4 && spread(sat[4]) > spread(sat[2]));
   assert.notDeepEqual(stops('blue', [-100, 0, 0], 1)[2], same, 'cuenta con los otros dos controles');
   for (const [key] of COLORS) assert.equal(new Set(stops(key, [0, 0, 0], 0).map(String)).size, 5, key);
+});
+
+test('cada color de la lista se reconoce en la foto, y los grises no son de ninguno', () => {
+  for (const [key, , , hex] of COLORS) assert.equal(familyOf([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))), key);
+  assert.equal(familyOf([250, 30, 45]), 'red'); // el rojo está a los dos lados del principio de la rueda
+  assert.deepEqual([familyOf([120, 120, 120]), familyOf([0, 0, 0]), familyOf([240, 236, 232])], [null, null, null]);
 });

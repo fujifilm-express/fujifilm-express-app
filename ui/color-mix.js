@@ -38,6 +38,14 @@ function curves(mix) {
   }
   return out;
 }
+/** El color de la lista más cercano a un rojo, verde y azul (0–255). Null si es casi gris. */
+export function familyOf([r, g, b]) {
+  const mx = Math.max(r, g, b), c = mx - Math.min(r, g, b);
+  if (c < 8 || c / mx < 0.08) return null;
+  const h = ((mx === r ? (g - b) / c : mx === g ? (b - r) / c + 2 : (r - g) / c + 4) + 6) % 6;
+  const far = ([, at]) => Math.min(Math.abs(h - at), 6 - Math.abs(h - at));
+  return COLORS.reduce((best, x) => (far(x) < far(best) ? x : best))[0];
+}
 /** Aplica el ajuste a píxeles de `channels` bytes, en un Uint8Array. Los grises no cambian y los colores apagados, poco. */
 export function applyMix(px, channels, mix) {
   const [turn, sat, light] = curves(mix);
