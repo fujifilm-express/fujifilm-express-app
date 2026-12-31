@@ -37,11 +37,11 @@ fn without_its_disk_the_library_shows_what_it_knows() {
 
     // Sin el disco no se puede borrar, y no se da por hecho.
     for check in [true, false] {
-        let r = app
-            .lib
-            .trash(&json!({ "photos": [id], "check": check }), |_| {
-                panic!("no hay nada que mandar a la papelera")
-            });
+        let r = app.lib.trash(
+            &json!({ "photos": [id], "check": check }),
+            |_| Ok(()),
+            |_| panic!("no hay nada que mandar a la papelera"),
+        );
         assert!(r.unwrap_err().message.contains("Conecta su disco"));
     }
     // Una carpeta que la app no conoce sigue siendo un error.
