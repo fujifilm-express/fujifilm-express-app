@@ -19,6 +19,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 13 | **Texto para publicar** | La receta y los datos de la toma, escritos y listos para pegar en Instagram, también desde el móvil |
 | 14 | **Máscaras más finas** | Dibujarlas arrastrando sobre la foto, pincel con fuerza, tiradores que no estorban y valores escritos a mano |
 | 15 | **Rango de tonos** | Cada capa afecta solo a los tonos que se eligen en una barra, y el recorte se gira arrastrando por fuera |
+| 16 | **Capa de tonos** | Ajustar las luces, los medios o las sombras de toda la foto sin dibujar nada, también dentro de un estilo |
 
 ## Con la cámara, más adelante
 

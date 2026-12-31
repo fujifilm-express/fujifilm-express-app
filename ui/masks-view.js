@@ -6,8 +6,8 @@ import { locale, tr } from './i18n.js';
 import { icon, iconButton } from './icons.js';
 import { MAX_MASKS, MAX_ZONES, spotName } from './masks.js';
 import { fill } from './sliders.js';
-import { setupToneRange } from './tone-range.js';
-const NAMES = { linear: tr('Lineal'), radial: tr('Radial'), brush: tr('Pincel'), sky: tr('Cielo'), subject: tr('Sujeto'), object: tr('Objeto') };
+import { RANGES, setupToneRange } from './tone-range.js';
+const NAMES = { linear: tr('Lineal'), radial: tr('Radial'), brush: tr('Pincel'), tones: tr('Tonos'), sky: tr('Cielo'), subject: tr('Sujeto'), object: tr('Objeto') };
 /** Las que se dibujan arrastrando, y cómo se pide. */
 const SHAPES = { linear: tr('Arrastra desde donde quieras todo el efecto hasta donde se acabe'), radial: tr('Arrastra desde el centro hacia fuera') };
 const STEP = Math.PI / 12; // con Mayús, los ángulos van de 15 en 15 grados
@@ -49,6 +49,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     radial: (x, y) => { const [cx, cy] = toPhoto(x, y), r = Math.min(view().w, view().h) * 0.3 / long(); return { x: cx, y: cy, rx: r, ry: r, angle: 0, feather: 0.5 }; },
     brush: () => ({ strokes: [] }),
     auto: () => ({ strokes: [] }),
+    tones: () => ({ range: RANGES.lights }), // de la foto entera: para eso está el rango
   };
   /** Pone una capa nueva o, con `how`, suma (`more`) o resta (`less`) una zona a la elegida. */
   async function add(b, how) {
@@ -118,7 +119,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   }
   for (const b of $('r-add').children) {
     b.onclick = () => add(b);
-    for (const how of ['more', 'less']) {
+    if (b.dataset.mask !== 'tones') for (const how of ['more', 'less']) {
       const c = button('', b.textContent, () => add(c, how));
       Object.assign(c.dataset, { mask: b.dataset.mask, ...(b.dataset.what && { what: b.dataset.what }) });
       c.prepend(icon(b.dataset.what ?? b.dataset.mask));
@@ -158,7 +159,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
     const p = part();
     zones(m);
     $('r-size-row').hidden = $('r-strokes').hidden = $('r-flow-row').hidden = !paints(p);
-    $('r-feather-row').hidden = p.type === 'linear';
+    $('r-feather-row').hidden = p.type === 'linear' || p.type === 'tones';
     if (p.type === 'radial') $('r-feather').value = Math.round(p.feather * 100);
     tones.sync();
     $('r-invert').setAttribute('aria-pressed', !!p.invert);
@@ -256,7 +257,7 @@ export function setupMasks({ edit, view, base, photoNow, refresh, sync, settle, 
   function draw(on) {
     const m = part(), box = $('r-marks');
     box.classList.toggle('hold', held || fresh || !!aim);
-    box.toggleAttribute('hidden', !on || !(m || aim) || !view());
+    box.toggleAttribute('hidden', !on || !(aim || (m && m.type !== 'tones')) || !view());
     if (box.hasAttribute('hidden')) return;
     const v = view(), k = v.w / ($('r-fit').clientWidth || 1), out = [];
     box.setAttribute('viewBox', `0 0 ${v.w} ${v.h}`);

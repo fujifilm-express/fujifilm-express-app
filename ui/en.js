@@ -7,6 +7,7 @@ export const TEXTS = {
   'Todas': 'All',
   'Todos': 'All',
   'Tonos': 'Tones',
+  'Toda la foto, solo en los tonos que elijas': 'The whole photo, only in the tones you choose',
   'Luces': 'Highlights',
   'Medios': 'Midtones',
   'Dos clics, todos los tonos': 'Double-click for all tones',

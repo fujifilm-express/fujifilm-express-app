@@ -82,9 +82,10 @@ export function cleanEdit(input) {
 }
 /** Solo luz y color: lo que tiene sentido copiar de una foto a otra. */
 export const toneOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => TONE.includes(k)));
-/** Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto o cielo, sin lo corregido a mano. */
+const blank = (z) => (z.strokes ? { ...z, strokes: [] } : z);
+/** Lo que un retoque puede llevar a otras fotos: luz, color y máscaras de sujeto, cielo o tonos, sin lo corregido a mano. */
 export function portable(edit) {
-  const masks = (edit?.masks ?? []).filter((m) => travels(m) && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map(({ zones, ...m }) => { const found = (zones ?? []).filter(travels).map((z) => ({ ...z, strokes: [] })); return { ...m, strokes: [], ...(found.length && { zones: found }) }; });
+  const masks = (edit?.masks ?? []).filter((m) => travels(m) && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map(({ zones, ...m }) => { const found = (zones ?? []).filter(travels).map(blank); return { ...blank(m), ...(found.length && { zones: found }) }; });
   return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
 }
 /** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */

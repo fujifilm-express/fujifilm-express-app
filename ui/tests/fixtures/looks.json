@@ -230,5 +230,4 @@
     }
    ]
   }
- }
-]
+ },{"own":{"turns":1},"look":{"masks":[{"type":"tones","range":[115,204,255,255],"tone":{"exposure":-0.5}}]},"want":{"turns":1,"masks":[{"type":"tones","range":[115,204,255,255],"tone":{"exposure":-0.5}}]}}]

@@ -23,8 +23,8 @@ export function spotName(points) {
   const what = `object-${at.join('-')}`;
   return spot(what) && what;
 }
-/** Una zona que se puede buscar en cualquier foto. Un objeto señalado es de la suya. */
-export const travels = (m) => FINDS.includes(m.what);
+/** Una zona que vale para cualquier foto: se busca en ella o la cubre entera. Un objeto señalado es de la suya. */
+export const travels = (m) => m.type === 'tones' || FINDS.includes(m.what);
 /** La fuerza de un trazo, si no es toda. */
 const faint = (flow) => { const v = flow == null ? 1 : num(flow, 0.01, 1); return v < 1 ? { flow: v } : {}; };
 const RANGES = ['lights', 'mids', 'darks']; // como los guardaban las versiones anteriores a los cuatro puntos
@@ -52,7 +52,7 @@ export function cleanMasks(list) {
         points += s.p.length / 2;
         return { r: num(s.r, 0.003, 0.5), soft: num(s.soft, 0, 1), ...(s.erase ? { erase: true } : {}), ...faint(s.flow), p: s.p.map((v) => num(v, -1, 2)) };
       });
-    } else throw bad();
+    } else if (m.type !== 'tones') throw bad(); // la foto entera: solo elige el rango de tonos
     return c;
   };
   for (const m of list) {
@@ -134,7 +134,8 @@ export function weigher(m, w, h, maps = {}) {
   const own = zonesOf(m, maps).map((z) => [z.less, weigher(z, w, h, maps)]), map = maps[m.what];
   const long = Math.max(w, h);
   let f;
-  if (m.type === 'linear') {
+  if (m.type === 'tones') f = () => 1;
+  else if (m.type === 'linear') {
     const x0 = m.x0 * w, y0 = m.y0 * h, dx = m.x1 * w - x0, dy = m.y1 * h - y0, len = Math.max(1e-9, dx * dx + dy * dy);
     f = (x, y) => 1 - smooth(((x - x0) * dx + (y - y0) * dy) / len);
   } else if (m.type === 'radial') {
@@ -250,6 +251,7 @@ function mix(v, m, at) {
 }
 /** Los pesos de una sola zona. */
 function place(v, m, base, degrees, frame, crop, map) {
+  if (m.type === 'tones') { v.fill(m.invert ? 0 : 1); return; }
   const grid = m.strokes && gridOf(m, base.w, base.h, map), inv = !!m.invert;
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
   // Lineal: posición a lo largo del degradado. Radial: ejes de la elipse. Las dos salen de A a F.
