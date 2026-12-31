@@ -1,6 +1,8 @@
 //! Lo que Windows da hecho y en Linux y macOS se pide de otra forma: papelera, tarjetas conectadas, idioma y que el
 //! equipo no se duerma.
-use crate::error::{Error, Result, err};
+#[cfg(not(target_os = "macos"))]
+use crate::error::err;
+use crate::error::{Error, Result};
 use serde_json::{Value, json};
 use std::{
     fs,

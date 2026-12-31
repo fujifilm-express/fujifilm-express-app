@@ -155,6 +155,7 @@ fn start(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .traffic_light_position(tauri::LogicalPosition::new(16., 24.)) // centrados en la cabecera
         .hidden_title(true);
     // Sin la barra del sistema; la sombra conserva el borde y las esquinas.
     #[cfg(not(target_os = "macos"))]
