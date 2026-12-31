@@ -38,6 +38,7 @@ import { setupLayoutExport } from './layout-export.js';
 import { setupExport } from './export-view.js';
 import { setupCaption } from './caption.js';
 import { drawChosen } from './chosen.js';
+import { finishSplash } from './splash.js';
 setupIcons();
 setupMenus();
 setupShortcuts();
@@ -49,13 +50,6 @@ const say = (t) => { $('status').textContent = t; };
 const guard = guarded(say);
 const recipeOf = (p) => state.recipes.find((r) => r.id === p.recipe);
 
-/** Quita la pantalla de carga. */
-function ready() {
-  const splash = $('splash');
-  if (!splash || splash.classList.contains('done')) return;
-  splash.classList.add('done');
-  setTimeout(() => splash.remove(), 250);
-}
 async function openFolder(path) {
   // Lo que ya se conoce sale sin esperar al disco, que puede ser de red o no estar.
   const before = state.root, blank = !state.photos.length;
@@ -73,9 +67,10 @@ async function openFolder(path) {
   localStorage.setItem('folder', path);
   if (away) { say(''); return load(); }
   state.scanning = true;
-  let s, lastLoad = Date.now();
+  let s, lastLoad = Date.now(), pause = 50;
   do {
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, pause));
+    pause = Math.min(400, pause * 2); // casi siempre no hay nada nuevo y acaba enseguida
     s = await api('/api/status');
     say(s.total ? tr`Leyendo ${s.done} de ${s.total}` : tr('Buscando fotos…'));
     if (Date.now() - lastLoad > 4000 && !$('loupe').open) { await load(); lastLoad = Date.now(); }
@@ -86,9 +81,14 @@ async function openFolder(path) {
   await editors.suggest();
 }
 
+let received = ''; // las fotos que mandó el motor la última vez
 async function load() {
   const currentId = state.shown[state.current]?.id;
-  Object.assign(state, await api('/api/photos?root=' + encodeURIComponent(state.root ?? '')));
+  const got = await api('/api/photos?root=' + encodeURIComponent(state.root ?? '')), text = JSON.stringify([got.photos, got.recipes]);
+  // Si no ha cambiado nada, se queda la lista que hay: con otra, la galería se rehace entera y parpadea.
+  if (text === received && text === JSON.stringify([state.photos, state.recipes])) got.photos = state.photos;
+  received = text;
+  Object.assign(state, got);
   state.families = families(state.recipes, state.photos);
   $('recipe-names').replaceChildren(...state.families.filter((f) => f.named).map((f) => new Option(f.name)));
   state.versions = versionsOf(state.photos);
@@ -98,7 +98,6 @@ async function load() {
   options('f-lens', state.photos.map((p) => p.lens));
   render();
   refresh();
-  if (state.photos.length) ready();
   if ($('loupe').open) { state.current = state.shown.findIndex((p) => p.id === currentId); drawLoupe(); }
 }
 
@@ -639,6 +638,7 @@ for (const b of document.querySelectorAll('[data-pick]')) {
 $('path').value = localStorage.getItem('folder') ?? '';
 await guard(looks.load)();
 await guard(load)(); // recetas guardadas, aunque aún no haya carpeta
-if ($('path').value) await guard(openFolder)($('path').value);
-ready();
+const opening = $('path').value ? guard(openFolder)($('path').value) : null;
+await finishSplash(opening, $('grid'));
+await opening;
 await guard(async () => { const problem = await backupNews(); if (problem) say(problem); })();
