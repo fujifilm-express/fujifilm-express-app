@@ -21,9 +21,12 @@ export function typed(text, min, max) {
 }
 /** En `root`, al pulsar el valor de un control se puede escribir otro. Intro lo pone y Escape lo deja. */
 export function setupTyping(root) {
+  // Al pulsar el nombre, el navegador también manda un clic al valor: solo vale si el puntero estaba en él.
+  let pressed = null;
+  root.addEventListener('pointerdown', (e) => { pressed = e.target; }, true);
   root.addEventListener('click', (e) => {
     const out = e.target.closest('.slider output'), range = out?.parentElement.querySelector('input[type=range]');
-    if (!range || range.disabled) return;
+    if (!range || range.disabled || !out.contains(pressed)) return;
     e.preventDefault();
     const field = make('input', { className: 'typed', type: 'text', inputMode: 'decimal', value: range.value.replace('.', ','), ariaLabel: out.parentElement.querySelector('span')?.textContent ?? '' });
     let done = false;

@@ -81,6 +81,11 @@ label>:is(input:not([type=checkbox],[type=color]),select){width:100%}
 .slider{grid-template-columns:1fr auto;gap:2px var(--s2);margin-bottom:var(--s2);font-size:var(--f3)}
 .slider output{color:var(--text);font-variant-numeric:tabular-nums}.slider input{grid-column:1/-1}
 .slider .typed{grid-area:1/2;width:58px;min-height:0;height:20px;padding:0 var(--s1);text-align:right;font-size:var(--f3)}
+/* En los paneles de edición (`.lines`), cada ajuste va en una línea: nombre, barra u opciones, y valor */
+.lines :is(label.slider,.pickone){display:grid;grid-template-columns:minmax(0,88px) minmax(0,1fr) 42px;align-items:center;gap:2px var(--s2);min-height:24px;margin-bottom:0;color:var(--dim);font-size:var(--f3)}
+.lines :is(label.slider,.pickone)[hidden]{display:none}.lines :is(label.slider,.pickone)>*{grid-row:1}.lines :is(label.slider,.pickone)>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lines label.slider>input[type=range]{grid-column:2}.lines label.slider>:is(output,.typed){grid-column:3;text-align:right}.lines .typed{width:100%}
+.lines .pickone{min-height:32px}.lines .pickone>:last-child{grid-column:2/-1}.lines .pickone .switch{grid-auto-columns:minmax(0,1fr)}.lines .pickone .switch button{padding:0;font-size:var(--f1);overflow:hidden}.lines .changed>span{color:var(--text)}
 .with{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:var(--s2);margin-bottom:var(--s3)}.with>label{margin:0}.with:has(>[hidden]){grid-template-columns:minmax(0,1fr)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 

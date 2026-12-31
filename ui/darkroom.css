@@ -1,5 +1,5 @@
 /* Revelado en la cámara: el mismo esqueleto que el retoque. Simulaciones y recetas a la izquierda, ajustes a la derecha y las versiones abajo. */
-#darkroom[open]{display:grid;grid:auto minmax(0,1fr) auto/min(var(--left,216px),40vw) minmax(0,1fr) min(var(--right,296px),45vw);grid-template-areas:"top top top" "left stage right" "strip strip strip"}
+#darkroom[open]{display:grid;grid:auto minmax(0,1fr) auto/min(var(--left,236px),40vw) minmax(0,1fr) min(var(--right,324px),45vw);grid-template-areas:"top top top" "left stage right" "strip strip strip"}
 #darkroom .topbar{grid-area:top}
 #dk-left,#dk-right{background:var(--panel);min-height:0;transition:opacity .15s}
 :is(#dk-left,#dk-right)[inert]{opacity:.35}
@@ -21,8 +21,7 @@
 
 #dk-right{grid-area:right;border-left:1px solid var(--line);display:flex;flex-direction:column}
 #dk-scroll{flex:1;min-height:0;overflow:auto;padding:var(--s2) var(--s4)}
-#dk-scroll details{padding:4px 0 6px}#dk-scroll :is(details+details,div+div>details:first-child){border-top:1px solid var(--line)}#dk-scroll summary{padding:5px 0;margin-bottom:var(--s1)}
-.pickone{display:grid;gap:5px;margin-bottom:var(--s3);color:var(--dim)}
+#dk-scroll details{padding:2px 0 var(--s1)}#dk-scroll :is(details+details,div+div>details:first-child){border-top:1px solid var(--line)}#dk-scroll summary{padding:3px 0}
 #dk-wbRed{--rail:linear-gradient(90deg,#2f9d9d,#5a5a5a,#c84a40)!important}
 #dk-wbBlue{--rail:linear-gradient(90deg,#c9a53a,#5a5a5a,#3f73d0)!important}
 #dk-kelvin{--rail:linear-gradient(90deg,#3f7fd0,#5a5a5a,#d99a35)!important}
@@ -35,5 +34,5 @@
 #dk-strip img{width:100%;height:58px;object-fit:cover;border:2px solid transparent;border-radius:var(--r1);background:var(--well)}
 #dk-strip :is(span,small){min-height:1.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dk-strip small{color:var(--faint);font-size:var(--f1)}
 #dk-strip button:hover{color:var(--text)}#dk-strip [aria-current]{color:var(--text)}#dk-strip [aria-current] img{border-color:var(--accent)}
-@media(max-width:1080px){#darkroom[open]{grid-template-columns:min(var(--left,180px),40vw) minmax(0,1fr) min(var(--right,256px),45vw)}}
+@media(max-width:1080px){#darkroom[open]{grid-template-columns:min(var(--left,196px),40vw) minmax(0,1fr) min(var(--right,256px),45vw)}}
 @media(max-height:640px){#dk-strip :is(span,small){display:none}#dk-strip img{height:44px}}
