@@ -265,12 +265,25 @@ fn it_writes_only_the_chosen_slot_and_checks_it() {
     assert_eq!(slots(&cam), before, "leer no cambia nada");
     assert_eq!(p.backups().unwrap(), json!([]));
 
+    // Si cambia la tabla se vuelve a comparar con lo leído, sin la cámara.
+    cam.0.lock().unwrap().usb_mode = false; // hablar con ella fallaría
+    let kept = lib.slots().unwrap()[1]["signature"].clone();
+    lib.set_slot(&json!({ "slot": 7, "signature": null }))
+        .unwrap();
+    assert_eq!(p.compare(&lib).unwrap()["slots"][6]["plan"], json!(null));
+    lib.set_slot(&json!({ "slot": 7, "signature": kept }))
+        .unwrap();
+    assert_eq!(p.compare(&lib).unwrap(), seen);
+    cam.0.lock().unwrap().usb_mode = true;
+    assert_eq!(p.progress(), json!({ "slot": 0 }));
+
     // La primera vez, de una en una.
     assert!(p.write(&lib, &json!([6, 7])).is_err());
     assert!(cam.0.lock().unwrap().writes.is_empty());
 
     let r = p.write(&lib, &json!([7])).unwrap();
     assert_eq!((&r["written"], &r["problem"]), (&json!([7]), &json!(null)));
+    assert_eq!(p.compare(&lib).unwrap(), json!(null), "lo leído ya no vale");
     let after = slots(&cam);
     assert_eq!(after[..6], before[..6]);
     assert_eq!(after[6][&0xD18D], text("Playa"));

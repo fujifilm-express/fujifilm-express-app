@@ -4,9 +4,18 @@ import { tr } from './i18n.js';
 import { versionName } from './recipe-groups.js';
 import { settingRows, slotName } from './recipe-view.js';
 
-/** `send` lleva a la pantalla que las escribe en la cámara. Devuelve cómo pintar unas posiciones. */
-export function setupPlanner({ api, state, send }) {
+/** `drawn` se llama cada vez que la tabla cambia. Devuelve cómo pintar unas posiciones. */
+export function setupPlanner({ api, state, drawn }) {
   const action = guarded((t) => { $('p-status').textContent = t; });
+  /** Una entrada por receta, en su versión actual, y las colocadas que no lo sean. */
+  function choices(slots) {
+    const named = state.families.filter((f) => f.named).toSorted((a, b) => a.name.localeCompare(b.name)), others = state.families.filter((f) => !f.named);
+    const old = slots.filter((s) => !state.families.some((f) => f.versions[0].signature === s.signature));
+    const nameOf = (s) => { const r = state.recipes.find((x) => x.signature === s.signature); return r ? versionName(state.families, r) : s.name; };
+    const group = (label, list) => { const g = el('optgroup'); g.label = label; g.append(...list); return g; };
+    const current = (f) => new Option(`${f.name} (${f.count || tr('sin fotos')})`, f.versions[0].signature);
+    return [...old.map((s) => new Option(nameOf(s), s.signature)), ...named.map(current), ...(others.length ? [group(tr('Sin nombre'), others.map(current))] : [])];
+  }
   function draw(slots) {
     state.slots = slots;
     const at = [1, 2, 3, 4, 5, 6, 7].map((n) => slots.find((s) => s.slot === n));
@@ -15,8 +24,7 @@ export function setupPlanner({ api, state, send }) {
       const th = el('th', '', `C${i + 1}`);
       const pick = el('select');
       pick.setAttribute('aria-label', tr`Receta para C${i + 1}`);
-      pick.append(new Option(tr('Vacía'), ''), ...state.recipes.map((r) => new Option(`${versionName(state.families, r)} (${r.count || tr('sin fotos')})`, r.signature)));
-      for (const x of slots) if (!state.recipes.some((r) => r.signature === x.signature)) pick.append(new Option(x.name, x.signature));
+      pick.append(new Option(tr('Vacía'), ''), ...choices(slots));
       pick.value = s?.signature ?? '';
       pick.onchange = action(async () => {
         draw(await api('/api/slot', { slot: i + 1, signature: pick.value || null }));
@@ -43,6 +51,7 @@ export function setupPlanner({ api, state, send }) {
     $('p-fill').disabled = !state.recipes.length || slots.length === 7;
     $('p-copy').disabled = $('p-print').disabled = !slots.length;
     $('p-status').textContent = state.recipes.length || slots.length ? '' : tr('Abre primero una carpeta para ver tus recetas.');
+    drawn();
   }
   $('p-fill').onclick = action(async () => draw(await api('/api/slots/fill', { root: state.root })));
   $('p-copy').onclick = action(async () => {
@@ -51,6 +60,5 @@ export function setupPlanner({ api, state, send }) {
     $('p-status').textContent = tr('Copiado');
   });
   $('p-print').onclick = () => window.print();
-  $('p-camera').onclick = () => send();
   return draw;
 }

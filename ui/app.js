@@ -413,9 +413,9 @@ const retouch = (p, { list, moved, kept, step = false }) => openRetouch({
 $('l-retouch').onclick = inLoupe((p) => retouch(p, inGallery));
 $('l-open').onclick = inLoupe(async (p) => { await api('/api/open', { id: p.id }); });
 setupXraw({ api, state });
-const drawPlanner = setupPlanner({ api, state, send: () => showTab('camera', 'camera') });
+const drawPlanner = setupPlanner({ api, state, drawn: () => camera.sync() });
 const camera = setupCamera({ api, changed: async () => { await load(); drawPlanner(await api('/api/slots')); } });
-$('from-camera').onclick = () => showTab('camera', 'camera');
+$('from-camera').onclick = () => showTab('camera', 'planner');
 setupPhone({ api });
 // Los bordes de los paneles se arrastran.
 const side = { min: 180, max: .4 }, tools = { min: 230, max: .45 };
@@ -490,8 +490,7 @@ const exporter = setupExport({ api, state, src, chosen, change, caption, say, fr
 const SECTIONS = { photos: document.querySelector('main'), retouch: $('no-retouch'), layouts: $('layouts'), export: $('exporter'), camera: $('cam') };
 const PANES = {
   book: () => drawBook(state, { show: showRecipe, src }),
-  planner: async () => drawPlanner(await api('/api/slots')),
-  camera: () => camera.open(),
+  planner: async () => { drawPlanner(await api('/api/slots')); await camera.open(); },
   xraw: (photo) => openXraw(photo),
 };
 let pane = 'book';

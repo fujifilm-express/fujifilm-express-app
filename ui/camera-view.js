@@ -1,4 +1,4 @@
-// Lee C1–C7 de la cámara, trae sus recetas a la biblioteca y escribe en ella las del planificador.
+// Lee C1–C7 de la cámara, trae sus recetas a la biblioteca y escribe en ella las de la tabla (planner-view.js).
 import { $, el } from './dom.js';
 import { sure } from './ask.js';
 import { tr } from './i18n.js';
@@ -6,11 +6,11 @@ import { settingRows, signed } from './recipe-view.js';
 import { sameRecipe } from './recipe-groups.js';
 const names = (slots) => slots.map((n) => `C${n}`).join(', ');
 
-/** `changed` se llama cuando la biblioteca o el planificador cambian. */
+/** `changed` se llama cuando la biblioteca o la tabla cambian. */
 export function setupCamera({ api, changed }) {
   let first = true, busy = false, seen = null;
   const buttons = () => [$('k-read'), $('k-write'), $('k-restore'), $('k-take')];
-  const away = (inert) => { document.querySelector('header').inert = $('cam-nav').inert = inert; };
+  const away = (inert) => { document.querySelector('header').inert = $('cam-nav').inert = $('p-table').inert = $('p-fill').inert = inert; };
   const chosen = () => [...$('k-table').querySelectorAll('input:checked')].map((i) => Number(i.value));
 
   const refresh = () => {
@@ -73,17 +73,20 @@ export function setupCamera({ api, changed }) {
     $('k-in').replaceChildren(thead, body);
     refreshTake();
   }
-  function draw(c) {
+  /** `fresh`: recién leída. Si no, se conserva lo que ya estaba marcado. */
+  function draw(c, fresh) {
+    const before = fresh ? [] : chosen();
     first = c.first;
-    seen = { ...c, fresh: true };
+    seen = { ...c, fresh };
     drawIn();
     $('k-title').textContent = tr`Recetas de la ${c.model} (firmware ${c.firmware})`;
     const head = el('tr');
-    head.append(...['', tr('En la cámara'), tr('En el planificador'), ''].map((t) => el('th', '', t)));
+    head.append(...['', tr('En la cámara'), tr('En la tabla'), ''].map((t) => el('th', '', t)));
     const body = el('tbody');
     for (const s of c.slots) {
       const tableRow = el('tr'), pick = el('td'), p = s.plan;
       const input = Object.assign(el('input'), { type: 'checkbox', value: s.slot, disabled: !p || p.same || !!p.reason || !!c.refusal });
+      input.checked = !input.disabled && before.includes(s.slot);
       const label = el('label', 'check', `C${s.slot}`);
       label.prepend(input);
       pick.append(label);
@@ -104,9 +107,27 @@ export function setupCamera({ api, changed }) {
     thead.append(head);
     $('k-table').replaceChildren(thead, body);
     $('k-found').hidden = false;
+    $('k-how').hidden = true;
+    $('k-read').classList.remove('main'); // la acción principal pasa a ser traer o escribir
+    $('k-first').hidden = !first;
+    refresh();
     $('k-refusal').textContent = c.refusal ? `${c.refusal}.` : '';
   }
-  const read = async () => { draw(await api('/api/camera')); };
+  const read = async () => {
+    const timer = setInterval(async () => {
+      const { slot } = await api('/api/camera/progress').catch(() => ({ slot: 0 }));
+      if (slot && busy) $('k-status').textContent = tr`Leyendo C${slot} de 7…`;
+    }, 700);
+    hide(); // si falla, lo leído antes ya no vale
+    try { draw(await api('/api/camera'), true); } finally { clearInterval(timer); }
+  };
+  /** Vuelve a comparar lo último leído con la tabla, sin hablar con la cámara. */
+  const sync = async () => {
+    if (busy) return;
+    const c = await api('/api/camera/seen').catch(() => null);
+    if (c) draw(c, false); else hide();
+  };
+  function hide() { $('k-found').hidden = true; $('k-how').hidden = false; $('k-read').classList.add('main'); }
   const backups = async () => {
     const list = await api('/api/camera/backups');
     $('k-backup').replaceChildren(...list.map((n) => new Option(n.replace('.json', ''), n)));
@@ -123,7 +144,7 @@ export function setupCamera({ api, changed }) {
   $('k-read').onclick = () => working(tr('Leyendo C1–C7…'), async () => {
     await read();
     $('k-status').textContent = tr('Leída. En la cámara no ha cambiado nada');
-    $('k-first').hidden = !first;
+    $('k-title').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
   $('k-plan').onchange = drawIn;
   $('k-take-form').onsubmit = (e) => {
@@ -134,15 +155,11 @@ export function setupCamera({ api, changed }) {
     const recipes = seen.slots.filter((s) => slots.includes(s.slot)).map((s) => ({ slot: s.slot, name: title(s.slot) ?? s.known, settings: s.settings }));
     working(tr('Guardando…'), async () => {
       const r = await api('/api/camera/take', { recipes, plan });
-      const done = [r.saved.length && `${names(r.saved)}: ${r.saved.length === 1 ? tr('receta guardada') : tr('recetas guardadas')}`, plan && tr('Planificador al día')].filter(Boolean).join('. ');
-      const twice = r.repeated.length ? tr`${names(r.repeated)} repite una receta que ya está en otra posición: esa posición del planificador se queda como estaba.` : '';
+      const done = [r.saved.length && `${names(r.saved)}: ${r.saved.length === 1 ? tr('receta guardada') : tr('recetas guardadas')}`, plan && tr('Tabla al día')].filter(Boolean).join('. ');
+      const twice = r.repeated.length ? tr`${names(r.repeated)} repite una receta que ya está en otra posición: esa posición de la tabla se queda como estaba.` : '';
       await changed();
-      try { await read(); } catch (x) { // ya está guardado aunque la cámara no conteste
-        $('k-found').hidden = true;
-        $('k-status').textContent = done;
-        $('k-note').textContent = tr`${twice} Para seguir hay que leer la cámara otra vez: ${x.message}`.trim();
-        return;
-      }
+      const now = await api('/api/camera/seen');
+      if (now) draw(now, false); else hide();
       $('k-status').textContent = done;
       $('k-note').textContent = twice;
     });
@@ -164,9 +181,8 @@ export function setupCamera({ api, changed }) {
   };
 
   return {
+    sync,
     async open() {
-      $('k-found').hidden = true;
-      $('k-title').textContent = tr('Recetas de la cámara');
       $('k-status').textContent = $('k-note').textContent = '';
       await backups();
       $('k-restore').disabled = !$('k-backup').value;
