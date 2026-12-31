@@ -89,6 +89,14 @@ export function portable(edit) {
   return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
 }
 /** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */
+/** Un estilo con menos fuerza: de 0, nada, a 1, tal como se guardó. */
+export function fade(look, part) {
+  const lighter = ({ mix, curve, ...tone }) => ({ ...Object.fromEntries(Object.entries(tone).map(([k, v]) => [k, v * part])),
+    ...(mix && { mix: Object.fromEntries(Object.entries(mix).map(([k, v]) => [k, v.map((n) => n * part)])) }),
+    ...(curve && { curve: curve.map(([x, y]) => [x, x + (y - x) * part]) }) });
+  const { masks, ...tone } = portable(look);
+  return cleanEdit({ ...lighter(tone), ...(masks && { masks: masks.map((m) => ({ ...m, amount: (m.amount ?? 1) * part })) }) }) ?? {};
+}
 export function restyle(edit, look) {
   const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => !travels(m))];
   return structuredClone({ ...geometryOnly(edit), ...tone, ...(masks.length && { masks }) });

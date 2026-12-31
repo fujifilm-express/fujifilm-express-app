@@ -26,6 +26,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 20 | **Un retoque para varias fotos** | Marcar fotos en la tira y aplicarles lo que se está haciendo, con copiar y pegar, sin volver a la Biblioteca |
 | 21 | **Recorte más preciso** | Proporciones a un clic, de pie o tumbadas, nivelar trazando el horizonte y quitar solo el recorte |
 | 22 | **Bordes suaves en los tonos** | Una capa con un rango de tonos estrecho ya no deja contornos entre lo claro y lo oscuro |
+| 23 | **Estilos a la vista** | Al pasar por un estilo se ve en la foto antes de ponerlo y, una vez puesto, se le baja la intensidad |
 
 ## Con la cámara, más adelante
 
