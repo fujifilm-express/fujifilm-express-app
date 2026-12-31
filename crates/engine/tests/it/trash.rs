@@ -14,6 +14,11 @@ fn to(bin: PathBuf) -> impl Fn(&[PathBuf]) -> Result<()> {
     }
 }
 
+/// Un disco con papelera.
+fn any(_: &[PathBuf]) -> Result<()> {
+    Ok(())
+}
+
 #[test]
 fn borrar_se_lleva_todos_sus_archivos_y_al_restaurar_vuelve_lo_anotado() {
     let (d, app) = setup();
@@ -36,12 +41,22 @@ fn borrar_se_lleva_todos_sus_archivos_y_al_restaurar_vuelve_lo_anotado() {
     let ask = json!({ "photos": [id], "check": true });
     let recycle = to(bin.clone());
     assert_eq!(
-        app.lib.trash(&ask, &recycle).unwrap(),
+        app.lib.trash(&ask, any, &recycle).unwrap(),
         json!({ "raf": 1, "jpg": 1, "layouts": 0 })
     );
+    // En un disco sin papelera se dice ya al preguntar.
+    let no = |f: &[PathBuf]| {
+        assert_eq!(f.len(), 3, "RAF, JPG y XMP");
+        Err(Error::new("sin papelera"))
+    };
+    let r = app.lib.trash(&ask, no, &recycle);
+    assert_eq!(r.unwrap_err().message, "sin papelera");
     assert!(root.join("DSCF1.RAF").exists(), "preguntar no borra");
 
-    let r = app.lib.trash(&json!({ "photos": [id] }), &recycle).unwrap();
+    let r = app
+        .lib
+        .trash(&json!({ "photos": [id] }), any, &recycle)
+        .unwrap();
     assert_eq!(r, json!({ "deleted": 1, "kept": [], "problem": null }));
     let left = |p: &PathBuf| {
         let mut n: Vec<_> = fs::read_dir(p)
@@ -77,7 +92,7 @@ fn si_la_papelera_falla_no_sigue_y_lo_cuenta() {
     let tried = std::cell::Cell::new(0);
     let r = app
         .lib
-        .trash(&json!({ "photos": ids }), |f: &[PathBuf]| {
+        .trash(&json!({ "photos": ids }), any, |f: &[PathBuf]| {
             tried.set(tried.get() + f.len());
             Err(Error::new("sin papelera"))
         })
@@ -89,6 +104,10 @@ fn si_la_papelera_falla_no_sigue_y_lo_cuenta() {
     );
     assert_eq!(scan(&app, &root)["photos"].as_array().unwrap().len(), 3);
     let none = |_: &[PathBuf]| -> Result<()> { panic!("no debe llegar") };
-    assert!(app.lib.trash(&json!({ "photos": [] }), none).is_err());
-    assert!(app.lib.trash(&json!({ "photos": ["nada"] }), none).is_err());
+    assert!(app.lib.trash(&json!({ "photos": [] }), any, none).is_err());
+    assert!(
+        app.lib
+            .trash(&json!({ "photos": ["nada"] }), any, none)
+            .is_err()
+    );
 }

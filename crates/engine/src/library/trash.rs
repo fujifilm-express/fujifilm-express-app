@@ -37,7 +37,12 @@ struct Doomed {
 
 impl Library {
     /// Con `check` solo cuenta lo que se borraría. `recycle` manda archivos a la papelera.
-    pub fn trash(&self, b: &Value, recycle: impl Fn(&[PathBuf]) -> Result<()>) -> Result<Value> {
+    pub fn trash(
+        &self,
+        b: &Value,
+        recyclable: impl Fn(&[PathBuf]) -> Result<()>,
+        recycle: impl Fn(&[PathBuf]) -> Result<()>,
+    ) -> Result<Value> {
         let ids: HashSet<&str> = b["photos"]
             .as_array()
             .into_iter()
@@ -83,6 +88,9 @@ impl Library {
         }
         photos.sort_by(|a, b| a.name.cmp(&b.name));
         if b["check"] == true {
+            // Si no va a poder ser, se dice antes de preguntar.
+            let all: Vec<PathBuf> = photos.iter().flat_map(|p| p.files.clone()).collect();
+            recyclable(&all)?;
             let count = |kinds: &[&str]| {
                 photos
                     .iter()

@@ -202,64 +202,73 @@ pub fn open(file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Manda archivos a la papelera. Si su disco no tiene, no los toca: borrarlos sería para siempre.
+/// Cuántas cosas hay en la papelera del disco de un archivo.
 #[cfg(windows)]
-pub fn recycle(files: &[PathBuf]) -> Result<()> {
+fn held(f: &Path) -> Result<i64> {
     use windows_sys::Win32::{
         Storage::FileSystem::GetDriveTypeW,
-        UI::{
-            Shell::{
-                FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
-                FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW, SHQUERYRBINFO,
-                SHQueryRecycleBinW,
-            },
-            WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
-        },
+        UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW},
     };
-    // Cuántas cosas hay en la papelera del disco de un archivo.
-    let held = |f: &Path| -> Result<i64> {
-        let name = show(f);
-        let drive: String = name.chars().take(3).collect();
-        let none = || {
-            Error::new(
-                "Ese disco no tiene papelera y se borrarían para siempre. Hazlo desde el Explorador si es lo que quieres",
-            )
-        };
-        if !drive.ends_with(":\\") {
-            return Err(none());
-        }
-        let root = wide(&drive);
-        let mut info = SHQUERYRBINFO {
-            cbSize: size_of::<SHQUERYRBINFO>() as u32,
-            i64Size: 0,
-            i64NumItems: 0,
-        };
-        // SAFETY: `root` acaba en cero e `info` lleva su tamaño. 3 = DRIVE_FIXED.
-        let ok = unsafe {
-            GetDriveTypeW(root.as_ptr()) == 3 && SHQueryRecycleBinW(root.as_ptr(), &mut info) == 0
-        };
-        if ok {
-            Ok(info.i64NumItems)
-        } else {
-            Err(none())
-        }
+    let name = show(f);
+    let drive: String = name.chars().take(3).collect();
+    let none = || {
+        Error::new(
+            "Ese disco no tiene papelera y se borrarían para siempre. Hazlo desde el Explorador si es lo que quieres",
+        )
     };
-    let Some(first) = files.first() else {
-        return Ok(());
+    if !drive.ends_with(":\\") {
+        return Err(none());
+    }
+    let root = wide(&drive);
+    let mut info = SHQUERYRBINFO {
+        cbSize: size_of::<SHQUERYRBINFO>() as u32,
+        i64Size: 0,
+        i64NumItems: 0,
     };
-    let mut before = 0;
+    // SAFETY: `root` acaba en cero e `info` lleva su tamaño. 3 = DRIVE_FIXED.
+    let ok = unsafe {
+        GetDriveTypeW(root.as_ptr()) == 3 && SHQueryRecycleBinW(root.as_ptr(), &mut info) == 0
+    };
+    if ok {
+        Ok(info.i64NumItems)
+    } else {
+        Err(none())
+    }
+}
+/// Falla si alguno no puede ir a la papelera: en red y en las tarjetas no la hay.
+#[cfg(windows)]
+pub fn recyclable(files: &[PathBuf]) -> Result<()> {
     for (i, f) in files.iter().enumerate() {
         // Casi siempre están todos en el mismo disco: se pregunta una vez por cada uno.
         if i == 0 || show(f).get(..3) != show(&files[i - 1]).get(..3) {
-            let n = held(f)?;
-            if i == 0 {
-                before = n;
-            }
+            held(f)?;
         }
         if f.as_os_str().len() >= 260 {
             return err("La ruta es demasiado larga para la papelera de Windows");
         }
     }
+    Ok(())
+}
+#[cfg(not(windows))]
+pub fn recyclable(_: &[PathBuf]) -> Result<()> {
+    Ok(())
+}
+
+/// Manda archivos a la papelera. Si su disco no tiene, no los toca: borrarlos sería para siempre.
+#[cfg(windows)]
+pub fn recycle(files: &[PathBuf]) -> Result<()> {
+    use windows_sys::Win32::UI::{
+        Shell::{
+            FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
+            FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW,
+        },
+        WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+    };
+    let Some(first) = files.first() else {
+        return Ok(());
+    };
+    recyclable(files)?;
+    let before = held(first)?;
     // Rutas separadas por un cero y otro más al final.
     let from: Vec<u16> = files
         .iter()
