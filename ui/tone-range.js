@@ -8,6 +8,7 @@ const SOFT = 50; // lo que tarda en apagarse un lado que estaba abierto del todo
 /** Los tres de siempre. Las capas de versiones anteriores los guardan por su nombre. */
 export const RANGES = { darks: [0, 0, 51, 140], mids: [51, 110, 145, 204], lights: [115, 204, 255, 255] };
 const NAMES = { darks: tr('Sombras'), mids: tr('Medios'), lights: tr('Luces') };
+const NEAR = 18; // lo que se abre a cada lado de un tono tomado de la foto
 const same = (a, b) => a.every((v, i) => v === b[i]);
 export const pointsOf = (range) => (Array.isArray(range) ? range : RANGES[range] ?? WHOLE);
 
@@ -19,6 +20,12 @@ export function slide(r, n, by) {
   const low = n === 2 ? r[1] : clamp(r[1] + d, 0, n === 1 ? r[2] : 255), high = n === 1 ? r[2] : clamp(r[2] + d, n === 2 ? r[1] : 0, 255);
   const left = r[1] === 0 ? SOFT : r[1] - r[0], right = r[2] === 255 ? SOFT : r[3] - r[2];
   return [n === 2 ? r[0] : Math.max(0, low - left), low, high, n === 1 ? r[3] : Math.min(255, high + right)];
+}
+
+/** El rango que abarca unos tonos tomados de la foto, del más oscuro al más claro. Cerca de un extremo, llega hasta él. */
+export function around(dark, light) {
+  const low = dark - NEAR <= NEAR ? 0 : dark - NEAR, high = light + NEAR >= 255 - NEAR ? 255 : light + NEAR;
+  return [low ? Math.max(0, low - SOFT) : 0, low, high, high < 255 ? Math.min(255, high + SOFT) : 255].map(Math.round);
 }
 
 /** `layer` es la capa elegida; `change` la repinta y la enseña en rojo; `settle` apunta el cambio para deshacer. */
@@ -72,5 +79,5 @@ export function setupToneRange({ layer, change, settle }) {
     }, settle);
   };
   box.ondblclick = () => { put(WHOLE); settle(); };
-  return { sync };
+  return { sync, put };
 }

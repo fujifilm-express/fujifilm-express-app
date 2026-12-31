@@ -20,6 +20,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 14 | **Máscaras más finas** | Dibujarlas arrastrando sobre la foto, pincel con fuerza, tiradores que no estorban y valores escritos a mano |
 | 15 | **Rango de tonos** | Cada capa afecta solo a los tonos que se eligen en una barra, y el recorte se gira arrastrando por fuera |
 | 16 | **Capa de tonos** | Ajustar las luces, los medios o las sombras de toda la foto sin dibujar nada, también dentro de un estilo |
+| 17 | **Panel de edición compacto** | Cada ajuste en una línea, la intensidad de cada capa en su lista y un cuentagotas para elegir los tonos en la foto |
 
 ## Con la cámara, más adelante
 

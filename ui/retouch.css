@@ -1,5 +1,5 @@
 /* Pantalla de retoque: barra arriba, capas y estilos a la izquierda, la foto en el centro, ajustes a la derecha y la tira de fotos abajo. */
-#retouch[open]{display:grid;grid:auto minmax(0,1fr) auto/min(var(--left,236px),40vw) minmax(0,1fr) min(var(--right,296px),45vw);grid-template-areas:"top top top" "left stage right" "strip strip strip"}
+#retouch[open]{display:grid;grid:auto minmax(0,1fr) auto/min(var(--left,236px),40vw) minmax(0,1fr) min(var(--right,324px),45vw);grid-template-areas:"top top top" "left stage right" "strip strip strip"}
 #retouch.clean{grid-template-columns:0 minmax(0,1fr) 0}
 #retouch.clean :is(#r-left,#r-right,#r-strip){display:none}
 
@@ -23,6 +23,10 @@
 .layer.off .pick{opacity:.45}.layer.moving{border-color:var(--ink)}
 #r-zones{display:grid;gap:2px}#r-zones:not(:empty){margin-bottom:var(--s2)}.zone .ic-plus,.zone .ic-minus{width:12px;height:12px}#r-more,#r-less{flex:1}#r-mask>.row{margin-bottom:10px}#r-mask>.row:last-child{margin-bottom:0}
 .layer .tool{display:none}.layer:is(:hover,:focus-within,.on) .tool{display:inline-flex}
+.layer:has(>[type=range]){flex-wrap:wrap}.layer>output{padding:0 6px;color:var(--dim);font-size:var(--f1);font-variant-numeric:tabular-nums}
+/* Con el puntero encima, los botones ocupan el sitio del valor, salvo al mover la barra */
+.layer:has(>[type=range]):not(:hover,:has(:focus-visible)) .tool,.layer:has(>[type=range]:is(:hover,:active)) .tool,.layer:has(>[type=range]:not(:hover,:active)):is(:hover,:has(button:focus-visible))>output{display:none}
+.layer>[type=range]{flex:0 0 calc(100% - 18px);height:10px;margin:-3px 9px 3px}.layer:not(:hover,:focus-within)>[type=range]::-webkit-slider-thumb{visibility:hidden}
 .look.layer:not(:hover,.on){background:none}
 .none{color:var(--dim);font-size:var(--f2);margin:6px 0}
 
@@ -67,10 +71,13 @@
 /* Con sitio de sobra, los ajustes van en dos columnas. */
 #r-right,#dk-right{container-type:inline-size}
 @container(min-width:520px){#r-adjust,#dk-scroll{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 var(--s5)}#r-adjust>:is(h3,#r-mask){grid-column:1/-1}}
+/* Cada ajuste, en una línea: nombre, barra y valor */
+#r-right label.slider{grid-template-columns:minmax(0,88px) minmax(0,1fr) 42px;align-items:center;min-height:24px;margin-bottom:0}
+#r-right label.slider>*{grid-row:1}#r-right label.slider>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#r-right label.slider>input[type=range]{grid-column:2}#r-right label.slider>:is(output,.typed){grid-column:3;text-align:right}#r-right .typed{width:100%}
 #r-scroll{flex:1;min-height:0;overflow:auto;padding:10px var(--s4) var(--s4)}
 #r-layer,#r-frame h3,#r-spots h3{padding-bottom:var(--s2)}
 #r-mask{padding-bottom:10px}#r-mask .switch{margin-bottom:10px}#r-mask .row{flex-wrap:nowrap}#r-mask select{flex:1;min-width:0}
-#r-adjust details{border-top:1px solid var(--line);padding:4px 0 6px}#r-adjust summary{padding:5px 0}
+#r-adjust details{border-top:1px solid var(--line);padding:2px 0 var(--s1)}#r-adjust summary{padding:3px 0}
 #r-adjust .extra{margin-left:auto;display:flex;align-items:center;gap:2px}
 #r-adjust summary button{min-height:var(--small);width:var(--small);padding:0;background:none;border-color:transparent;color:var(--dim)}
 #r-adjust summary button:hover{color:var(--text)}#r-adjust summary button[aria-pressed=true]{color:var(--accent)}#r-adjust summary .ic{width:15px;height:15px}
@@ -116,4 +123,4 @@
 #r-tones svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}#r-tones path{fill:var(--glass-line);stroke:var(--text);stroke-width:1.5;vector-effect:non-scaling-stroke}
 #r-tones i{position:absolute;bottom:-8px;width:18px;height:18px;margin-left:-9px;cursor:ew-resize}#r-tones i.top{top:-9px;bottom:auto;z-index:1}
 #r-tones i::after{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--dim)}#r-tones i.top::after{inset:4px;background:var(--text)}#r-tones i:hover::after{background:var(--accent)}
-#r-tone-row{display:grid}#r-tone-picks{margin-bottom:var(--s3)}#r-layer-tools{display:flex}#r-layer-tools[hidden]{display:none}
+#r-tone-row{display:flex;align-items:center;gap:var(--s1)}#r-tone-row output{margin-left:auto}#r-tone-row button{width:var(--small);min-height:var(--small);padding:0;background:none;border-color:transparent;color:var(--dim)}#r-tone-row button[aria-pressed=true]{color:var(--accent)}#r-tone-picks{margin-bottom:var(--s3)}#r-layer-tools{display:flex}#r-layer-tools[hidden]{display:none}
