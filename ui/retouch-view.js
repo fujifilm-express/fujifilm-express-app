@@ -217,6 +217,7 @@ document.addEventListener('keydown', (e) => {
   if (!ctrl && !e.altKey && e.key.toLowerCase() === 'z' && e.target.tagName !== 'SELECT') { e.preventDefault(); zoom.toggle(); return; }
   if (!ctrl && !e.altKey && e.target.tagName !== 'SELECT') {
     if (framing.key(e)) { e.preventDefault(); return; }
+    if (e.key.toLowerCase() === 'n' && copies.length) { e.preventDefault(); if (!cropping) setCropping(true); framing.level(); return; }
     if (e.key.toLowerCase() === 'y') { e.preventDefault(); versus.toggle(); return; }
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); $('r-clean').click(); return; }
     if (e.key.toLowerCase() === 'j') { e.preventDefault(); alarms(); return; }
