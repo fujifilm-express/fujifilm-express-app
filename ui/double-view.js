@@ -4,11 +4,13 @@ import { $, button, el, make } from './dom.js';
 import { MAX_SIZE, MIN_SIZE, MODES, drawDouble } from './double.js';
 import { locale, tr } from './i18n.js';
 import { fill } from './sliders.js';
-const BATCH = 90;
+import { openCalendar } from './collection-view.js';
+import { dayLabel, dayOf, shortDay } from './filter.js';
+const BATCH = 90, FILTERS = ['r-seconds-text', 'r-seconds-rating', 'r-seconds-album'];
 
 /** `free` dice si la foto se puede tocar: no con una capa, el recorte o el corrector en la mano. */
 export function setupDouble({ edit, view, base, free, refresh, sync, settle }) {
-  let library, first, img = null, moving = false, cache = [], found = [], shown = 0;
+  let library, first, img = null, moving = false, cache = [], found = [], shown = 0, near = () => [], onlyNear = false, day = null;
   const now = () => edit()?.double, area = $('r-second');
   for (const [mode, { label }] of Object.entries(MODES)) $('r-double-mode').append(new Option(label, mode));
 
@@ -80,7 +82,8 @@ export function setupDouble({ edit, view, base, free, refresh, sync, settle }) {
   const rest = el('i', 'rest');
   function more() {
     ahead.disconnect(); rest.remove();
-    const cells = found.slice(shown, shown + BATCH).map((p) => {
+    const cells = found.slice(shown, shown + BATCH).flatMap((p, i) => {
+      const on = dayOf(p), last = shown + i ? dayOf(found[shown + i - 1]) : undefined;
       const b = button('', '', null, { title: p.name });
       b.append(Object.assign(new Image(), { loading: 'lazy', src: library.thumb(p), alt: p.name }));
       b.onclick = () => {
@@ -89,19 +92,36 @@ export function setupDouble({ edit, view, base, free, refresh, sync, settle }) {
         box.close(); sync(); settle();
         $('r-second-box').scrollIntoView({ block: 'nearest' });
       };
-      return b;
+      return onlyNear || on === last ? [b] : [el('h3', '', on ? dayLabel(on) : tr('Sin fecha')), b];
     });
-    shown += cells.length;
+    shown = Math.min(found.length, shown + BATCH);
     grid.append(...cells);
     if (shown < found.length) { grid.append(rest); ahead.observe(rest); }
   }
+  /** Las que se están retocando a la vez que esta. */
+  const mine = () => near().filter((p) => p.id !== first);
+  const sought = (only = day) => library.search({ text: $('r-seconds-text').value.trim(), rating: $('r-seconds-rating').value, album: Number($('r-seconds-album').value) || null, from: only, to: only });
   function seek() {
-    found = library.search($('r-seconds-text').value.trim()).filter((p) => p.id !== first); shown = 0;
+    found = (onlyNear ? mine() : sought()).filter((p) => p.id !== first); shown = 0;
+    box.classList.toggle('near', onlyNear);
+    $('r-seconds-near').setAttribute('aria-pressed', onlyNear); $('r-seconds-all').setAttribute('aria-pressed', !onlyNear);
+    $('r-seconds-day').textContent = day ? shortDay(day) : tr('Día'); $('r-seconds-day').setAttribute('aria-pressed', !!day);
+    $('r-seconds-clear').hidden = !day && !FILTERS.some((id) => $(id).value.trim());
     grid.replaceChildren(); more(); grid.scrollTo(0, 0);
     if (!found.length) grid.append(el('p', 'dim', tr('Ninguna foto coincide.')));
   }
-  function open() { $('r-seconds-text').value = ''; box.showModal(); seek(); }
+  function open() {
+    library.albums($('r-seconds-album'));
+    clear();
+    onlyNear = mine().length > 0; $('r-seconds-from').hidden = !onlyNear;
+    box.showModal(); seek();
+  }
+  function clear() { day = null; for (const id of FILTERS) $(id).value = ''; }
+  for (const [id, on] of [['r-seconds-near', true], ['r-seconds-all', false]]) $(id).onclick = () => { onlyNear = on; seek(); };
   $('r-seconds-text').oninput = seek;
+  $('r-seconds-rating').onchange = $('r-seconds-album').onchange = seek;
+  $('r-seconds-day').onclick = () => openCalendar(sought(null), library.src, (d) => { day = d; seek(); });
+  $('r-seconds-clear').onclick = () => { clear(); seek(); };
   $('r-seconds-close').onclick = () => box.close();
   // Lo que se teclea aquí no es para los atajos del retoque.
   box.onkeydown = (e) => e.stopPropagation();
@@ -109,10 +129,10 @@ export function setupDouble({ edit, view, base, free, refresh, sync, settle }) {
 
   return {
     sync: panel,
-    /** `lib`: `find(id)`, `search(texto)`, `url(foto)` y `thumb(foto)`. */
+    /** `lib`: `find(id)`, `search(criterios)`, `albums(desplegable)`, `src(foto, tipo)`, `url(foto)` y `thumb(foto)`. */
     use(lib) { library = lib; },
-    /** Se abre otra foto, la de este id. */
-    begin(id) { first = id; moving = false; img = null; },
+    /** Se abre otra foto, la de este id. `others` da las que se retocan con ella, si se han elegido. */
+    begin(id, others = () => []) { first = id; near = others; moving = false; img = null; },
     /** Con el modo de colocarla en la mano, Escape lo deja. */
     rest() { if (!moving) return false; moving = false; panel(); return true; },
     /** Cambia cuando la copia de la foto con la segunda encima ya no vale. */

@@ -332,7 +332,8 @@
 </dialog>
 <dialog id="r-seconds" class="modal table">
   <div class="bar"><h2>Segunda foto</h2><button type="button" id="r-seconds-close" aria-label="Cerrar" data-icon="close"></button></div>
-  <input type="search" id="r-seconds-text" aria-label="Buscar" placeholder="Buscar">
+  <div id="r-seconds-find"><div class="switch" id="r-seconds-from" role="group" aria-label="Fotos" hidden><button type="button" id="r-seconds-near">Elegidas</button><button type="button" id="r-seconds-all">Biblioteca</button></div>
+    <input type="search" id="r-seconds-text" aria-label="Buscar" placeholder="Buscar"><button type="button" id="r-seconds-day"></button><select id="r-seconds-rating" aria-label="Puntuación"><option value="">Puntuación</option><option value="1">★ o más</option><option value="2">★★ o más</option><option value="3">★★★ o más</option><option value="4">★★★★ o más</option><option value="5">★★★★★</option></select><select id="r-seconds-album" aria-label="Álbum"></select><button type="button" id="r-seconds-clear" class="quiet" hidden>Quitar filtros</button></div>
   <div id="r-seconds-grid"></div>
 </dialog>
 <dialog id="sender" class="modal">
