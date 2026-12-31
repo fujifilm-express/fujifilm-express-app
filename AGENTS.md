@@ -34,6 +34,7 @@ La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único qu
 12. Ni datos personales ni rutas de nadie en el código, las pruebas o los registros.
 13. Hasta la 0.6 la app se llamaba Fuji Companion. Conservan ese nombre, y no se pueden cambiar sin más, el `identifier` de Tauri (de él cuelgan las preferencias de la interfaz) y el comentario de la firma, el único que aceptan las versiones hasta la 0.31.0. Las 0.4 a 0.6 ya no se actualizan solas: hay que instalar a mano.
 14. En la cámara solo escriben `presets.rs` y `darkroom.rs`. `presets.rs` cambia C1–C7, con el modelo y el firmware de su lista, después de guardar una copia y releyendo cada posición. Un firmware nuevo se añade cuando alguien lo haya comprobado con una cámara real. Los códigos salen de FujiKit (MIT); no se copia código de proyectos con otra licencia. `darkroom.rs` revela un RAF en su memoria: solo cambia ajustes de un perfil que coincide con la foto, borra únicamente el resultado que ha creado y, si algo no cuadra, para y lo cuenta.
+15. **Todo lo nuevo es para Windows, Linux y macOS.** Se diseña para los tres desde el principio y se comprueba en los tres. Si algo aún no puede estar en uno, no se enseña ahí, se cuenta al usuario y se apunta en `ROADMAP.md`.
 
 ## Sistemas
 
