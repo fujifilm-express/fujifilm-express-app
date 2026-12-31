@@ -108,8 +108,9 @@ fi
 if [ "$SMOKE" = 1 ]; then
   T="$WORK/prueba"; mkdir "$T"; tar -C "$T" -xzf "$DIST/$NAME.tar.gz"
   run=("$T/$NAME/bin/$ID"); [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || run=(xvfb-run -a "${run[@]}")
-  FUJI_DATA="$T/datos" FUJI_READY="$T/lista" "${run[@]}" & P=$!
-  trap 'kill $P 2>/dev/null || true' EXIT
+  FUJI_DATA="$T/datos" FUJI_READY="$T/lista" setsid "${run[@]}" & P=$!
+  # El grupo entero: xvfb-run no se lleva consigo la app, y abierta impediría probar otra.
+  trap 'kill -- -$P 2>/dev/null || true' EXIT
   for _ in $(seq 60); do [ -e "$T/lista" ] && break; kill -0 $P 2>/dev/null || fail "la app se ha cerrado sola"; sleep 0.5; done
   [ -e "$T/lista" ] || fail "la ventana no ha cargado la interfaz"
   [ -e "$T/datos/library.db" ] || fail "no se ha creado la biblioteca"
