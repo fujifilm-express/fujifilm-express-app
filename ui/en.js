@@ -261,7 +261,6 @@ export const TEXTS = {
   'fotos enviadas': 'photos sent',
   '{0} a {1}': '{0} to {1}',
   'Carpeta de fotos editadas: {0}': 'Edited photos folder: {0}',
-  'Importar de la cámara': 'Import from camera',
   'Marca las fotos y pulsa Montar': 'Select the photos and click Create',
   'Papel 10 × 15 cm': 'Paper 10 × 15 cm',
   'Papel 13 × 18 cm': 'Paper 13 × 18 cm',

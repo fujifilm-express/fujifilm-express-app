@@ -108,7 +108,7 @@ const toggle = (key, value) => () => { state[key] = state[key] === value ? null 
 /** Lo que se enseña en lugar de las fotos. */
 function nothing() {
   const none = el('div', 'empty', state.photos.length ? tr('Ninguna foto coincide.') : state.root ? tr('Aquí no hay RAF ni JPEG.') : tr('Los originales no se modifican.'));
-  if (!state.root) none.prepend(make('div', { className: 'row' }, button('main', tr('Abrir carpeta'), () => $('folder').click()), button('', tr('Importar de la cámara'), () => showTab('import'))));
+  if (!state.root) none.prepend(make('div', { className: 'row' }, button('main', tr('Abrir carpeta'), () => $('folder').click()), button('', tr('Importar'), () => showTab('import'))));
   return none;
 }
 const gallery = setupGallery({ state, recipeOf, openAt: (i) => { state.current = i; $('loupe').showModal(); drawLoupe(); }, marked: () => drawSelection(), render });
