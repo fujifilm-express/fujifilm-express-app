@@ -39,6 +39,8 @@ export function setupEditors({ api, state, pick, reload, say }) {
 
   const folder = async (path) => { await api('/api/edited', { path }); state.edited = path; await check(); await reload(); await suggest(); };
   const action = guarded((t) => { $('ed-error').textContent = t; }, true);
+  $('open-edited').onclick = () => { $('ed-error').textContent = ''; $('edited').showModal(); };
+  $('ed-close').onclick = () => $('edited').close();
   $('ed-use').onclick = action(() => folder($('ed-use').value));
   $('ed-pick').onclick = action(async () => { const p = await pick(); if (p) await folder(p); });
   $('ed-clear').onclick = action(() => folder(''));
@@ -64,19 +66,16 @@ export function setupEditors({ api, state, pick, reload, say }) {
     $('ed-use').hidden = !path;
     $('ed-use').value = path ?? '';
     $('ed-use').title = path ?? '';
-    $('ed-use').textContent = 'Capture One';
   };
   setInterval(() => check().catch(() => {}), EVERY);
   api('/api/editors').then((list) => { editors = list; }).catch(() => {});
   return { open, suggest };
 }
 
-/** Lo que cambia en la barra lateral con cada carga. */
+/** La carpeta puesta y cuántas fotos ha traído. */
 export function drawEdited(state) {
   const n = state.photos.filter((p) => p.kind === 'edited').length;
-  $('ed-info').textContent = state.edited ? `${state.edited.split(/[\\/]/).filter(Boolean).at(-1)} · ${photoCount(n)}` : tr('Los JPEG que exporta tu editor.');
-  $('ed-info').title = state.edited || '';
-  $('ed-pick').textContent = state.edited ? tr('Cambiar') : tr('Elegir…');
+  $('ed-info').textContent = state.edited ? `${state.edited} · ${photoCount(n)}` : tr('Todavía no hay ninguna carpeta.');
+  $('ed-pick').textContent = state.edited ? tr('Cambiar carpeta…') : tr('Elegir carpeta…');
   $('ed-clear').hidden = !state.edited;
-  $('f-edited').parentElement.hidden = !state.photos.some((p) => p.edited);
 }

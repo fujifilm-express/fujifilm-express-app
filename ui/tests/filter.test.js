@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf, outLabel } from '../filter.js';
+import { matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf, outLabel, dateTree, periodRange, periodOf, tally } from '../filter.js';
 
 const photo = (o) => ({ id: 'x', name: 'DSCF0001', folder: '2026/2026-11-28', taken: '2026:11:28 16:42:00', lens: 'XF35', camera: 'X-T4', iso: 160, rating: 0, warnings: [], recipe: 'r', albums: [], tags: [], ...o });
 const ctx = { recipes: new Map([['r', { id: 'r', name: 'Verano', settings: { simulation: 'Acros+R' } }]]),
@@ -77,4 +77,27 @@ test('exportadas: por filtro, en un álbum automático y con su fecha', () => {
   assert.ok(matches({ ...fresh, rating: 5 }, { album: 3 }, { ...ctx, albums }) && !matches({ ...out, rating: 5 }, { album: 3 }, { ...ctx, albums }));
   assert.match(outLabel(out), /30/);
   assert.equal(outLabel(fresh), '');
+});
+
+test('fechas: años, meses y días con sus fotos, del más reciente al más antiguo', () => {
+  const on = (day) => photo({ taken: `${day.replaceAll('-', ':')} 10:00:00` });
+  const tree = dateTree([on('2025-12-31'), on('2026-11-28'), on('2026-11-28'), on('2026-02-03'), photo({ taken: null })]);
+  assert.deepEqual(tree.map((y) => [y.key, y.count]), [['2026', 3], ['2025', 1]]);
+  assert.deepEqual(tree[0].inside.map((m) => [m.key, m.count, m.inside.map((d) => d.key)]), [['2026-11', 2, ['2026-11-28']], ['2026-02', 1, ['2026-02-03']]]);
+});
+test('fechas: elegir un año, un mes o un día es un rango, y se reconoce al volver', () => {
+  assert.deepEqual(periodRange('2028-02'), ['2028-02-01', '2028-02-29']);
+  for (const key of ['2026', '2026-11', '2026-12', '2026-11-28', '2026-01-01']) assert.equal(periodOf(...periodRange(key)), key);
+  assert.equal(periodOf('2026-11-01', '2026-12-31'), null);
+  assert.equal(periodOf('2026-11-01', ''), null);
+  const [from, to] = periodRange('2026-11');
+  assert.ok(matches(photo(), { from, to }, ctx));
+  assert.ok(!matches(photo({ taken: '2026:12:01 00:00:00' }), { from, to }, ctx));
+});
+test('filtros: la cuenta de cada valor es la de las fotos que enseña', () => {
+  const photos = [photo({ rating: 5, formats: ['RAF', 'JPG'], out: '2026-12-01T10:00:00Z' }), photo({ rating: 3, formats: ['RAF'], lens: null }), photo({ rating: -1, formats: ['JPG'], edited: true, warnings: ['x'] }), photo({ formats: ['JPG'], recipe: null })];
+  const counts = tally(photos, ctx.recipes);
+  for (const [key, values] of Object.entries(counts)) for (const [value, n] of values) assert.equal(photos.filter((p) => matches(p, { [key]: value }, ctx)).length, n, `${key} ${value}`);
+  assert.equal(counts.rating.get('3'), 2);
+  assert.equal(counts.format.get('both'), 1);
 });

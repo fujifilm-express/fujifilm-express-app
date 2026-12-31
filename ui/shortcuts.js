@@ -8,7 +8,7 @@ const RATE = [
 
 /** Cada fila: las teclas y lo que hacen. '/' separa dos formas de hacer lo mismo y '–' un intervalo. */
 export const SCREENS = {
-  photos: [[[CTRL, WHEEL, '/', '+', '−'], tr('Tamaño de las miniaturas')], [[SHIFT, CLICK], tr('Seleccionar hasta esa foto')], [[CTRL, 'A'], tr('Seleccionar todas las que se ven')], [['Esc'], tr('Cancelar selección')], [['1', '–', '5'], tr('Puntuar las seleccionadas')], [['0'], tr('Quitar la puntuación')], [['X'], tr('Descartar')], [['C'], tr('Comparar las seleccionadas')], [[DEL], tr('Borrar las seleccionadas')], [[CTRL, 'Z'], tr('Deshacer la puntuación')]],
+  photos: [[[CTRL, 'F'], tr('Buscar')], [[CTRL, WHEEL, '/', '+', '−'], tr('Tamaño de las miniaturas')], [[SHIFT, CLICK], tr('Seleccionar hasta esa foto o, en las fechas, hasta ese día')], [[CTRL, 'A'], tr('Seleccionar todas las que se ven')], [['Esc'], tr('Cancelar selección')], [['1', '–', '5'], tr('Puntuar las seleccionadas')], [['0'], tr('Quitar la puntuación')], [['X'], tr('Descartar')], [['C'], tr('Comparar las seleccionadas')], [[DEL], tr('Borrar las seleccionadas')], [[CTRL, 'Z'], tr('Deshacer la puntuación')]],
   loupe: [
     [['←', '→'], tr('Foto anterior y siguiente')], ...RATE, [['Z', '/', CLICK], tr('Ampliar')],
     [['C'], tr('Comparar la serie')], [['Q'], tr('Quedarme con esta de la serie')], [[DEL], tr('Borrar')], [[CTRL, 'Z'], tr('Deshacer la puntuación')],
