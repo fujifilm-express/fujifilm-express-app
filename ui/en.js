@@ -12,6 +12,8 @@ export const TEXTS = {
   'Aquí no hay RAF ni JPEG.': 'There are no RAF or JPEG files here.',
   'Los originales no se modifican.': 'Your originals are never changed.',
   'Abrir carpeta': 'Open folder',
+  'Tamaño de las miniaturas': 'Thumbnail size',
+  'Tamaño de las miniaturas (Ctrl y rueda, + y −). Doble clic: el de siempre': 'Thumbnail size (Ctrl and wheel, + and −). Double-click: default',
   'Texto para publicar': 'Post caption',
   'Siempre al final': 'Always at the end',
   'Copiar': 'Copy',

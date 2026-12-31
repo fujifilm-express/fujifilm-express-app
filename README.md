@@ -24,7 +24,7 @@ La app guarda una copia al día en la carpeta `backups`, y antes de estrenar ver
 
 La app está en español y en inglés. Usa el idioma de Windows, y se cambia en el botón de la versión, arriba a la derecha; en el móvil, en **Filtros**.
 
-La cabecera sigue el orden del trabajo: **Importar**, **Biblioteca** (ver, elegir y organizar), **Retocar**, **Montar** (una foto con marco o un layout) y **Exportar**. Las fotos que marques pasan contigo de un paso a otro. **Cámara** queda aparte, con lo que configura la Fujifilm: recetas, C1–C7, recetas por USB y X RAW Studio. Los bordes de los paneles se arrastran para darles más o menos sitio. La tecla `?` enseña los atajos de la pantalla en la que estás.
+La cabecera sigue el orden del trabajo: **Importar**, **Biblioteca** (ver, elegir y organizar), **Retocar**, **Montar** (una foto con marco o un layout) y **Exportar**. Las fotos que marques pasan contigo de un paso a otro. **Cámara** queda aparte, con lo que configura la Fujifilm: recetas, C1–C7, recetas por USB y X RAW Studio. Los bordes de los paneles se arrastran para darles más o menos sitio. Las miniaturas de la Biblioteca se agrandan o se encogen con su control, con `Ctrl` y la rueda o con `+` y `-`. La tecla `?` enseña los atajos de la pantalla en la que estás.
 
 - **Recetas:** agrupa las fotos por sus ajustes de cámara. Se pueden crear a mano o pegando el texto de una web en inglés, y las fotos hechas con ellos se asignan solas.
   - La receta sale de los datos propios de Fuji, que muchos editores eliminan al exportar.

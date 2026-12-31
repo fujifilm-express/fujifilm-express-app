@@ -8,6 +8,7 @@ import { askText, sure, tell as warnOf } from './ask.js';
 import { askWindow } from './window-bar.js';
 import { setupShortcuts } from './shortcuts.js';
 import { split } from './split.js';
+import { setupCardSize } from './card-size.js';
 import { locale, localized, photoCount, plural, setupLanguage, tr } from './i18n.js';
 import { setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
@@ -419,6 +420,7 @@ setupPhone({ api });
 // Los bordes de los paneles se arrastran.
 const side = { min: 180, max: .4 }, tools = { min: 230, max: .45 };
 split($('side'), { name: 'side', css: '--side', edge: 'right', ...side });
+const cardSize = setupCardSize({ grid: $('grid'), input: $('card-size'), changed: gallery.resized });
 split($('cam-nav'), { name: 'cam', css: '--cam', edge: 'right', min: 150, max: .3 });
 for (const [name, box] of [['loupe', document.querySelector('#loupe .panel')], ['canvas', $('c-form')], ['layout', $('y-panel')]]) split(box, { name, css: '--wide', owner: box.parentElement, edge: 'left', ...tools });
 for (const k of ['r', 'dk']) { // el retoque y el revelado comparten esqueleto y tamaños
@@ -590,6 +592,7 @@ document.onkeydown = (e) => {
     if (/^[0-5x]$/.test(key)) { e.preventDefault(); return rateMany(key === 'x' ? -1 : Number(key)); }
     if (key === 'escape' && !document.querySelector(':popover-open')) { e.preventDefault(); return $('sel-clear').click(); }
   }
+  if (inLibrary && (key === '+' || key === '-') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); return cardSize.step(key === '+' ? 1 : -1); }
   if (inLibrary && key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); return undoRating(); }
   if (inLibrary && key === 'delete' && state.selected.size) { e.preventDefault(); return trashMany(picked()); }
   if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;

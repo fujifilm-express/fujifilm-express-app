@@ -4,6 +4,8 @@ import { coverOf, dayLabel, dayOf, formatsOf, kindOf, stars, timeOf } from './fi
 import { photoCount, tr } from './i18n.js';
 import { icon } from './icons.js';
 
+const THUMB = 480; // px del lado largo de una miniatura
+
 /** `openAt` abre en grande la foto que está en ese puesto, `marked` se entera de lo que se marca y `render` lo vuelve a pintar todo. */
 export function setupGallery({ state, recipeOf, openAt, marked, render }) {
   // La galería puede tener miles de fotos: cada tarjeta nace vacía y se rellena al acercarse a la vista.
@@ -11,9 +13,19 @@ export function setupGallery({ state, recipeOf, openAt, marked, render }) {
   const heads = []; // cabeceras de día, con sus fotos
   let drawn = null; // con qué se hizo la galería que está a la vista
   const near = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) fillCard(e.target); }, { root: $('grid'), rootMargin: '900px' });
+  // Con las tarjetas grandes, la miniatura se cambia por una vista más nítida cuando está ya a la vista.
+  const sharp = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) refine(e.target); }, { root: $('grid'), rootMargin: '200px' });
+  function refine(box) {
+    const img = box.querySelector('img'), p = cards.get(box.dataset.id)?.cover;
+    if (!p || !img || img.clientWidth * devicePixelRatio < THUMB * 1.1) return;
+    sharp.unobserve(box);
+    const better = new Image();
+    better.onload = () => { img.src = better.src; };
+    better.src = src(p, 'medium');
+  }
   function fillCard(box) {
     near.unobserve(box);
-    if (!box.firstChild) cards.get(box.dataset.id)?.draw();
+    if (!box.firstChild) { cards.get(box.dataset.id)?.draw(); sharp.observe(box); }
     return box;
   }
   /** Pinta qué está marcado sin rehacer las tarjetas. */
@@ -36,7 +48,7 @@ export function setupGallery({ state, recipeOf, openAt, marked, render }) {
     const cells = [];
     const perDay = Map.groupBy(state.shown, dayOf);
     let last;
-    near.disconnect();
+    near.disconnect(); sharp.disconnect();
     cards.clear();
     heads.length = 0;
     state.shown.forEach((p, i) => {
@@ -74,7 +86,7 @@ export function setupGallery({ state, recipeOf, openAt, marked, render }) {
     c.dataset.id = pile ? pile[0].id : id;
     if (p.edit) c.classList.add('edited');
     if (pile) c.classList.add('pile'); else if (series) c.classList.add('unfolded');
-    cards.set(c.dataset.id, { box: c, photos: mine, draw: () => drawCard(c, p, i, series, pile) });
+    cards.set(c.dataset.id, { box: c, photos: mine, cover: p, draw: () => drawCard(c, p, i, series, pile) });
     near.observe(c);
     return c;
   }
@@ -122,6 +134,8 @@ export function setupGallery({ state, recipeOf, openAt, marked, render }) {
 
   return {
     draw, drawPicked, cardOf,
+    /** Tras cambiar el tamaño de las tarjetas: vuelve a mirar cuáles se quedan cortas. */
+    resized() { sharp.disconnect(); for (const { box } of cards.values()) if (box.firstChild && box.querySelector('img')?.src.includes('/thumb/')) sharp.observe(box); },
     /** Rehace la tarjeta de una foto que ha cambiado. */
     renew(p) { if (state.shown.includes(p)) cardOf(p)?.replaceWith(fillCard(card(p, state.shown.indexOf(p)))); },
   };
