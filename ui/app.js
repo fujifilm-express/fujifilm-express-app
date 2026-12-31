@@ -183,7 +183,7 @@ async function trash(photos) {
   const ids = photos.map((p) => p.id), n = ids.length;
   const c = await api('/api/trash', { photos: ids, check: true });
   const files = [c.raf && `${c.raf} RAF`, c.jpg && `${c.jpg} JPG`].filter(Boolean).join(' + ');
-  const note = [files && tr`A la papelera de Windows: ${files}.`, c.layouts && (c.layouts === 1 ? tr('Se usa en un layout.') : tr`Se usa en ${c.layouts} layouts.`)].filter(Boolean).join(' ');
+  const note = [files && tr`A la papelera: ${files}.`, c.layouts && (c.layouts === 1 ? tr('Se usa en un layout.') : tr`Se usa en ${c.layouts} layouts.`)].filter(Boolean).join(' ');
   if (!await sure(n === 1 ? tr`¿Borrar ${photos[0].name}?` : tr`¿Borrar ${n} fotos?`, tr('Borrar'), note)) return;
   await saving;
   const r = await api('/api/trash', { photos: ids });
@@ -619,11 +619,14 @@ document.onkeydown = (e) => {
   e.preventDefault();
 };
 
-// En la app de escritorio, las carpetas se eligen con la ventana de Windows.
+// En la app de escritorio, las carpetas se eligen con la ventana del sistema.
 const about = await api('/api/app').catch(() => ({ native: false }));
 const { native } = about;
 if (native) setupUpdate({ api, about, ready: readyToLeave });
 $('m-firewall').hidden = !native;
+// Lo que pide la cámara por cable, o un programa que no existe en ese sistema, no se enseña.
+if (native) document.documentElement.dataset.system = about.system;
+if (native && about.system !== 'windows') $('folder').placeholder = about.system === 'macos' ? '/Users/…/Pictures' : '/media/…';
 // En qué carpeta ha quedado lo exportado.
 for (const b of document.querySelectorAll('[data-open]')) b.onclick = async () => { try { await api('/api/open-folder', { path: $(b.dataset.open).value }); } catch (e) { warnOf(e.message); } };
 for (const b of document.querySelectorAll('[data-pick]')) {

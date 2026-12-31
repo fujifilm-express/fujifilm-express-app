@@ -8,6 +8,8 @@ export const askWindow = async (what) => {
   return r.ok ? r.json() : null;
 };
 const ask = askWindow, start = await ask('state').catch(() => null);
+// En macOS los botones son los del sistema, a la izquierda, y basta con dejarles sitio.
+const mac = start?.system === 'macos';
 if (start) {
   const bar = make('div', { id: 'window' }), root = document.documentElement;
   const button = (name, label, what) => { const b = iconButton(name, label, () => ask(what)); b.tabIndex = -1; b.setAttribute('aria-label', label); return b; };
@@ -20,10 +22,12 @@ if (start) {
   bar.append(button('minus', tr('Minimizar'), 'minimize'), size, button('close', tr('Cerrar'), 'close'));
   bar.popover = 'manual';
   root.classList.add('framed');
+  root.classList.toggle('mac', mac);
 
   // Un diálogo bloquea todo lo que queda fuera de él: los botones se mudan al que esté encima.
   const open = [];
   const place = () => {
+    if (mac) return;
     const home = open.at(-1) ?? document.body;
     if (bar.parentElement !== home) home.append(bar);
     if (!bar.matches(':popover-open')) bar.showPopover();
@@ -50,7 +54,7 @@ if (start) {
   addEventListener('pointermove', (e) => {
     if (!from || !(e.buttons & 1) || Math.hypot(e.screenX - from[0], e.screenY - from[1]) < 4) return;
     from = null;
-    ask('drag'); // desde aquí lo mueve Windows, con sus ajustes a los bordes
+    ask('drag'); // desde aquí lo mueve el sistema, con sus ajustes a los bordes
   }, true);
   addEventListener('pointerup', () => { from = null; }, true);
   addEventListener('dblclick', (e) => { if (free(e)) ask('maximize'); }, true);

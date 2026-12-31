@@ -377,3 +377,30 @@ fn a_jpeg_developed_in_the_camera_menu_joins_its_raf() {
         );
     }
 }
+
+#[test]
+fn finds_the_editors_of_a_mac() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(editors::find_apps(d.path()).is_empty());
+    for f in [
+        "Adobe Lightroom Classic/Adobe Lightroom Classic.app",
+        "Capture One 22.app",
+        "Capture One 23.app",
+        "Capture One Notas",
+    ] {
+        fs::create_dir_all(d.path().join(f)).unwrap();
+    }
+    let found = editors::find_apps(d.path());
+    let seen: Vec<_> = found.iter().map(|e| (e.id, e.exe.clone())).collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                "lightroom",
+                d.path()
+                    .join("Adobe Lightroom Classic/Adobe Lightroom Classic.app")
+            ),
+            ("captureone", d.path().join("Capture One 23.app"))
+        ]
+    );
+}

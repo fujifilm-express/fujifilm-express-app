@@ -39,7 +39,7 @@ impl Port for System {
     }
     #[cfg(not(windows))]
     fn open(&self) -> Result<Option<Box<dyn Link>>> {
-        err("Solo puedo hablar con la cámara en Windows")
+        err("La cámara por cable solo funciona, por ahora, en Windows")
     }
 }
 

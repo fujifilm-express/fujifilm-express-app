@@ -38,7 +38,7 @@ export function setupCardSize({ grid, input, changed }) {
   input.onchange = () => input.blur(); // las teclas vuelven a ser de las fotos
   input.ondblclick = () => { localStorage.removeItem(key()); restore(); };
   grid.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return;
+    if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     rolled += e.deltaY;
     if (Math.abs(rolled) < NOTCH) return;

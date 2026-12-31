@@ -26,7 +26,17 @@ fn data_folder() -> Option<PathBuf> {
             "LOCALAPPDATA",
         )?)));
     }
-    Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share/fujifilm-express"))
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    if cfg!(target_os = "macos") {
+        return Some(home.join("Library/Application Support/Fujifilm Express"));
+    }
+    let shared = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+    Some(
+        shared
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".local/share"))
+            .join("fujifilm-express"),
+    )
 }
 /// Los avisos de fuera de la interfaz van en el idioma del sistema.
 fn say(es: &'static str, en: &'static str) -> &'static str {
@@ -60,7 +70,7 @@ fn window(w: &WebviewWindow, what: &str) -> tauri::Result<Response> {
     }
     Ok(Response::json(
         200,
-        &serde_json::json!({ "maximized": w.is_maximized()? }),
+        &serde_json::json!({ "maximized": w.is_maximized()?, "system": std::env::consts::OS }),
     ))
 }
 
@@ -83,6 +93,10 @@ fn answer(handle: &AppHandle, req: http::Request<Vec<u8>>, reply: UriSchemeRespo
         ..Default::default()
     };
     if r.path == "/window" {
+        // Aviso para la prueba de los paquetes: la interfaz ha cargado y habla con la app.
+        if let Some(sign) = std::env::var_os("FUJI_READY") {
+            let _ = std::fs::write(sign, "");
+        }
         let made = match (
             handle.get_webview_window("main"),
             serde_json::from_slice::<String>(&r.body),
@@ -125,7 +139,7 @@ fn start(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ))
     });
     tauri.manage(app);
-    let window = WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         tauri,
         "main",
         WebviewUrl::CustomProtocol("fuji://localhost/".parse()?),
@@ -134,13 +148,18 @@ fn start(tauri: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     .inner_size(1400., 900.)
     .min_inner_size(900., 600.)
     .maximized(true)
-    // Sin la barra de Windows; la sombra conserva el borde y las esquinas.
-    .decorations(false)
-    .shadow(true)
     // El `--bg` de la interfaz: sin él, la ventana sale en blanco hasta que se pinta la página.
     .background_color(tauri::window::Color(0x16, 0x16, 0x16, 0xff))
-    .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"))
-    .build()?;
+    .on_navigation(|u| u.scheme() == "fuji" || u.host_str() == Some("fuji.localhost"));
+    // En macOS la barra es transparente y quedan los tres botones del sistema, en su sitio de siempre.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    // Sin la barra del sistema; la sombra conserva el borde y las esquinas.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false).shadow(true);
+    let window = builder.build()?;
     #[cfg(windows)]
     paths::taskbar_icon(
         window.hwnd()?.0 as isize,

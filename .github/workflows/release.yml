@@ -1,6 +1,6 @@
 name: Release
 
-# Un push a la rama `release` compila el instalador y el portable de Windows y los publica en las
+# Un push a la rama `release` compila los paquetes de Windows, Linux y macOS y los publica en las
 # Releases del repositorio con la etiqueta v<versión> de Cargo.toml. Una versión con sufijo
 # (0.4.0-rc.1) sale como preliminar.
 # En main, a mano o en un pull request que toque el empaquetado, es un ensayo: compila, prueba el
@@ -54,10 +54,81 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  linux:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # En Ubuntu 22.04 (glibc 2.35), para que funcione también en Debian 12 y Ubuntu 22.04.
+          - { arch: x64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Librerías de la ventana, rpmbuild y una pantalla para la prueba
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev rpm xvfb xauth
+      - name: Rust, en la versión de rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-${{ matrix.runner }}
+      - name: Compilar, empaquetar y probar
+        env:
+          MAX_GLIBC: "2.35"
+        run: ./packaging/linux/package.sh
+      - name: Instalar el .deb y abrirlo
+        run: |
+          sudo apt-get install -y --no-install-recommends ./dist/release/*.deb
+          export FUJI_DATA="$RUNNER_TEMP/datos" FUJI_READY="$RUNNER_TEMP/lista"
+          timeout 40 xvfb-run -a fujifilm-express &
+          for _ in $(seq 60); do [ -e "$FUJI_READY" ] && break; sleep 0.5; done
+          [ -e "$FUJI_READY" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS universal
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust, en la versión de rust-toolchain.toml
+        run: rustup toolchain install
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-macos
+      - name: Compilar, empaquetar y probar
+        env:
+          SHOT: ${{ runner.temp }}/macos.png
+        run: ./packaging/macos/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captura-macos
+          path: ${{ runner.temp }}/macos.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-universal
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publicar en Releases
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
-    needs: windows
+    needs: [windows, linux, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

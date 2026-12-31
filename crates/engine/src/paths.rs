@@ -1,7 +1,6 @@
 use crate::error::{Error, Result, err};
-use serde_json::Value;
 #[cfg(windows)]
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// Limpia una ruta escrita a mano. Fuera de Windows (desarrollo en WSL) traduce C:\… a /mnt/c/….
@@ -40,9 +39,7 @@ pub fn spanish() -> bool {
     id & 0x3ff == 0x0a
 }
 #[cfg(not(windows))]
-pub fn spanish() -> bool {
-    std::env::var("LANG").is_ok_and(|l| l.starts_with("es"))
-}
+pub use crate::desktop::{recycle, removable_drives, spanish};
 pub fn show(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
@@ -90,7 +87,10 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 /// Mientras vive, el equipo no se suspende solo. La pantalla sí se puede apagar. Vale para el hilo que lo crea.
-pub struct Awake(std::marker::PhantomData<*const ()>);
+pub struct Awake(
+    std::marker::PhantomData<*const ()>,
+    #[cfg(not(windows))] Option<std::process::Child>,
+);
 impl Awake {
     pub fn hold() -> Self {
         #[cfg(windows)]
@@ -101,7 +101,11 @@ impl Awake {
             // SAFETY: solo recibe opciones y afecta a este hilo.
             unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
         }
-        Self(std::marker::PhantomData)
+        Self(
+            std::marker::PhantomData,
+            #[cfg(not(windows))]
+            crate::desktop::hold_awake(),
+        )
     }
 }
 impl Drop for Awake {
@@ -111,6 +115,11 @@ impl Drop for Awake {
             use windows_sys::Win32::System::Power::{ES_CONTINUOUS, SetThreadExecutionState};
             // SAFETY: deshace lo anterior en el mismo hilo.
             unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        }
+        #[cfg(not(windows))]
+        if let Some(c) = &mut self.1 {
+            let _ = c.kill();
+            let _ = c.wait();
         }
     }
 }
@@ -132,10 +141,6 @@ pub fn removable_drives() -> Vec<Value> {
         let name = String::from_utf16_lossy(name.split(|c| *c == 0).next().unwrap_or(&[]));
         Some(json!({ "path": root, "name": if name.is_empty() { "Sin nombre" } else { &name }, "size": fs4::total_space(&root).unwrap_or(0) }))
     }).collect()
-}
-#[cfg(not(windows))]
-pub fn removable_drives() -> Vec<Value> {
-    Vec::new()
 }
 
 /// Da a la ventana el icono grande del ejecutable, guardado con el número `id`. Sin él, la barra de tareas enseña el que Windows
@@ -249,6 +254,7 @@ pub fn recyclable(files: &[PathBuf]) -> Result<()> {
     }
     Ok(())
 }
+/// Aquí no se sabe hasta que se intenta; si no hay papelera, el archivo se queda donde está.
 #[cfg(not(windows))]
 pub fn recyclable(_: &[PathBuf]) -> Result<()> {
     Ok(())
@@ -295,21 +301,10 @@ pub fn recycle(files: &[PathBuf]) -> Result<()> {
         (code, op.fAnyOperationsAborted != 0)
     };
     if code != 0 || aborted {
-        return err("Windows no ha podido borrarlas. Puede que otro programa las tenga abiertas");
+        return err("No he podido borrarlas. Puede que otro programa las tenga abiertas");
     }
     if held(first)? <= before {
         return err("Windows las ha borrado sin pasar por la papelera. No sigo con las demás");
-    }
-    Ok(())
-}
-/// Fuera de Windows solo sirve para las pruebas, con una carpeta que haga de papelera.
-#[cfg(not(windows))]
-pub fn recycle(files: &[PathBuf]) -> Result<()> {
-    let Some(bin) = std::env::var_os("FUJI_TRASH").map(PathBuf::from) else {
-        return err("Borrar fotos solo funciona en Windows");
-    };
-    for f in files {
-        std::fs::rename(f, bin.join(f.file_name().unwrap_or_default()))?;
     }
     Ok(())
 }

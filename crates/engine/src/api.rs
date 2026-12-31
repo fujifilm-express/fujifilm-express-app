@@ -475,7 +475,7 @@ impl App {
         let need = |v: &Value| root(v).ok_or_else(|| Error::new("Abre primero una carpeta"));
         Ok(Some(match (r.method.as_str(), r.path.as_str()) {
             ("GET", "/api/app") => json!({
-                "native": self.native.is_some(), "version": update::CURRENT, "installed": update::installed_in().is_some()
+                "native": self.native.is_some(), "version": update::CURRENT, "system": std::env::consts::OS, "installed": update::installed_in().is_some()
             }),
             ("POST", "/api/pick-folder") => {
                 json!({ "path": self.native.as_ref().and_then(|n| (n.pick_folder)()).map(|p| paths::show(&p)) })
