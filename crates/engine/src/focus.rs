@@ -6,6 +6,7 @@ use crate::{
     masks::{Maps, Mask, Tones},
     maths::smooth,
     rgb::Rgb,
+    soft::Soft,
 };
 use rayon::prelude::*;
 use serde_json::Value;
@@ -56,6 +57,7 @@ pub(crate) fn apply(
         let mask = layer.map(|m| Mask::new(m, base.0 as f64, base.1 as f64, maps));
         let part = layer.and_then(|m| m["amount"].as_f64()).unwrap_or(1.);
         let range = layer.map_or(Tones::All, |m| Tones::new(&m["range"]));
+        let near = Soft::new(img, &range, long);
         let w = img.w;
         img.px
             .par_chunks_mut(w * 3)
@@ -68,7 +70,10 @@ pub(crate) fn apply(
                             place.base((x + crop.0) as f64 + 0.5, (y + crop.1) as f64 + 0.5);
                         m.weight(bx, by)
                     });
-                    let k = (k * part * range.weight(f64::from(luma(v)))) as f32;
+                    let tones = near
+                        .as_ref()
+                        .map_or(1., |s| s.weight(x, y, f64::from(luma(v))));
+                    let k = (k * part * tones) as f32;
                     if k <= 0. {
                         continue;
                     }

@@ -1,5 +1,6 @@
 // Máscaras del retoque: dónde se aplica cada ajuste. crates/engine/src/masks.rs hace las mismas cuentas al exportar.
 // Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
+import { REACH, cellOf, softened } from './tone-soft.js';
 import { clamp, smooth } from './num.js';
 import { tr } from './i18n.js';
 import { applyTone, bytes, cleanTone, lively, toneTables } from './develop.js';
@@ -302,6 +303,8 @@ export function focusLayers(edit, base, degrees, frame, crop, masks, maps = {}) 
 }
 /** Lo que decide el resultado de `focusLayers`, para saber si hay que repetirlo. */
 export const focusKey = (edit, place, masks, maps) => JSON.stringify([edit.blur, edit.mist, masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);
+/** Filas de más que necesita cada franja a cada lado para dar lo mismo que la foto entera: cada capa con tonos elegidos mira a su alrededor. */
+export const margin = (masks, long) => masks.reduce((n, m) => n + (m.range ? 1 + focused(m.tone) : 0), 0) * REACH * cellOf(long);
 /** Aplica la luz y el color de las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
 export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}) {
   const px = bytes(data);
@@ -309,13 +312,13 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
     const tone = m.tone ?? {}, shown = m === tint;
     if (!used(m, maps) || (Object.keys(tone).every((k) => FOCUS.includes(k)) && !shown)) continue;
     const v = weigh(m, base, degrees, frame, crop, maps), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1;
-    const range = table(m.range);
+    const range = m.range && softened(px, 4, crop.w, crop.h, Math.max(base.w, base.h), table(m.range));
     if (tone.mix) { // cada color va por su lado: se calcula la capa entera y luego se mezcla
       const full = bytes(applyTone(px.slice(), 4, tone));
       for (let n = 0, i = 0; n < v.length; n++, i += 4) {
         let w = v[n] * part;
         if (w <= 0) continue;
-        if (range) w *= range[(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) * 4 + 0.5 | 0];
+        if (range) w *= range[n];
         const k = shown ? w * 0.55 : 0;
         for (let c = 0; c < 3; c++) { const a = px[i + c], z = a + (full[i + c] - a) * w; px[i + c] = z + (RED[c] - z) * k + 0.5 | 0; }
       }
@@ -328,7 +331,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
         let w = v[n] * part;
         if (w <= 0) continue;
         const p = px[i], q = px[i + 1], s = px[i + 2];
-        if (range) w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0];
+        if (range) w *= range[n];
         px[i] = p + R[p] * w + 0.5 | 0; px[i + 1] = q + G[q] * w + 0.5 | 0; px[i + 2] = s + B[s] * w + 0.5 | 0;
       }
       continue;
@@ -337,7 +340,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
       let w = v[n] * part;
       if (w <= 0) continue;
       const p = px[i], q = px[i + 1], s = px[i + 2];
-      if (range) { w *= range[(0.2126 * p + 0.7152 * q + 0.0722 * s) * 4 + 0.5 | 0]; if (!w && !shown) continue; }
+      if (range) { w *= range[n]; if (!w && !shown) continue; }
       let R = r[p], G = g[q], B = b[s];
       if (sat !== 1 || vib) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = vib ? sat * lively(vib, R, G, B) : sat; R = L + (R - L) * k; G = L + (G - L) * k; B = L + (B - L) * k; }
       R = p + ((R < 0 ? 0 : R > 255 ? 255 : R) - p) * w; G = q + ((G < 0 ? 0 : G > 255 ? 255 : G) - q) * w; B = s + ((B < 0 ? 0 : B > 255 ? 255 : B) - s) * w;

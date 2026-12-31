@@ -24,6 +24,7 @@ pub mod presets;
 pub mod recipe;
 pub mod rgb;
 pub mod segment;
+mod soft;
 pub mod text;
 pub mod tone_curve;
 pub mod update;

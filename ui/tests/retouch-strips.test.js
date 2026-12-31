@@ -43,6 +43,12 @@ test('las franjas cubren todas las filas una vez', () => {
     assert.equal(rows.reduce((y, r) => { assert.equal(r.y, y); assert.ok(r.h > 0); return y + r.h; }, 0), h);
   }
 });
+test('con tonos elegidos, las franjas cogen filas de más y empiezan en una celda', () => {
+  for (const [h, n] of [[1001, 7], [17, 3], [5, 4]]) {
+    const rows = split(h, n, 8, 40);
+    assert.equal(rows.reduce((y, r) => { assert.equal(r.y, y); assert.ok(r.h > 0 && r.y % 8 === 0 && r.from % 8 === 0); assert.ok((r.to === h || r.to === r.y + r.h + 40) && r.from === Math.max(0, r.y - 40)); return y + r.h; }, 0), h);
+  }
+});
 test('por franjas sale exactamente lo mismo que de una vez', async () => {
   const strips = await team(4), edit = start();
   let maps = { sky: sky() }, degrees = 0, frame = size, turn = 0, tint = null;

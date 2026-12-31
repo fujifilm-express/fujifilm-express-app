@@ -2,6 +2,7 @@
 // El desenfoque sube de nivel con el peso de la capa: en su borde suave desenfoca menos, como una lente, sin doble imagen.
 import { smooth } from './num.js';
 import { GLOW, LEVELS, blursFor, blurred, delta, lumaOf } from './detail.js';
+import { softened } from './tone-soft.js';
 
 /** Aplica cada capa en el mismo búfer. `source` es la foto sin tocar, de la que salen los desenfoques que `kept` guarda.
  *  Cada capa trae su ajuste (`tone`), sus pesos (`v`; sin ellos, toda la foto), su intensidad y a qué tonos afecta. */
@@ -13,11 +14,12 @@ export function applyFocus(data, channels, source, w, h, long, layers, kept = {}
     const need = blursFor(tone, long), A = need.includes('fine') ? get('fine') : null, B = need.includes('wide') ? get('wide') : null, L = kept.luma;
     const levels = need.filter((k) => LEVELS.includes(k)).map(get), top = (tone.blur ?? 0) / 100 * LEVELS.length, G = tone.mist ? get(GLOW) : null, M = (tone.mist ?? 0) / 100;
     if (!A && !B && !levels.length && !G) continue;
+    const soft = range && softened(px, channels, w, h, long, range);
     for (let n = 0, i = 0, q = 0; n < w * h; n++, i += channels, q += 3) {
       let k = v ? v[n] * part : part;
       if (k <= 0) continue;
       let r = px[i], g = px[i + 1], b = px[i + 2];
-      if (range) { k *= range[(0.2126 * r + 0.7152 * g + 0.0722 * b) * 4 + 0.5 | 0]; if (!k) continue; }
+      if (soft) { k *= soft[n]; if (!k) continue; }
       if (A || B) { const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T) * k; r += d; g += d; b += d; }
       if (top) {
         const t = top * k, j = t | 0, f = t - j, a = j ? levels[j - 1] : null, z = f > 0 ? levels[j] : null;

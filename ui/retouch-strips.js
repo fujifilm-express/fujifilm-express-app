@@ -1,11 +1,12 @@
 // Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
 import { blursFor, inColor, lumaOf } from './detail.js';
-import { focusTones } from './masks.js';
+import { focusTones, margin } from './masks.js';
+import { cellOf } from './tone-soft.js';
 
-/** Franjas de `h` filas, casi iguales. */
-export function split(h, count) {
-  const n = Math.max(1, Math.min(count, h));
-  return Array.from({ length: n }, (_, i) => { const y = Math.round(h * i / n); return { y, h: Math.round(h * (i + 1) / n) - y }; });
+/** Franjas de `h` filas, casi iguales, que empiezan en un múltiplo de `cell`. Cada una se calcula desde `from` hasta `to`, con `more` filas de más. */
+export function split(h, count, cell = 1, more = 0) {
+  const n = Math.max(1, Math.min(count, Math.floor(h / cell))), at = (i) => (i === n ? h : Math.round(h * i / n / cell) * cell);
+  return Array.from({ length: n }, (_, i) => ({ y: at(i), h: at(i + 1) - at(i), from: Math.max(0, at(i) - more), to: Math.min(h, at(i + 1) + more) }));
 }
 
 /** Prepara las máscaras para mandarlas: de cada trazo, solo los puntos nuevos. */
@@ -78,20 +79,20 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
     }
     Promise.all(team.map((w) => ask(w, { what: 'ready', count }))).then(() => { live = true; }, () => {});
   } catch { fail(); }
-  const join = (rows, parts, w) => { const all = new Uint8ClampedArray(parts.reduce((n, p) => n + p.length, 0)); rows.forEach((r, i) => all.set(parts[i], r.y * w * 4)); return all; };
+  const join = (rows, parts, w) => { const all = new Uint8ClampedArray(rows.reduce((n, r) => n + r.h, 0) * w * 4); rows.forEach((r, i) => all.set(parts[i].subarray((r.y - r.from) * w * 4, (r.y - r.from + r.h) * w * 4), r.y * w * 4)); return all; };
   return {
     get live() { return live; },
     /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar. */
     async draw({ key, pixels, bent, edit, masks, place, maps = {}, tint, ...job }) {
-      const [base, degrees, frame, win] = place, rows = split(win.h, team.length), long = Math.max(base.w, base.h);
-      const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.y, h: r.h })))), slice = (data, r, k) => data.slice(r.y * win.w * k, (r.y + r.h) * win.w * k);
+      const [base, degrees, frame, win] = place, long = Math.max(base.w, base.h), more = margin(masks, long), rows = split(win.h, team.length, cellOf(long), more), mark = `${key} ${more}`;
+      const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from })))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
       const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
-      if (photo.key !== key) {
+      if (photo.key !== mark) {
         if (bent && source !== bent.key) { const data = bent.pixels(); for (const w of team) w.postMessage({ what: 'source', data }); source = bent.key; }
         // Lo que gira cada uno se lo queda; `whole` solo hace falta para el detalle.
         const parts = bent ? await each((part) => ({ what: 'warp', at: [base, degrees, frame, part] })) : null, data = parts ? null : pixels();
         if (data) give('strip', data, 4);
-        photo = { key, whole: () => data ?? join(rows, parts, win.w), blurs: new Set() };
+        photo = { key: mark, whole: () => data ?? join(rows, parts, win.w), blurs: new Set() };
       }
       // Cada desenfoque se hace una vez por foto, entero, y luego cada franja usa su parte.
       const need = [...new Set([edit, ...focusTones(edit, masks)].flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
