@@ -53,8 +53,8 @@ export async function unpack(buffer) {
   return { img, tones };
 }
 
-/** `ready(img, tones)`: ha llegado una foto con otra luz. `choose(sí)`: se ha pulsado RAW o JPEG. `say`: lo que se cuenta al usuario. */
-export function setupRaw({ ready, choose, say }) {
+/** `ready(img, tones)`: ha llegado una foto con otra luz. `choose(sí)`: se ha pulsado RAW o JPEG. `failed`: no se ha podido revelar. `say`: lo que se cuenta al usuario. */
+export function setupRaw({ ready, choose, failed: gaveUp, say }) {
   let last = {}, id = null, asked = null, here = null, failed = null, flying = false, turn = 0;
   const buttons = [$('r-from-jpeg'), $('r-from-raw')];
   buttons.forEach((b, i) => { b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') choose(!!i); }; });
@@ -76,7 +76,7 @@ export function setupRaw({ ready, choose, say }) {
       last = tones;
       if (asked !== null) ready(img, tones);
     } catch (e) {
-      if (mine === turn) { failed = `${turn} ${light}`; asked = null; say(e.message); }
+      if (mine === turn) { failed = `${turn} ${light}`; asked = null; say(e.message); if (here === null) gaveUp(); }
     } finally { flying = false; fetchIt(); }
   }
   return {

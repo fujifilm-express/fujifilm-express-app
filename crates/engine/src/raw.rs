@@ -1,7 +1,7 @@
 //! Revelado del RAF. Lo lee, aprende del JPEG de la cámara cómo es su color y lo imprime con la luz que se pida,
 //! en lineal: lo que en el JPEG ya está quemado o empastado aquí todavía tiene detalle.
 use crate::{
-    detail,
+    burnt, detail,
     develop::{self, Edit, get},
     error::{Error, Result, err},
     masks::Maps,
@@ -11,7 +11,7 @@ use crate::{
     segment::Map,
     util::lock,
 };
-use craft_develop::sensor::{RawDevelopExt, demosaic::Method, highlight};
+use craft_develop::sensor::{RawDevelopExt, demosaic::Method};
 use rayon::prelude::*;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -33,8 +33,8 @@ pub fn side(e: &Edit, max: usize) -> usize {
         .find(|s| need <= *s as f64)
         .unwrap_or(usize::MAX)
 }
-/// Desde dónde se da por quemado un punto del sensor.
-const CLIP: f32 = 0.99;
+/// Desde dónde se da por quemado un punto del sensor. El azul se queda un poco antes que los demás.
+const CLIP: f32 = 0.98;
 /// Lado largo con el que se aprende el color y se mira la luz de cada zona.
 const SMALL: usize = 520;
 /// Puntos por eje de la tabla de color y la luz más alta que cubre.
@@ -437,7 +437,13 @@ impl Negative {
         let raw = craft_raw::decode(raf).map_err(bad)?;
         let white = raw.wb_multipliers.unwrap_or([1.; 3]);
         let quick = if side <= 1040 {
-            raw.develop_binned(6, CLIP).map_err(|_| ()).ok().flatten()
+            raw.develop_binned_masked(6, CLIP)
+                .ok()
+                .flatten()
+                .map(|(mut img, mask)| {
+                    burnt::rebuild(&mut img, white, CLIP, Some(&mask));
+                    img
+                })
         } else {
             None
         };
@@ -448,9 +454,7 @@ impl Negative {
                 let (mut img, burnt) = raw
                     .develop_balanced_masked(Method::Ahd, white, CLIP)
                     .map_err(|_| Error::new("No puedo revelar el RAF de esta foto"))?;
-                if let Some(burnt) = burnt {
-                    highlight::reconstruct_masked(&mut img, white, CLIP, [1.; 3], &burnt);
-                }
+                burnt::rebuild(&mut img, white, CLIP, burnt.as_deref());
                 img
             }
         };

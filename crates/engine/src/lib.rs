@@ -1,4 +1,5 @@
 pub mod api;
+mod burnt;
 pub mod camera;
 mod camera_line;
 pub mod canvas;

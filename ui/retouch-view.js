@@ -23,11 +23,19 @@ import { SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, 
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
-let situated, flat = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, chosen = {}, past = [], next = [], settled, placed, flying = false, again = false;
+let start = {}, asked = false, situated, flat = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, chosen = {}, past = [], next = [], settled, placed, flying = false, again = false;
 /** La foto partiendo del RAF: llega con su luz ya puesta y ocupa el sitio de la de la cámara. */
 const negative = setupRaw({
   say: (t) => tell(t),
   choose(on) { if (!camera.length) return; if (on) edit.raw = true; else delete edit.raw; sync(); settle(); },
+  /** Si no se puede revelar y el retoque guardado no era en RAW, se sigue con el JPEG. */
+  failed() {
+    if (!start.raw || asked) return;
+    const plain = (e) => { const { raw, ...rest } = e; return rest; }, text = (t) => JSON.stringify(plain(JSON.parse(t)));
+    if (same(saved, start)) saved = {};
+    start = {}; edit = plain(edit); settled = text(settled); past = past.map(text); next = next.map(text);
+    sync();
+  },
   ready(img, tones) { chosen = tones; copies = asNeeded(img, camera); reprint(); },
 });
 const reprint = () => { shot++; flat = {}; base = null; refresh(); };
@@ -372,7 +380,7 @@ $('r-heal').onclick = () => { masks.select(null); picking(false); setCropping(fa
 $('r-tune').onclick = $('r-crop-done').onclick = () => setCropping(false);
 $('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('retouch').classList.toggle('clean')); refresh(); };
 for (const [id, move] of [['r-turn', turned], ['r-flip', flipped]]) $(id).onclick = () => { edit = move(edit); sync(); settle(); };
-$('r-reset').onclick = () => { edit = {}; masks.select(null); setCropping(false); settle(); };
+$('r-reset').onclick = () => { edit = { ...start }; masks.select(null); setCropping(false); settle(); };
 /** Lo guardado es una copia: los controles cambian `edit` sin crear otro, y lo que se toque mientras se guarda sigue pendiente. */
 async function keep() {
   const now = snapshot(edit);
@@ -466,10 +474,11 @@ export function useLooks(looks) {
 export const useLibrary = (library) => second.use(library);
 
 /** `step`: es un paso de la app, bajo su cabecera, y no una pantalla de la que volver. */
-export async function openRetouch({ id, name, url, look = [], current, save, raf = false, find: ask, go: around, step: inside = false }) {
+export async function openRetouch({ id, name, url, look = [], current, blank = {}, save, raf = false, find: ask, go: around, step: inside = false }) {
   const mine = ++turn;
   onSave = save; onFind = ask; onGo = around; maps = {};
-  saved = current ?? {};
+  start = blank; asked = !!current?.raw;
+  saved = current ?? start;
   edit = structuredClone(saved);
   settled = JSON.stringify(edit); past = []; next = [];
   view = null; second.begin(id, around?.near);

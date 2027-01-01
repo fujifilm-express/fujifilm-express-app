@@ -1,0 +1,260 @@
+//! Lo que el sensor no pudo medir: el sol, los reflejos y las nubes quemadas.
+//!
+//! Donde falta algún color, se deduce de los que quedan y de lo que hay alrededor. Donde faltan
+//! los tres no hay nada que medir: se rellena con el tono del borde, que se va a blanco, y con
+//! más luz cuanto más adentro. Así, al bajar las luces, el sol no queda como un disco gris.
+use craft_develop::raster::Rgb32f;
+use craft_develop::sensor::highlight;
+use rayon::prelude::*;
+
+use crate::maths::smooth;
+
+/// Cuánto pesa lo de alrededor frente a lo de la propia casilla.
+const NEAR: f32 = 20.;
+
+type Px = [f32; 3];
+
+/// El lado de cada casilla en la que se busca el tono del borde.
+const CELL: usize = 8;
+/// La luz más alta que se inventa, en veces el blanco.
+const MOST: f32 = 8.;
+
+/// Reconstruye lo quemado. `clip` es el nivel en el que el sensor deja de medir y `mask`, si la
+/// hay, los colores que dependen de un punto quemado.
+pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>) {
+    // Cuántos colores faltan: 0, alguno (1) o los tres (2).
+    let lost: Vec<u8> = img
+        .data
+        .par_iter()
+        .map(|p| match p.iter().filter(|v| **v >= clip).count() {
+            0 => 0,
+            3 => 2,
+            _ => 1,
+        })
+        .collect();
+    match mask {
+        Some(mask) => highlight::reconstruct_masked(img, white, clip, [1.; 3], mask),
+        None => highlight::reconstruct(img, white, clip),
+    };
+    if lost.par_iter().any(|l| *l == 2) {
+        fill(img, white, clip, &lost);
+    }
+}
+
+fn fill(img: &mut Rgb32f, white: Px, clip: f32, lost: &[u8]) {
+    let w = img.width;
+    let (gw, gh) = (w.div_ceil(CELL), img.height.div_ceil(CELL));
+    // En cada casilla, el tono de lo quemado a medias y cuánto hay quemado del todo.
+    let cells: Vec<(Px, f32, f32)> = (0..gw * gh)
+        .into_par_iter()
+        .map(|i| {
+            let (x0, y0) = (i % gw * CELL, i / gw * CELL);
+            let (mut tint, mut seen, mut gone, mut all) = ([0.; 3], 0., 0., 0.);
+            for y in y0..(y0 + CELL).min(img.height) {
+                for x in x0..(x0 + CELL).min(w) {
+                    all += 1.;
+                    match lost[y * w + x] {
+                        2 => gone += 1.,
+                        1 => {
+                            let p = img.data[y * w + x];
+                            let p: Px = std::array::from_fn(|c| (p[c] * white[c]).max(0.));
+                            let top = p[0].max(p[1]).max(p[2]).max(1e-6);
+                            // Manda lo que más luz tiene: es lo que toca a lo quemado del todo.
+                            // Con el último color casi quemado, su tono ya se ha ido a gris y no cuenta.
+                            let last = img.data[y * w + x].into_iter().fold(clip, f32::min);
+                            let sure = smooth((0.85 - last / clip) as f64 * 4.) as f32;
+                            let weight = top * top * top * (sure + 0.003);
+                            (0..3).for_each(|c| tint[c] += p[c] / top * weight);
+                            seen += weight;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            (tint, seen, gone / all)
+        })
+        .collect();
+    let tints = spread(
+        cells
+            .iter()
+            .map(|c| [c.0[0], c.0[1], c.0[2], c.1])
+            .collect(),
+        gw,
+        gh,
+    );
+    let depth = blurred(cells.iter().map(|c| c.2).collect(), gw, gh);
+    let limit = white.map(|v| v * clip);
+    img.data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        for (x, p) in row.iter_mut().enumerate() {
+            let lost = lost[y * w + x];
+            if lost == 0 {
+                continue;
+            }
+            let at = Spot::new(x, y, gw, gh);
+            let near = at.of(&depth);
+            if lost == 1 && near < 0.02 {
+                continue;
+            }
+            let deep = smooth(near as f64 * 2. - 1.) as f32;
+            let tint: Px = std::array::from_fn(|c| {
+                let t = at.mix(|i| tints[i][c]);
+                t + (1. - t) * 0.4 * deep
+            });
+            // Cada color llega al menos a lo que midió el sensor.
+            let known: Px = std::array::from_fn(|c| (p[c] * white[c]).min(limit[c]));
+            let least = (0..3).fold(0f32, |m, c| m.max(known[c] / tint[c].max(0.05)));
+            let light = (least * (1. + 2. * deep)).min(MOST);
+            // Lo quemado a medias se acerca poco a poco, para que no haya un aro entre los dos.
+            let part = if lost == 2 {
+                1.
+            } else {
+                smooth(near as f64 * 4.) as f32
+            };
+            for c in 0..3 {
+                let full = (light * tint[c] / white[c]).max(p[c].min(clip));
+                p[c] += (full - p[c]) * part;
+            }
+        }
+    });
+}
+
+/// Dónde cae un punto entre las cuatro casillas más cercanas.
+struct Spot {
+    near: [usize; 4],
+    part: [f32; 4],
+}
+impl Spot {
+    fn new(x: usize, y: usize, w: usize, h: usize) -> Self {
+        let side = |v: usize, n: usize| {
+            let v = ((v as f32 + 0.5) / CELL as f32 - 0.5).clamp(0., (n - 1) as f32);
+            (v as usize, (v as usize + 1).min(n - 1), v.fract())
+        };
+        let ((x0, x1, fx), (y0, y1, fy)) = (side(x, w), side(y, h));
+        Self {
+            near: [y0 * w + x0, y0 * w + x1, y1 * w + x0, y1 * w + x1],
+            part: [
+                (1. - fx) * (1. - fy),
+                fx * (1. - fy),
+                (1. - fx) * fy,
+                fx * fy,
+            ],
+        }
+    }
+    fn mix(&self, value: impl Fn(usize) -> f32) -> f32 {
+        (0..4).map(|i| value(self.near[i]) * self.part[i]).sum()
+    }
+    fn of(&self, map: &[f32]) -> f32 {
+        self.mix(|i| map[i])
+    }
+}
+
+/// Lleva el tono de las casillas que lo tienen a las que no: cada una lo toma de una copia más
+/// pequeña, que reúne lo que hay alrededor. Sin nada cerca, queda en blanco.
+fn spread(cells: Vec<[f32; 4]>, w: usize, h: usize) -> Vec<Px> {
+    let wide = if w * h == 1 {
+        vec![[1.; 3]]
+    } else {
+        let (hw, hh) = (w.div_ceil(2), h.div_ceil(2));
+        let mut half = vec![[0f32; 4]; hw * hh];
+        for (i, c) in cells.iter().enumerate() {
+            let to = &mut half[i / w / 2 * hw + i % w / 2];
+            (0..4).for_each(|k| to[k] += c[k]);
+        }
+        spread(half, hw, hh)
+    };
+    let hw = w.div_ceil(2);
+    let out = cells.iter().enumerate().map(|(i, c)| {
+        let wide = wide[i / w / 2 * hw + i % w / 2];
+        std::array::from_fn(|k| (c[k] + wide[k] * NEAR) / (c[3] + NEAR))
+    });
+    softened(out.collect(), w, h)
+}
+/// Cada casilla con sus vecinas, para que no se noten los saltos.
+fn softened(cells: Vec<Px>, w: usize, h: usize) -> Vec<Px> {
+    (0..w * h)
+        .into_par_iter()
+        .map(|i| {
+            let (x, y) = (i % w, i / w);
+            let (mut sum, mut n) = ([0f32; 3], 0.);
+            for v in y.saturating_sub(1)..(y + 2).min(h) {
+                for u in x.saturating_sub(1)..(x + 2).min(w) {
+                    (0..3).for_each(|c| sum[c] += cells[v * w + u][c]);
+                    n += 1.;
+                }
+            }
+            sum.map(|v| v / n)
+        })
+        .collect()
+}
+
+/// Cuánto hay quemado alrededor de cada casilla: 0,5 en un borde recto y 1 bien adentro.
+fn blurred(mut map: Vec<f32>, w: usize, h: usize) -> Vec<f32> {
+    let reach = (w.max(h) / 80).max(1);
+    for _ in 0..2 {
+        map = averaged(&averaged(&map, w, h, reach), h, w, reach);
+    }
+    map
+}
+/// La media de cada fila, con el resultado tumbado: dos pasadas lo dejan como estaba.
+fn averaged(map: &[f32], w: usize, h: usize, reach: usize) -> Vec<f32> {
+    let mut out = vec![0.; w * h];
+    for y in 0..h {
+        let row = &map[y * w..(y + 1) * w];
+        for x in 0..w {
+            let near = &row[x.saturating_sub(reach)..(x + reach + 1).min(w)];
+            out[x * h + y] = near.iter().sum::<f32>() / near.len() as f32;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const WHITE: Px = [1.9, 1., 1.7];
+    const SIDE: usize = 240;
+
+    /// Un sol en el centro: su luz baja hacia fuera y el sensor la corta. Devuelve la foto ya con los blancos.
+    fn sun(color: Px) -> Vec<Px> {
+        let mut img = Rgb32f::new(SIDE, SIDE);
+        for (i, p) in img.data.iter_mut().enumerate() {
+            let (x, y) = ((i % SIDE) as f32 - 120., (i / SIDE) as f32 - 120.);
+            let light = 12. * (-(x * x + y * y) / 2400.).exp() + 0.1;
+            *p = std::array::from_fn(|c| (light * color[c] / WHITE[c]).min(1.));
+        }
+        rebuild(&mut img, WHITE, 0.98, None);
+        let back = |p: &Px| std::array::from_fn(|c| p[c] * WHITE[c]);
+        img.data.iter().map(back).collect()
+    }
+    fn at(px: &[Px], x: usize) -> Px {
+        px[120 * SIDE + x]
+    }
+
+    #[test]
+    fn a_sunset_sun_is_brighter_than_its_sky_and_stays_warm() {
+        let px = sun([1., 0.55, 0.3]);
+        let (middle, sky) = (at(&px, 120), at(&px, 175));
+        assert!(middle[0] > 1.9 && middle[0] > sky[0], "{middle:?} {sky:?}");
+        assert!(middle[0] > middle[1] && middle[1] > middle[2], "{middle:?}");
+        // Sin un aro más oscuro entre el cielo y el sol.
+        for x in 121..200 {
+            let (a, b) = (at(&px, x), at(&px, x + 1));
+            assert!(b[0] < a[0] * 1.12, "{x}: {a:?} {b:?}");
+        }
+    }
+    #[test]
+    fn a_white_cloud_does_not_turn_pink() {
+        for p in sun([1.; 3]) {
+            let (high, low) = (p[0].max(p[2]), p[1]);
+            assert!(high <= low * 1.1, "{p:?}");
+        }
+    }
+    #[test]
+    fn what_was_measured_does_not_change() {
+        let mut img = Rgb32f::new(40, 40);
+        img.data.fill([0.3, 0.5, 0.2]);
+        let before = img.data.clone();
+        rebuild(&mut img, WHITE, 0.98, None);
+        assert_eq!(img.data, before);
+    }
+}

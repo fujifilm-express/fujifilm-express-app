@@ -37,8 +37,16 @@ type Ready = Arc<(Negative, raw::Look)>;
 fn photo_id(stem: &str) -> String {
     sha(stem, 20)
 }
+/// Al cambiar cómo se revela el RAW, `RAW_LOOK` sube y las vistas que salían de él se rehacen.
+const RAW_LOOK: u8 = 2;
 fn edit_tag(e: Option<&str>) -> String {
-    e.map_or(String::new(), |e| format!("-e{}", sha(e, 10)))
+    e.map_or(String::new(), |e| {
+        if e.contains("\"raw\":true") {
+            format!("-e{}", sha(&format!("{RAW_LOOK}{e}"), 10))
+        } else {
+            format!("-e{}", sha(e, 10))
+        }
+    })
 }
 /// Cambia con el archivo y con su retoque: las vistas previas se piden con ella.
 fn version(size: i64, mtime: f64, jpg_at: i64, edit: Option<&str>) -> String {
