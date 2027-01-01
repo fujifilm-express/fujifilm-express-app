@@ -4,6 +4,7 @@ use crate::{
     burnt,
     develop::{self, Edit, get},
     error::{Error, Result, err},
+    fringe::Fringe,
     lens,
     masks::Maps,
     maths::{js_round, smooth},
@@ -357,8 +358,15 @@ impl Curve {
 
 /// Los colores del sensor a tamaño completo, con la corrección de la lente, y si se saben, dónde llega lo quemado y el
 /// ruido de la foto.
-fn develop(raw: &RawImage, white: Px) -> craft_raw::Result<(Rgb32f, Option<Vec<u8>>, Option<f32>)> {
-    let sensor = raw.normalized()?;
+fn develop(
+    raw: &RawImage,
+    white: Px,
+    fringe: Option<&Fringe>,
+) -> craft_raw::Result<(Rgb32f, Option<Vec<u8>>, Option<f32>)> {
+    let mut sensor = raw.normalized()?;
+    if let Some(fringe) = fringe {
+        fringe.correct(&mut sensor, white, CLIP);
+    }
     let Some((img, noise)) = xtrans::rebuild(&sensor, white, CLIP) else {
         drop(sensor);
         let (img, mask) = raw.develop_balanced_masked(Method::Ahd, white, CLIP)?;
@@ -411,7 +419,8 @@ impl Negative {
         let (mut dev, noise) = match quick {
             Some(img) => (img, None),
             None => {
-                let (mut img, burnt, noise) = develop(&raw, white).map_err(bad)?;
+                let (mut img, burnt, noise) =
+                    develop(&raw, white, Fringe::of(raf, &raw).as_ref()).map_err(bad)?;
                 burnt::rebuild(&mut img, white, CLIP, burnt.as_deref());
                 (img, noise)
             }
