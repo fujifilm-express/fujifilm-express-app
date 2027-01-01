@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyDetail, applyEffects, blurred } from '../detail.js';
+import { applyDetail, applyEffects, blurred, rowsOf, softened } from '../detail.js';
 import { applyTone } from '../develop.js';
 import { applyFocus } from '../focus.js';
 import { applyMasks, focusLayers, warp } from '../masks.js';
@@ -27,7 +27,7 @@ function direct(edit, place, maps, tint) {
 async function worker() {
   const source = (await import('node:fs')).readFileSync(new URL('../retouch-worker.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('onmessage =', 'const onmessage =');
   const w = { postMessage: (m) => { const copy = structuredClone(m); queueMicrotask(() => w.on({ data: copy })); }, terminate() { w.dead = true; } };
-  w.on = new Function('shareRoom', 'blurred', 'warp', 'keepMasks', 'setupPaint', 'postMessage', `${source}; return onmessage;`)(() => {}, blurred, warp, keepMasks, setupPaint, (m) => { if (!w.mute) queueMicrotask(() => w.onmessage({ data: structuredClone(m) })); });
+  w.on = new Function('shareRoom', 'softened', 'rowsOf', 'warp', 'keepMasks', 'setupPaint', 'postMessage', `${source}; return onmessage;`)(() => {}, softened, rowsOf, warp, keepMasks, setupPaint, (m) => { if (!w.mute) queueMicrotask(() => w.onmessage({ data: structuredClone(m) })); });
   return w;
 }
 async function team(count) {
@@ -47,6 +47,14 @@ test('con tonos elegidos, las franjas cogen filas de más y empiezan en una celd
   for (const [h, n] of [[1001, 7], [17, 3], [5, 4]]) {
     const rows = split(h, n, 8, 40);
     assert.equal(rows.reduce((y, r) => { assert.equal(r.y, y); assert.ok(r.h > 0 && r.y % 8 === 0 && r.from % 8 === 0); assert.ok((r.to === h || r.to === r.y + r.h + 40) && r.from === Math.max(0, r.y - 40)); return y + r.h; }, 0), h);
+  }
+});
+test('un desenfoque grande, ampliado por franjas, es el mismo que de una vez', () => {
+  const w = 130, h = 97, px = pixels(w, h);
+  for (const kind of ['wide', 'soft4', 'glow']) { // a 1500 de lado, todos se reducen antes
+    const soft = softened(px, kind, w, h, 1500), whole = blurred(px, kind, w, h, 1500), k = whole.length / h;
+    assert.ok(soft[0].f > 1);
+    for (const r of split(h, 4)) assert.deepEqual(rowsOf(soft, w, r.from, r.to), whole.slice(r.from * k, r.to * k), kind);
   }
 });
 test('por franjas sale exactamente lo mismo que de una vez', async () => {

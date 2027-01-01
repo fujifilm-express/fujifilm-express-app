@@ -1,5 +1,5 @@
 // Hace las cuentas de una franja de la foto fuera del hilo de la ventana, con el mismo código que la vista entera.
-import { blurred } from './detail.js';
+import { rowsOf, softened } from './detail.js';
 import { shareRoom, warp } from './masks.js';
 import { keepMasks } from './retouch-strips.js';
 import { setupPaint } from './retouch-paint.js';
@@ -12,7 +12,7 @@ const DO = {
   source: (m) => { source = m.data; },
   warp: (m) => take(warp(source, ...m.at)).slice(),
   strip: (m) => { take(m.data); },
-  blur: (m) => blurred(m.from, m.kind, m.w, m.h, m.long),
+  blur: (m) => softened(m.from, m.kind, m.w, m.h, m.long),
   clear: () => { source = photo = null; kept = {}; paint.clear(); },
   draw(m) {
     if (m.maps) maps = m.maps;
@@ -21,6 +21,6 @@ const DO = {
   },
 };
 onmessage = ({ data: m }) => {
-  const data = m.what in DO ? DO[m.what](m) : void (kept[m.what] = m.data); // lo demás son desenfoques ya hechos
-  if (m.id) postMessage({ id: m.id, data }, data ? [data.buffer] : []);
+  const data = m.what in DO ? DO[m.what](m) : void (kept[m.what] = rowsOf(m.soft, m.w, m.from, m.to)); // lo demás son desenfoques ya hechos
+  if (m.id) postMessage({ id: m.id, data }, data ? (Array.isArray(data) ? data.map((s) => s.out.buffer) : [data.buffer]) : []);
 };

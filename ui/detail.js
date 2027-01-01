@@ -17,8 +17,8 @@ export function lumaOf(px, channels) {
   for (let i = 0, n = 0; n < out.length; n++, i += channels) out[n] = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
   return out;
 }
-/** Desenfoque gaussiano. Los grandes se hacen sobre una copia reducida, que da casi lo mismo mucho antes. */
-export function blur(src, w, h, sigma) {
+/** Desenfoque gaussiano. Los grandes se hacen sobre una copia reducida, que da casi lo mismo mucho antes: sale `f` veces más pequeño. */
+function soften(src, w, h, sigma) {
   const f = Math.max(1, Math.floor(sigma / 3)), sw = Math.ceil(w / f), sh = Math.ceil(h / f);
   let small = src;
   if (f > 1) {
@@ -47,30 +47,42 @@ export function blur(src, w, h, sigma) {
       for (let x = 0; x < sw; x++) out[o + x] += (mid[a + x] + mid[b + x]) * v;
     }
   }
-  if (f === 1) return out;
-  const big = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) {
+  return { f, sw, sh, out };
+}
+/** Lo lleva a su tamaño: las filas de `from` a `to`. */
+function enlarge({ f, sw, sh, out }, w, from, to) {
+  if (f === 1) return out.slice(from * w, to * w);
+  const big = new Float32Array(w * (to - from));
+  for (let y = from, o = 0; y < to; y++, o += w) {
     const v = clamp((y + 0.5) / f - 0.5, 0, sh - 1), j = Math.floor(v), b = v - j, p = j * sw, q = Math.min(j + 1, sh - 1) * sw;
     for (let x = 0; x < w; x++) {
       const u = clamp((x + 0.5) / f - 0.5, 0, sw - 1), i = Math.floor(u), a = u - i, i1 = Math.min(i + 1, sw - 1);
-      big[y * w + x] = (out[p + i] * (1 - a) + out[p + i1] * a) * (1 - b) + (out[q + i] * (1 - a) + out[q + i1] * a) * b;
+      big[o + x] = (out[p + i] * (1 - a) + out[p + i1] * a) * (1 - b) + (out[q + i] * (1 - a) + out[q + i1] * a) * b;
     }
   }
   return big;
 }
+export const blur = (src, w, h, sigma) => enlarge(soften(src, w, h, sigma), w, 0, h);
 /** Los desenfoques que hacen falta para un ajuste, y el de cada uno. Solo dependen de la foto. */
 export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity ? ['wide'] : []), ...LEVELS.slice(0, Math.ceil((e.blur ?? 0) / 100 * LEVELS.length)), ...(e.mist ? [GLOW] : [])];
-/** Un desenfoque: de la luz de la foto o, los que van en color, de sus píxeles, y entonces da tres valores por punto. */
-export function blurred(from, kind, w, h, long, channels = 4) {
-  if (!inColor(kind)) return blur(from, w, h, long * SIGMA[kind]);
-  const out = new Uint8ClampedArray(w * h * 3), one = new Float32Array(w * h);
-  for (let c = 0; c < 3; c++) {
-    for (let n = 0, i = c; n < one.length; n++, i += channels) one[n] = from[i];
-    const soft = blur(one, w, h, long * SIGMA[kind]);
-    for (let n = 0, i = c; n < one.length; n++, i += 3) out[i] = soft[n];
-  }
+/** Un desenfoque aún sin llevar a su tamaño: de la luz de la foto o, los que van en color, de cada uno de sus tres colores. */
+export function softened(px, kind, w, h, long, channels = 4) {
+  const sigma = long * SIGMA[kind];
+  if (!inColor(kind)) return [soften(lumaOf(px, channels), w, h, sigma)];
+  const one = new Float32Array(w * h);
+  return [0, 1, 2].map((c) => {
+    for (let n = 0, i = c; n < one.length; n++, i += channels) one[n] = px[i];
+    return soften(one, w, h, sigma);
+  });
+}
+/** Las filas de `from` a `to` de un desenfoque, a su tamaño. Los de color dan tres valores por punto. */
+export function rowsOf(soft, w, from, to) {
+  if (soft.length === 1) return enlarge(soft[0], w, from, to);
+  const out = new Uint8ClampedArray(w * (to - from) * 3);
+  soft.forEach((s, c) => { const one = enlarge(s, w, from, to); for (let n = 0, i = c; n < one.length; n++, i += 3) out[i] = one[n]; });
   return out;
 }
+export const blurred = (px, kind, w, h, long, channels = 4) => rowsOf(softened(px, kind, w, h, long, channels), w, 0, h);
 /** Lo que suman nitidez, ruido y claridad en un punto: `near` y `far`, lo que se aparta de su desenfoque fino y del ancho (`wide`). */
 export function delta(near, far, wide, S, N, C, T) {
   const a = near < 0 ? -near : near, q = near * near / (T * T), m = wide / 127.5 - 1, m2 = m * m; // lo pequeño es ruido; lo grande, un borde
@@ -80,7 +92,7 @@ export function delta(near, far, wide, S, N, C, T) {
 export function applyDetail(data, channels, w, h, long, e, kept = {}) {
   const px = new Uint8Array(data.buffer, data.byteOffset, data.length), S = (e.sharpen ?? 0) / 100 * 1.6, N = (e.denoise ?? 0) / 100, C = (e.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
   const L = kept.luma ??= lumaOf(px, channels);
-  const [A, B] = ['fine', 'wide'].map((k) => (blursFor(e, long).includes(k) ? kept[k] ??= blurred(L, k, w, h, long) : null));
+  const [A, B] = ['fine', 'wide'].map((k) => (blursFor(e, long).includes(k) ? kept[k] ??= blur(L, w, h, long * SIGMA[k]) : null));
   if (!A && !B) return data;
   for (let n = 0, i = 0; n < L.length; n++, i += channels) {
     const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T);

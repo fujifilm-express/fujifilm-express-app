@@ -8,7 +8,8 @@ import { softened } from './tone-soft.js';
  *  Cada capa trae su ajuste (`tone`), sus pesos (`v`; sin ellos, toda la foto), su intensidad y a qué tonos afecta. */
 export function applyFocus(data, channels, source, w, h, long, layers, kept = {}) {
   const px = new Uint8Array(data.buffer, data.byteOffset, data.length);
-  const get = (kind) => (kept[kind] ??= blurred(LEVELS.includes(kind) || kind === GLOW ? source : kept.luma ??= lumaOf(source, channels), kind, w, h, long, channels));
+  kept.luma ??= lumaOf(source, channels);
+  const get = (kind) => (kept[kind] ??= blurred(source, kind, w, h, long, channels));
   for (const { tone, v, part = 1, range } of layers) {
     const S = (tone.sharpen ?? 0) / 100 * 1.6, N = (tone.denoise ?? 0) / 100, C = (tone.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
     const need = blursFor(tone, long), A = need.includes('fine') ? get('fine') : null, B = need.includes('wide') ? get('wide') : null, L = kept.luma;
