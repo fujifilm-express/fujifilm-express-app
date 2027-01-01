@@ -3,7 +3,7 @@ import { $, el, guarded } from './dom.js';
 import { sure } from './ask.js';
 import { locale, photoCount, plural, tr } from './i18n.js';
 import { FORMATS, formatOptions } from './canvas.js';
-import { blank, cardScale, isHole, isText, part } from './layout.js';
+import { MAX_PAGES, blank, cardScale, isHole, isText, part } from './layout.js';
 import { LINE, family, shadow } from './layout-text.js';
 import { setupEditor } from './layout-editor.js';
 const MAX_PICKS = 500; // el mismo tope que `layouts.rs`
@@ -101,17 +101,23 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     const used = (k) => Number(localStorage.getItem(k) ?? $(k).defaultValue);
     return { w: f.w, h: f.h, margin: used('y-margin'), gap: used('y-gap') };
   };
-  /** Un layout en blanco. Con fotos elegidas, son las que enseña la bandeja al entrar. */
+  /** Cuántas de las fotos elegidas tendrán página. */
+  function tellPlaced() {
+    const all = starting.length, placed = Math.min(all, Number($('n-pages').value));
+    $('n-photos').textContent = all === 1 ? tr('La foto elegida sale ya colocada') : placed === all ? tr`Las ${all} fotos elegidas salen ya colocadas, una por página` : tr`Salen colocadas ${placed} de las ${all} fotos elegidas, una por página. Las demás quedan a mano.`;
+  }
+  $('n-pages').oninput = tellPlaced;
+  /** Un layout nuevo. Con fotos elegidas, empieza con una en cada página, y la bandeja enseña todas. */
   function create(photos = []) {
     if (photos.length > MAX_PICKS) return say(tr`Elige como mucho ${MAX_PICKS} fotos; puedes añadir más después`);
     starting = photos;
     $('n-photos').hidden = !photos.length;
-    $('n-photos').textContent = photos.length === 1 ? tr('1 foto elegida') : tr`${photos.length} fotos elegidas`;
     $('n-name').value = tr`Layout ${new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long' })}`;
     $('n-format').value = localStorage.getItem('layout-format') ?? 'post';
     if ($('n-format').selectedIndex < 0) $('n-format').value = 'post';
     $('n-format').onchange();
-    $('n-pages').value = 3;
+    $('n-pages').value = Math.min(photos.length, MAX_PAGES) || 3;
+    tellPlaced();
     $('n-status').textContent = '';
     $('y-create').showModal();
     $('n-name').select();
@@ -127,6 +133,7 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
       await read();
       $('y-create').close();
       show(layouts.find((l) => l.id === id));
+      if (starting.length) editor.fill(starting);
     } catch (err) { $('n-status').textContent = err.message; } finally { $('n-save').disabled = false; }
   };
   $('n-close').onclick = () => $('y-create').close();

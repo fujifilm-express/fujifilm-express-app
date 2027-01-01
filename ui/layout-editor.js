@@ -7,7 +7,7 @@ import { clamp } from './num.js';
 import { $, el, guarded } from './dom.js';
 import { locale, tr } from './i18n.js';
 import { storyGuide } from './story-guide.js';
-import { MAX_PAGES, copyPage, everyPage, fitTo, frame, freePage, grow, guides, isHole, isText, linked, movePage, moveTo, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
+import { MAX_PAGES, centered, copyPage, everyPage, fitTo, frame, freePage, grow, guides, isHole, isText, linked, movePage, moveTo, onePerPage, pageOf, pan, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from './layout.js';
 import { paint } from './layouts-view.js';
 import { loadFonts, newText, setupText } from './layout-text.js';
 import { setupPreview } from './layout-preview.js';
@@ -162,18 +162,12 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     const free = doc.items.map((i, n) => [i, n]).filter(([i]) => isHole(i)).sort(([a], [b]) => pageOf(doc, a) - pageOf(doc, b));
     return (free.find(([i]) => pageOf(doc, i) >= page) ?? free[0])?.[1] ?? null;
   };
-  /** Un marco con la forma de la foto en el centro de la página, o en `at` algo más pequeño. */
-  function centered(p, w, h, at) {
-    const side = at ? 0.6 : 1 - 2 * doc.margin / 100 * Math.min(doc.w, doc.h) / Math.max(doc.w, doc.h);
-    const box = fitTo(frame(0, 0, doc.w * side, doc.h * side, p.id), w, h), c = at ?? { x: (page + 0.5) * doc.w, y: doc.h / 2 };
-    return { ...box, x: Math.round(c.x - box.w / 2), y: Math.round(c.y - box.h / 2) };
-  }
   /** Pone la foto en un marco o, si no hay ninguno, crea uno con su forma en `at` o en el centro de la página. */
   async function place(p, target, at) {
     if (target === null) {
       const mine = doc, [w, h] = await natural(p);
       if (doc !== mine) return; // se ha cambiado algo mientras llegaba la foto
-      doc.items.push(centered(p, w, h, at));
+      doc.items.push(centered(doc, page, p.id, w, h, at));
       sel = doc.items.length - 1;
     } else {
       Object.assign(doc.items[target], { photo: p.id, fx: 0.5, fy: 0.5, zoom: 1 });
@@ -189,7 +183,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     if (doc !== mine) return;
     const free = freePage(doc, page), more = free < 0 && doc.pages < MAX_PAGES;
     page = more ? doc.pages++ : Math.max(free, free < 0 ? page : 0);
-    doc.items.push(centered(p, w, h));
+    doc.items.push(centered(doc, page, p.id, w, h));
     // Sin elegirla: si no, el siguiente clic la cambiaría por otra.
     sel = null; inside = false;
     commit(); revealPage();
@@ -198,6 +192,19 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   // De una en una: con clics seguidos, cada foto espera a que la anterior tenga su sitio.
   let line = Promise.resolve();
   const pick = (p) => { const turn = line.then(() => put(p)); line = turn.catch(() => {}); return turn; };
+  /** Un layout recién creado empieza con sus fotos, una por página. Es un solo paso: deshacerlo lo deja en blanco. */
+  function fill(photos) {
+    const { id } = file, turn = line.then(async () => {
+      const sizes = await Promise.allSettled(photos.slice(0, doc.pages).map(async (p) => [p.id, ...await natural(p)]));
+      if (file.id !== id) return;
+      doc = onePerPage(doc, sizes.filter((s) => s.status === 'fulfilled').map((s) => s.value));
+      commit();
+      const bad = sizes.find((s) => s.status === 'rejected');
+      if (bad) { await flush(); throw bad.reason; }
+    });
+    line = turn.catch(() => {});
+    return turn;
+  }
   async function put(p) { // un clic: marco elegido, primer hueco o marco nuevo
     const target = sel !== null && !isText(item()) ? sel : nextEmpty(), was = target !== null && !doc.items[target].photo;
     if (target === null) return spread(p);
@@ -457,7 +464,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
     shapes.draw();
   }
   return {
-    leave, refresh, say,
+    leave, refresh, say, fill: safely(fill),
     current: () => ({ id: file.id, rev: file.rev, idle: file.idle }),
     open(l, now = []) {
       tray.open(l.id !== file.id, l.picks ?? [], now.map((p) => p.id));
