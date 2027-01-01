@@ -26,6 +26,7 @@ pub mod presets;
 #[cfg(not(windows))]
 mod ptp;
 pub mod raw;
+mod raw_layers;
 pub mod recipe;
 pub mod rgb;
 pub mod segment;

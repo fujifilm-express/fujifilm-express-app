@@ -23,7 +23,12 @@ pub fn wanted(e: &Edit) -> impl Iterator<Item = &str> {
     list.into_iter()
         .flatten()
         .filter(|m| m["off"] != true)
-        .flat_map(|m| std::iter::once(m).chain(zones(m)))
+        .flat_map(sought)
+}
+/// Las que usa una capa.
+pub(crate) fn sought(m: &Value) -> impl Iterator<Item = &str> {
+    std::iter::once(m)
+        .chain(zones(m))
         .filter_map(|m| m["what"].as_str())
 }
 

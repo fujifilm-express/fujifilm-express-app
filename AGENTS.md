@@ -69,7 +69,7 @@ Un archivo se ocupa de una cosa y exporta un `setup…` que recibe lo que necesi
 
 - **`maths.rs`:** `js_round`, `smooth` y `limited` (un número de la interfaz dentro de sus límites). Es la pareja de `ui/num.js`.
 - **`rgb.rs`:** la imagen: leer el JPEG, girar, recortar, cambiar de tamaño y guardar. El retoque está en `develop.rs`.
-- **`raw.rs`:** el RAF. Aprende el color del JPEG de la cámara y calcula sobre el sensor los ajustes de `LIGHT`, los mismos de `ui/raw-view.js`; lo que sale entra en `develop.rs` en lugar del JPEG. Solo está en el motor: la pantalla le pide la foto (`/raw`).
+- **`raw.rs`:** el RAF. Aprende el color del JPEG de la cámara y calcula sobre el sensor los ajustes de `LIGHT`, los mismos de `ui/raw-view.js`; lo que sale entra en `develop.rs` en lugar del JPEG. Solo está en el motor: la pantalla le pide la foto (`/raw`). La luz de las capas está en `raw_layers.rs`; `after` y `afterRaw` (`ui/raw-view.js`) dejan lo que queda por hacer y deben coincidir.
 - **`util.rs`:** `lock`, `sha`, `write_atomic` y otras piezas de archivos.
 - **Rutas (`api.rs`):** `Response::data` y `Response::jpeg` para lo que no es JSON. Una función que falla devuelve `Result`; el mensaje llega solo a la interfaz.
 

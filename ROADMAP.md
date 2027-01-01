@@ -33,6 +33,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 27 | **Linux y Mac** | La misma app en Linux y, en pruebas, en Mac. También la cámara por cable, en pruebas |
 | 28 | **Layouts en un paso** | Cada layout sale en su propia carpeta, con más calidad. En el móvil, todas las páginas se descargan de una vez |
 | 29 | **Partir del RAW** | Retocar desde el RAF, con el color de la cámara y más luces y sombras que recuperar. Opcional en cada foto |
+| 30 | **Capas sobre el sensor** | En RAW, la luz de cada capa también sale del RAF: oscurecer un cielo recupera sus nubes |
 
 ## Linux y Mac, más adelante
 

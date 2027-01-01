@@ -15,11 +15,13 @@ use crate::{
     masks::{self, Maps},
     paths,
     raw::{self, Negative},
+    raw_layers,
     rgb::{self, Rgb},
     segment::{self, Map},
     util::{lock, write_atomic},
     xmp,
 };
+use rayon::prelude::*;
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use std::{
@@ -30,6 +32,8 @@ use std::{
 
 /// El lado largo de las vistas previas grandes.
 const SCREEN: usize = 2400;
+/// En cuántas franjas va a la pantalla la foto revelada del RAF.
+const STRIPS: usize = 8;
 const NO_RAF: &str = "No encuentro el RAF de esta foto, y su retoque parte de él";
 
 impl Library {
@@ -187,13 +191,26 @@ impl Library {
             let photo = (Rgb::from_jpeg(jpeg)?, o);
             return develop::develop_with(photo, edit, max, maps, second.as_deref());
         };
-        let print = self.print_raw(id, jpeg, e, raw::side(e, max))?;
-        let mut rest = e.clone();
-        rest.retain(|k, _| !raw::LIGHT.contains(&k.as_str()));
-        develop::develop_with((print, o), Some(&rest), max, maps, second.as_deref())
+        maps.retain(|what, map| map.found(what));
+        let lit = raw_layers::lit(e);
+        let (print, tones) = self.print_raw(id, jpeg, e, (&lit, &maps), raw::side(e, max))?;
+        let rest = raw_layers::after(e, &tones);
+        maps.extend(
+            tones
+                .into_iter()
+                .map(|(i, map)| (format!("{}{i}", raw_layers::TONES), map)),
+        );
+        develop::develop_with((print, 1), Some(&rest), max, maps, second.as_deref())
     }
-    /// El RAF de una foto con la luz de su retoque, aún sin girar. Guarda el último que se lee para la pantalla.
-    fn print_raw(&self, id: &str, jpeg: &[u8], e: &Edit, side: usize) -> Result<Rgb> {
+    /// El RAF de una foto, ya derecho, con la luz de su retoque y de sus capas. Guarda el último que se lee para la pantalla.
+    fn print_raw(
+        &self,
+        id: &str,
+        jpeg: &[u8],
+        e: &Edit,
+        (lit, maps): (&[(usize, Value)], &Maps),
+        side: usize,
+    ) -> Result<(Rgb, Vec<(usize, Map)>)> {
         let key = format!("{id}-{}", self.picture(id, true)?.1);
         let mut last = lock(&self.negative);
         if let Some((k, ready)) = last.as_ref()
@@ -202,26 +219,60 @@ impl Library {
         {
             let ready = ready.clone();
             drop(last);
-            return Ok(ready.0.print(&ready.1, e));
+            return ready.0.print_layers(&ready.1, e, lit, maps);
         }
         let file = self.raf(id).ok().filter(|f| f.is_file());
         let file = file.ok_or_else(|| Error::new(NO_RAF))?;
         let negative = Negative::read(&fs::read(file)?, side)?;
         let look = negative.look(&Rgb::from_jpeg(jpeg)?)?;
-        let print = negative.print(&look, e);
+        let negative = negative.oriented(exif::orientation(jpeg));
+        let print = negative.print_layers(&look, e, lit, maps)?;
         if side == SCREEN {
             *last = Some((key, Arc::new((negative, look))));
         }
         Ok(print)
     }
-    /// La foto que se retoca cuando se parte del RAF, con su luz ya puesta.
+    /// La foto que se retoca cuando se parte del RAF, con su luz y la de sus capas ya puestas, y a qué tonos afecta cada capa.
+    /// Va en franjas, que se comprimen y se leen a la vez: el tamaño de la cabecera en cuatro bytes, la cabecera y los trozos seguidos.
     pub fn raw_base(&self, id: &str, light: &Value) -> Result<Vec<u8>> {
-        let e = develop::clean(light)?.unwrap_or_default();
+        let mut whole = light.clone();
+        let list = whole.get_mut("masks").map(Value::take).unwrap_or_default();
+        let (e, lit) = (
+            develop::clean(&whole)?.unwrap_or_default(),
+            raw_layers::asked(&list)?,
+        );
         let jpeg = exif::read_jpeg(&self.picture(id, true)?.0)?;
-        let print = self.print_raw(id, &jpeg, &e, SCREEN)?;
-        print
-            .oriented(exif::orientation(&jpeg))
-            .jpeg(92, false, None)
+        let mut maps = Maps::new();
+        for what in lit.iter().flat_map(|(_, m)| masks::sought(m)) {
+            if !maps.contains_key(what) {
+                maps.insert(what.to_owned(), self.found_in(id, &jpeg, what)?);
+            }
+        }
+        maps.retain(|what, map| map.found(what));
+        let (print, tones) = self.print_raw(id, &jpeg, &e, (&lit, &maps), SCREEN)?;
+        // Un múltiplo de 16 filas, que es lo que comprime junto un JPEG: así no se nota dónde se unen.
+        let rows = print.h.div_ceil(STRIPS).next_multiple_of(16);
+        let strips: Vec<Vec<u8>> = (0..print.h.div_ceil(rows))
+            .into_par_iter()
+            .map(|i| {
+                let y = i * rows;
+                let strip = print.part((0, y, print.w, rows.min(print.h - y)));
+                strip.jpeg(92, false, None)
+            })
+            .collect::<Result<_>>()?;
+        let tones: Vec<(usize, Vec<u8>)> = tones.iter().map(|(i, map)| (*i, map.bytes())).collect();
+        let head = json!({
+            "w": print.w, "h": print.h, "rows": rows,
+            "strips": strips.iter().map(Vec::len).collect::<Vec<_>>(),
+            "tones": tones.iter().map(|(i, map)| [*i, map.len()]).collect::<Vec<_>>(),
+        })
+        .to_string();
+        let mut out = (head.len() as u32).to_le_bytes().to_vec();
+        out.extend(head.as_bytes());
+        for part in strips.iter().chain(tones.iter().map(|t| &t.1)) {
+            out.extend(part);
+        }
+        Ok(out)
     }
     /// Quita de un retoque lo que no se puede enseñar ahora: la segunda foto o el RAF, si faltan. Cierto si faltaba algo.
     fn without_missing(&self, id: &str, e: &mut Edit) -> bool {

@@ -4,7 +4,7 @@ use crate::{
     error::{Error, Result},
     exif, focus, heal, masks,
     maths::js_round,
-    mix,
+    mix, raw_layers,
     rgb::Rgb,
     segment, tone_curve,
 };
@@ -429,7 +429,7 @@ pub fn develop_with(
             maps.insert(what.to_owned(), segment::find(what, &searched(&img, o)?)?);
         }
     }
-    maps.retain(|what, map| map.found(what));
+    maps.retain(|what, map| what.starts_with(raw_layers::TONES) || map.found(what));
     let (ow, oh) = if o >= 5 { (h, w) } else { (w, h) };
     let full = crop_pixels(frame_size(ow, oh, e), e);
     let scale = (max_side as f64 / full.2.max(full.3) as f64).min(1.);
