@@ -38,12 +38,13 @@ const negative = setupRaw({
   },
   ready(img, tones) { chosen = tones; copies = asNeeded(img, camera); reprint(); },
 });
-const reprint = () => { shot++; flat = {}; base = null; refresh(); };
+/** La foto de antes sigue en `base` hasta que se pinta la nueva: miden lo mismo, y lo que se está arrastrando la necesita. */
+const reprint = () => { shot++; flat = {}; refresh(); };
 /** El retoque que falta por aplicar: si la foto viene del RAF, sin su luz. */
 const rest = (e) => (copies === camera ? e : afterRaw(e, chosen));
 /** Lo encontrado en la foto y, si viene del RAF, los tonos de cada capa. */
 const allMaps = () => (copies === camera ? maps : { ...maps, ...chosen });
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => camera, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current() && !masks.aiming(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 /** La copia `n` de la foto con lo que va antes de la luz: manchas tapadas y doble exposición. */
@@ -170,7 +171,7 @@ addEventListener('pointerdown', (e) => {
   if (!view || !$('r-fit').contains(e.target)) return;
   if (dropping === 'tone') { takeTones(e); return; }
   if (dropping === 'mix') { takeColor(e); return; }
-  const color = mean(around(e, 4, camera[copies.indexOf(base)])), found = color && neutral(color);
+  const color = mean(around(e, 4, camera.find((c) => c.width === base.width))), found = color && neutral(color);
   $('r-status').textContent = found ? '' : tr('Prueba en un sitio menos claro y menos oscuro.');
   if (!found) return;
   for (const k in found) if (found[k]) edit[k] = found[k]; else delete edit[k];
@@ -292,8 +293,6 @@ function draw(full) {
   if (!copies.length) return;
   if (flying) { again = true; return; }
   const live = strips.live, started = performance.now(), hid = before, shown = trying ?? edit;
-  // Los tonos de una capa se toman de la foto sin la luz de las capas, que es donde se miden.
-  negative.want(dropping === 'tone' ? { ...shown, masks: undefined } : shown);
   if (!shown.raw && copies !== camera) { copies = camera; reprint(); }
   const e = hid ? geometryOnly(edit) : rest(shown), list = e.masks ?? [];
   const cut = (photo) => { const f = frameSize(photo.width, photo.height, e); return [f, cropPixels(f, cropping ? null : e.crop)]; };
@@ -302,6 +301,8 @@ function draw(full) {
   const drop = full === true ? 0 : live ? +moved : pace.drop(moved);
   shape = now;
   const { n, win: crop, scale: z } = zoom.place(camera.map((c) => cut(c)[1]), whole, drop);
+  // Los tonos de una capa se toman de la foto sin la luz de las capas, que es donde se miden.
+  negative.want(dropping === 'tone' ? { ...shown, masks: undefined } : shown, whole > 0 && n - drop >= whole);
   const photo = hid ? camera[n] : ground(n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
   const order = shown.masks ?? [], at = order.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, 'camera', n]) : groundKey(n), tint = hid || trying ? null : list[order.indexOf(masks.tinted())] ?? null, next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
   const key = JSON.stringify([healed, degrees, own, crop]);

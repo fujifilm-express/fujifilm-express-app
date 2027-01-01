@@ -255,12 +255,13 @@ impl Library {
         self.negative(id, &jpeg, SCREEN).map(|_| ())
     }
     /// La foto que se retoca cuando se parte del RAF, con su luz y la de sus capas ya puestas, y a qué tonos afecta cada capa.
+    /// Con `whole` sale al tamaño que basta para verla entera.
     /// Va en franjas, que se comprimen y se leen a la vez: el tamaño de la cabecera en cuatro bytes, la cabecera y los trozos seguidos.
-    pub fn raw_base(&self, id: &str, light: &Value) -> Result<Vec<u8>> {
-        let mut whole = light.clone();
-        let list = whole.get_mut("masks").map(Value::take).unwrap_or_default();
+    pub fn raw_base(&self, id: &str, light: &Value, whole: bool) -> Result<Vec<u8>> {
+        let mut all = light.clone();
+        let list = all.get_mut("masks").map(Value::take).unwrap_or_default();
         let (e, lit) = (
-            develop::clean(&whole)?.unwrap_or_default(),
+            develop::clean(&all)?.unwrap_or_default(),
             raw_layers::asked(&list)?,
         );
         let jpeg = exif::read_jpeg(&self.picture(id, true)?.0)?;
@@ -271,7 +272,9 @@ impl Library {
             }
         }
         maps.retain(|what, map| map.found(what));
-        let (print, tones) = self.print_raw(id, &jpeg, &e, (&lit, &maps), SCREEN)?;
+        let ready = self.negative(id, &jpeg, SCREEN)?;
+        let negative = if whole { ready.0.whole() } else { &ready.0 };
+        let (print, tones) = negative.print_layers(&ready.1, &e, &lit, &maps)?;
         // Un múltiplo de 16 filas, que es lo que comprime junto un JPEG: así no se nota dónde se unen.
         let rows = print.h.div_ceil(STRIPS).next_multiple_of(16);
         let strips: Vec<Vec<u8>> = (0..print.h.div_ceil(rows))
