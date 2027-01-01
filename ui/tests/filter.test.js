@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf, outLabel, dateTree, periodRange, periodOf, tally } from '../filter.js';
+import { isReady, matches, sortByDate, versionsOf, calendarMonths, seriesOf, coverOf, outLabel, dateTree, periodRange, periodOf, tally } from '../filter.js';
 
 const photo = (o) => ({ id: 'x', name: 'DSCF0001', folder: '2026/2026-11-28', taken: '2026:11:28 16:42:00', lens: 'XF35', camera: 'X-T4', iso: 160, rating: 0, warnings: [], recipe: 'r', albums: [], tags: [], ...o });
 const ctx = { recipes: new Map([['r', { id: 'r', name: 'Verano', settings: { simulation: 'Acros+R' } }]]),
@@ -100,4 +100,7 @@ test('filtros: la cuenta de cada valor es la de las fotos que enseña', () => {
   for (const [key, values] of Object.entries(counts)) for (const [value, n] of values) assert.equal(photos.filter((p) => matches(p, { [key]: value }, ctx)).length, n, `${key} ${value}`);
   assert.equal(counts.rating.get('3'), 2);
   assert.equal(counts.format.get('both'), 1);
+});
+test('lista para montar: con JPEG o con un RAF ya retocado', () => {
+  assert.deepEqual([{ formats: ['RAF', 'JPG'] }, { formats: ['JPG'] }, { formats: ['RAF'] }, { formats: ['RAF'], edit: null }, { formats: ['RAF'], edit: { raw: true } }].map(isReady), [true, true, false, false, true]);
 });
