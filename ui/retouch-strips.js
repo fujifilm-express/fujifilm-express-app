@@ -1,6 +1,6 @@
 // Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
-import { blursFor, inColor, lumaOf } from './detail.js';
-import { focusTones, margin } from './masks.js';
+import { blursFor } from './detail.js';
+import { focusTones, margin, rowsUsed } from './masks.js';
 import { cellOf } from './tone-soft.js';
 
 /** Franjas de `h` filas, casi iguales, que empiezan en un múltiplo de `cell`. Cada una se calcula desde `from` hasta `to`, con `more` filas de más. */
@@ -66,7 +66,7 @@ const LIMIT = 8000; // ms sin respuesta para darlos por perdidos
 const start = () => new Worker(new URL('./retouch-worker.js', import.meta.url), { type: 'module' });
 /** `live` dice si se puede contar con ellos. Hasta que respondan, o si fallan, la foto se calcula como siempre. */
 export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 4) - 1)), make = start } = {}) {
-  let team = [], live = false, next = 0, photo = {}, shown = '', source = null;
+  let team = [], live = false, next = 0, photo = {}, shown = '', source = {};
   const pack = packMasks();
   const waiting = new Map();
   const fail = () => { live = false; for (const w of waiting.values()) { clearTimeout(w.timer); w.no(new Error('retouch-worker')); } waiting.clear(); for (const w of team) w.terminate(); team = []; };
@@ -79,6 +79,14 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
     }
     Promise.all(team.map((w) => ask(w, { what: 'ready', count }))).then(() => { live = true; }, () => {});
   } catch { fail(); }
+  /** Da a cada uno las filas de la foto que usa. Si la misma foto se está girando, entera y una sola vez. */
+  function sendSource({ key, pixels }, need, line) {
+    const same = source.key === key;
+    if (same && need.every(([a, b], i) => a >= (source.held[i]?.[0] ?? Infinity) && b <= source.held[i][1])) return;
+    const data = pixels(), held = same ? need.map(() => [0, data.length / line]) : need;
+    held.forEach(([a, b], i) => { const own = data.slice(a * line, b * line); team[i].postMessage({ what: 'source', data: own, top: a }, [own.buffer]); });
+    source = { key, held };
+  }
   const join = (rows, parts, w) => { const all = new Uint8ClampedArray(rows.reduce((n, r) => n + r.h, 0) * w * 4); rows.forEach((r, i) => all.set(parts[i].subarray((r.y - r.from) * w * 4, (r.y - r.from + r.h) * w * 4), r.y * w * 4)); return all; };
   return {
     get live() { return live; },
@@ -88,23 +96,23 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
       const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from })))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
       const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
       if (photo.key !== mark) {
-        if (bent && source !== bent.key) { const data = bent.pixels(); for (const w of team) w.postMessage({ what: 'source', data }); source = bent.key; }
+        if (bent) sendSource(bent, rows.map((r) => rowsUsed(base, degrees, frame, { ...win, y: win.y + r.from, h: r.to - r.from })), base.w * 4);
         // Lo que gira cada uno se lo queda; `whole` solo hace falta para el detalle.
-        const parts = bent ? await each((part) => ({ what: 'warp', at: [base, degrees, frame, part] })) : null, data = parts ? null : pixels();
-        if (data) give('strip', data, 4);
-        photo = { key: mark, whole: () => data ?? join(rows, parts, win.w), blurs: new Set() };
+        const data = bent ? null : pixels();
+        if (data) give('strip', data, 4); else await each((part) => ({ what: 'warp', at: [base, degrees, frame, part] }));
+        photo = { key: mark, whole: async () => data ?? join(rows, await each(() => ({ what: 'give' })), win.w), blurs: new Set() };
       }
-      // Cada desenfoque se hace una vez por foto, entero, y luego cada franja usa su parte.
+      // Cada desenfoque se hace una vez por foto, en pequeño, y luego cada franja amplía su parte.
       const need = [...new Set([edit, ...focusTones(edit, masks)].flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
       if (need.length) {
-        const own = photo, all = own.whole(), luma = need.every(inColor) ? null : lumaOf(all, 4), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from: inColor(kind) ? all : luma, kind, w: win.w, h: win.h, long })));
-        need.forEach((kind, i) => { give(kind, done[i], inColor(kind) ? 3 : 1); own.blurs.add(kind); });
+        const own = photo, from = await own.whole(), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long })));
+        need.forEach((kind, i) => { rows.forEach((r, n) => team[n].postMessage({ what: kind, soft: done[i], w: win.w, from: r.from, to: r.to })); own.blurs.add(kind); });
       }
       const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
       shown = seen;
       const parts = await each((part) => ({ what: 'draw', masks: list, tint: tint ? masks.indexOf(tint) : -1, ...(fresh && { maps: { ...maps } }), job: { ...job, edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
       return join(rows, parts, win.w);
     },
-    clear() { photo = {}; source = null; for (const w of team) w.postMessage({ what: 'clear' }); },
+    clear() { photo = {}; source = {}; for (const w of team) w.postMessage({ what: 'clear' }); },
   };
 }

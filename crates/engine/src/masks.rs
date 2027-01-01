@@ -311,6 +311,59 @@ impl Area {
     }
 }
 
+/// Filas de la rejilla de un trazo que calcula cada núcleo de una vez.
+const BAND: usize = 16;
+/// Cuánto cubre un trazo cada punto de la rejilla. Al pintar se pide con cada movimiento, así que se reparte entre los núcleos.
+fn cover(p: &[[f64; 2]], r: f64, inner: f64, w: usize, h: usize) -> Vec<f32> {
+    let mut cover = vec![0f32; w * h];
+    // Lo que está claramente fuera o dentro se sabe sin la raíz. El margen deja los bordes para la cuenta exacta.
+    let (out, full) = (r * r * (1. + 1e-9), inner * inner * (1. - 1e-9));
+    let fill = |(band, rows): (usize, &mut [f32])| {
+        let (top, end) = (band * BAND, band * BAND + rows.len() / w);
+        for (n, b) in p.iter().enumerate() {
+            let a = p[n.saturating_sub(1)];
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len = dx * dx + dy * dy;
+            let low = |c: usize| (a[c].min(b[c]) - r).floor().max(0.) as usize;
+            let high = |c: usize, n: usize| (a[c].max(b[c]) + r).ceil().min(n as f64 - 1.);
+            let (right, bottom) = (high(0, w), high(1, h));
+            if right < 0. || bottom < 0. {
+                continue;
+            }
+            for y in low(1).max(top)..(bottom as usize + 1).min(end) {
+                for x in low(0)..=right as usize {
+                    let c = &mut rows[(y - top) * w + x];
+                    if *c >= 1. {
+                        continue;
+                    }
+                    let (px, py) = (x as f64 + 0.5 - a[0], y as f64 + 0.5 - a[1]);
+                    let t = if len > 0. {
+                        ((px * dx + py * dy) / len).clamp(0., 1.)
+                    } else {
+                        0.
+                    };
+                    let (ex, ey) = (px - t * dx, py - t * dy);
+                    let far = ex * ex + ey * ey;
+                    if far > out {
+                        continue;
+                    }
+                    let d = if far < full { 0. } else { ex.hypot(ey) };
+                    let v = if d >= r {
+                        0.
+                    } else if d <= inner {
+                        1.
+                    } else {
+                        1. - smooth((d - inner) / (r - inner))
+                    } as f32;
+                    *c = c.max(v);
+                }
+            }
+        }
+    };
+    cover.par_chunks_mut(w * BAND).enumerate().for_each(fill);
+    cover
+}
+
 /// Los trazos, sobre lo que ha encontrado la app si la máscara es automática.
 fn brush(strokes: &Value, ax: f64, ay: f64, long: f64, map: Option<&Map>) -> Area {
     let size = map.map_or(GRID, |m| m.w.max(m.h) as f64);
@@ -335,38 +388,7 @@ fn brush(strokes: &Value, ax: f64, ay: f64, long: f64, map: Option<&Map>) -> Are
             .iter()
             .map(|c| [c[0] * ax * size, c[1] * ay * size])
             .collect();
-        let mut cover = vec![0f32; w * h];
-        for (n, b) in p.iter().enumerate() {
-            let a = p[n.saturating_sub(1)];
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let len = dx * dx + dy * dy;
-            let low = |c: usize| (a[c].min(b[c]) - r).floor().max(0.) as usize;
-            let high = |c: usize, n: usize| (a[c].max(b[c]) + r).ceil().min(n as f64 - 1.);
-            let (right, bottom) = (high(0, w), high(1, h));
-            if right < 0. || bottom < 0. {
-                continue;
-            }
-            for y in low(1)..=bottom as usize {
-                for x in low(0)..=right as usize {
-                    let (px, py) = (x as f64 + 0.5 - a[0], y as f64 + 0.5 - a[1]);
-                    let t = if len > 0. {
-                        ((px * dx + py * dy) / len).clamp(0., 1.)
-                    } else {
-                        0.
-                    };
-                    let d = (px - t * dx).hypot(py - t * dy);
-                    let v = if d >= r {
-                        0.
-                    } else if d <= inner {
-                        1.
-                    } else {
-                        1. - smooth((d - inner) / (r - inner))
-                    } as f32;
-                    let c = &mut cover[y * w + x];
-                    *c = c.max(v);
-                }
-            }
-        }
+        let cover = cover(&p, r, inner, w, h);
         // Con menos fuerza, cada pasada suma sobre la anterior.
         let (erase, flow) = (s["erase"] == true, s["flow"].as_f64().unwrap_or(1.) as f32);
         for (g, c) in grid.iter_mut().zip(cover) {

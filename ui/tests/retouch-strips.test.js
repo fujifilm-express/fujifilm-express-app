@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyDetail, applyEffects, blurred } from '../detail.js';
+import { applyDetail, applyEffects, blurred, rowsOf, softened } from '../detail.js';
 import { applyTone } from '../develop.js';
 import { applyFocus } from '../focus.js';
 import { applyMasks, focusLayers, warp } from '../masks.js';
@@ -27,7 +27,7 @@ function direct(edit, place, maps, tint) {
 async function worker() {
   const source = (await import('node:fs')).readFileSync(new URL('../retouch-worker.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('onmessage =', 'const onmessage =');
   const w = { postMessage: (m) => { const copy = structuredClone(m); queueMicrotask(() => w.on({ data: copy })); }, terminate() { w.dead = true; } };
-  w.on = new Function('shareRoom', 'blurred', 'warp', 'keepMasks', 'setupPaint', 'postMessage', `${source}; return onmessage;`)(() => {}, blurred, warp, keepMasks, setupPaint, (m) => { if (!w.mute) queueMicrotask(() => w.onmessage({ data: structuredClone(m) })); });
+  w.on = new Function('shareRoom', 'softened', 'rowsOf', 'warp', 'keepMasks', 'setupPaint', 'postMessage', `${source}; return onmessage;`)(() => {}, softened, rowsOf, warp, keepMasks, setupPaint, (m) => { if (!w.mute) queueMicrotask(() => w.onmessage({ data: structuredClone(m) })); });
   return w;
 }
 async function team(count) {
@@ -49,6 +49,14 @@ test('con tonos elegidos, las franjas cogen filas de más y empiezan en una celd
     assert.equal(rows.reduce((y, r) => { assert.equal(r.y, y); assert.ok(r.h > 0 && r.y % 8 === 0 && r.from % 8 === 0); assert.ok((r.to === h || r.to === r.y + r.h + 40) && r.from === Math.max(0, r.y - 40)); return y + r.h; }, 0), h);
   }
 });
+test('un desenfoque grande, ampliado por franjas, es el mismo que de una vez', () => {
+  const w = 130, h = 97, px = pixels(w, h);
+  for (const kind of ['wide', 'soft4', 'glow']) { // a 1500 de lado, todos se reducen antes
+    const soft = softened(px, kind, w, h, 1500), whole = blurred(px, kind, w, h, 1500), k = whole.length / h;
+    assert.ok(soft[0].f > 1);
+    for (const r of split(h, 4)) assert.deepEqual(rowsOf(soft, w, r.from, r.to), whole.slice(r.from * k, r.to * k), kind);
+  }
+});
 test('por franjas sale exactamente lo mismo que de una vez', async () => {
   const strips = await team(4), edit = start();
   let maps = { sky: sky() }, degrees = 0, frame = size, turn = 0, tint = null;
@@ -67,7 +75,8 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   edit.masks[1].tone.blur = 90; edit.masks[2].tone.clarity = 60; edit.mist = 40; await check('desenfoque por capas', 1); edit.masks[1].tone.blur = 50; await check('menos desenfoque', 1); edit.masks[1].tone.mix = { green: [30, 20, 10] }; await check('color en una capa', 1);
   edit.masks = structuredClone(edit.masks); edit.masks[2].strokes.pop(); await check('al deshacer', 2);
   delete edit.sharpen; degrees = 3; await check('girada', 2);
-  frame = { ...size, kx: 0.002, ky: 0.001 }; await check('con perspectiva', null); edit.denoise = 20; edit.clarity = -30; await check('con perspectiva y detalle', 0);
+  for (const d of [0, 2, -7, 90]) { degrees = d; turn++; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('foto nueva ya girada', null); degrees += 4; await check('la misma, girando', null); }
+  degrees = 3; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('con perspectiva', null); edit.denoise = 20; edit.clarity = -30; await check('con perspectiva y detalle', 0);
   strips.clear(); turn++; maps = { sky: { ...sky(), v: sky().v.reverse() } }; await check('otra foto', 0);
   maps = {}; await check('sin cielo', 0);
   edit.masks.shift(); await check('una menos', 0);
