@@ -327,7 +327,7 @@ impl App {
     }
 
     /// Lo que solo pide la ventana y no es JSON.
-    fn desktop_image(&self, r: &Request) -> Result<Option<Response>> {
+    fn desktop_image(&self, r: &Request, b: &Value) -> Result<Option<Response>> {
         let ask = |k| query(&r.query, k);
         Ok(Some(match r.path.as_str() {
             "/select" => {
@@ -335,8 +335,8 @@ impl App {
                 Response::data("application/octet-stream", "no-store", map)
             }
             "/raw" => {
-                let light = serde_json::from_str(&ask("light"))?;
-                Response::jpeg("no-store", self.lib.raw_base(&ask("id"), &light)?)
+                let print = self.lib.raw_base(&ask("id"), &b["light"])?;
+                Response::data("application/octet-stream", "no-store", print)
             }
             "/darkroom" => Response::jpeg("no-store", self.darkroom.shown().to_vec()),
             "/export" => self.exported(r)?,
@@ -344,7 +344,7 @@ impl App {
         }))
     }
     /// Las imágenes que se hacen para el móvil. En el ordenador no se guarda nada.
-    fn phone_image(&self, r: &Request) -> Result<Option<Response>> {
+    fn phone_image(&self, r: &Request, _: &Value) -> Result<Option<Response>> {
         let ask = |k| query(&r.query, k);
         Ok(Some(match r.path.as_str() {
             "/canvas" => {
@@ -378,7 +378,7 @@ impl App {
         &self,
         r: &Request,
         files: &[(&str, &'static [u8])],
-        image: impl FnOnce(&Self, &Request) -> Result<Option<Response>>,
+        image: impl FnOnce(&Self, &Request, &Value) -> Result<Option<Response>>,
         route: impl FnOnce(&Value) -> Result<Option<Value>>,
     ) -> Response {
         let missing = || Error::status(404, "No existe");
@@ -396,15 +396,15 @@ impl App {
                     let body = self.lib.preview(id, kind)?.ok_or_else(missing)?;
                     return Ok(Response::jpeg(FOREVER, body));
                 }
-                if let Some(made) = image(self, r)? {
-                    return Ok(made);
-                }
             }
             if r.method == "POST" {
                 if !r.content_type.starts_with("application/json") {
                     return Err(Error::status(415, "Se espera JSON"));
                 }
                 body = serde_json::from_slice(&r.body)?;
+            }
+            if let Some(made) = image(self, r, &body)? {
+                return Ok(made);
             }
             Ok(Response::json(200, &route(&body)?.ok_or_else(missing)?))
         };

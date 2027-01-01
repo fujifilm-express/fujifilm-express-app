@@ -2,13 +2,19 @@
 //! en lineal: lo que en el JPEG ya está quemado o empastado aquí todavía tiene detalle.
 use crate::{
     detail,
-    develop::{Edit, get},
+    develop::{self, Edit, get},
     error::{Error, Result, err},
+    masks::Maps,
     maths::{js_round, smooth},
+    raw_layers::{self, Layers, Plain},
     rgb::Rgb,
+    segment::Map,
+    util::lock,
 };
 use craft_develop::sensor::{RawDevelopExt, demosaic::Method, highlight};
 use rayon::prelude::*;
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
 
 /// Lo que se ajusta aquí y no después, sobre los 8 bits.
 pub const LIGHT: [&str; 5] = ["exposure", "highlights", "shadows", "temperature", "tint"];
@@ -73,6 +79,30 @@ impl Linear {
             }
         });
         Self { w, h, px }
+    }
+    /// La gira como dice la orientación de la foto.
+    fn oriented(self, o: u8) -> Self {
+        if !(2..=8).contains(&o) {
+            return self;
+        }
+        let (w, h) = (self.w, self.h);
+        let (nw, nh) = if o >= 5 { (h, w) } else { (w, h) };
+        let mut px = vec![[0.; 3]; w * h];
+        px.par_chunks_mut(nw).enumerate().for_each(|(y, row)| {
+            for (x, p) in row.iter_mut().enumerate() {
+                let (i, j) = match o {
+                    2 => (w - 1 - x, y),
+                    3 => (w - 1 - x, h - 1 - y),
+                    4 => (x, h - 1 - y),
+                    5 => (y, x),
+                    6 => (y, h - 1 - x),
+                    7 => (w - 1 - y, h - 1 - x),
+                    _ => (w - 1 - y, x),
+                };
+                *p = self.px[j * w + i];
+            }
+        });
+        Self { w: nw, h: nh, px }
     }
     fn within(&self, side: usize) -> Self {
         let k = (side as f64 / self.w.max(self.h) as f64).min(1.);
@@ -397,6 +427,8 @@ pub struct Negative {
     small: Linear,
     /// Está a su tamaño, sin reducir.
     whole: bool,
+    /// La última sin la luz de las capas y su retoque: al mover una capa no cambia.
+    plain: Mutex<Option<(Edit, Arc<Plain>)>>,
 }
 impl Negative {
     /// Lee un RAF. Con `side` basta con ese lado largo, que es más rápido si es pequeño.
@@ -442,7 +474,12 @@ impl Negative {
         let small = img.within(SMALL);
         let whole = img.w.max(img.h) <= side;
         let img = if whole { img } else { img.within(side) };
-        Self { img, small, whole }
+        Self {
+            img,
+            small,
+            whole,
+            plain: Mutex::default(),
+        }
     }
     /// Aprende el color de la foto de su JPEG.
     pub fn look(&self, jpeg: &Rgb) -> Result<Look> {
@@ -468,16 +505,59 @@ impl Negative {
         let out: Vec<Px> = out.px.iter().map(|p| p.map(to_gamma)).collect();
         Ok(Look::learn(&self.small.px, &out))
     }
-    /// La foto con la luz y los blancos del retoque.
+    /// La pone derecha. Las capas se sitúan sobre la foto ya girada.
+    pub fn oriented(self, o: u8) -> Self {
+        Self {
+            img: self.img.oriented(o),
+            small: self.small.oriented(o),
+            whole: self.whole,
+            plain: Mutex::default(),
+        }
+    }
+    /// La foto con la luz y los blancos del retoque, sin sus capas.
     pub fn print(&self, look: &Look, e: &Edit) -> Rgb {
+        self.expose(look, e, &Layers::default(), false)
+    }
+    /// Lo mismo con la luz de las capas de `lit`, y a qué tonos afecta cada una que los elige.
+    pub(crate) fn print_layers(
+        &self,
+        look: &Look,
+        e: &Edit,
+        lit: &[(usize, Value)],
+        maps: &Maps,
+    ) -> Result<(Rgb, Vec<(usize, Map)>)> {
+        let plain = || {
+            let mut own = e.clone();
+            own.retain(|k, _| develop::is_tone(k));
+            let mut last = lock(&self.plain);
+            if let Some((_, plain)) = last.as_ref().filter(|p| p.0 == own) {
+                return Ok(plain.clone());
+            }
+            let mut img = self.expose(look, e, &Layers::default(), false);
+            img.tone(&raw_layers::after(&own, &[]));
+            let plain = Arc::new(Plain::new(img)?);
+            *last = Some((own, plain.clone()));
+            Ok(plain)
+        };
+        let (layers, tones) = Layers::new(lit, maps, (self.img.w, self.img.h), plain)?;
+        Ok((self.expose(look, e, &layers, Layers::zoned(lit)), tones))
+    }
+    fn expose(&self, look: &Look, e: &Edit, layers: &Layers, zoned: bool) -> Rgb {
         let gains = gains(e);
-        let light = Light::new(&self.small, look, e);
+        let light = Zone::new(&self.small, look, e, zoned);
         let (w, h) = (self.img.w, self.img.h);
         let mut out = Rgb::build(w, h, |x, y| {
             let p = self.img.px[y * w + x];
             let p: Px = std::array::from_fn(|c| p[c] * gains[c]);
-            let k = light.at((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32, p);
-            look.color(p.map(|v| v * k)).map(|v| (v * 255. + 0.5) as u8)
+            let zone = light.at((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32, p);
+            let change = Zone::change(zone, light.high, light.low);
+            let k = if layers.is_empty() {
+                [change.exp2(); 3]
+            } else {
+                layers.at(x, y, zone, change).map(|v| (v + change).exp2())
+            };
+            look.color(std::array::from_fn(|c| p[c] * k[c]))
+                .map(|v| (v * 255. + 0.5) as u8)
         });
         // El sensor sale algo blando; reducida, ya se ve nítida.
         if self.whole {
@@ -487,7 +567,7 @@ impl Negative {
     }
 }
 /// Exposición, temperatura y matiz, como multiplicadores del sensor. La fuerza es la misma que sobre el JPEG.
-fn gains(e: &Edit) -> Px {
+pub(crate) fn gains(e: &Edit) -> Px {
     let (t, n) = (get(e, "temperature") / 100., get(e, "tint") / 100.);
     let g = [0.22 * t, -0.25 * n, -0.22 * t].map(|v| v.exp2() as f32);
     let k = get(e, "exposure").exp2() as f32 / luma(g);
@@ -495,7 +575,7 @@ fn gains(e: &Edit) -> Px {
 }
 
 /// Altas luces y sombras. Miran la luz de alrededor, no la de cada punto, para no perder el detalle.
-struct Light {
+pub(crate) struct Zone {
     w: usize,
     h: usize,
     /// Recta que da la luz de la zona desde la de cada punto, en diafragmas.
@@ -504,12 +584,13 @@ struct Light {
     low: f32,
     middle: f32,
 }
-impl Light {
-    fn new(small: &Linear, look: &Look, e: &Edit) -> Self {
+impl Zone {
+    /// `always`: la luz de alrededor hace falta aunque la foto entera no la use.
+    fn new(small: &Linear, look: &Look, e: &Edit, always: bool) -> Self {
         let (high, low) = (get(e, "highlights") / 100., get(e, "shadows") / 100.);
         let gains = gains(e);
         let (w, h) = (small.w, small.h);
-        let fit = if high == 0. && low == 0. {
+        let fit = if high == 0. && low == 0. && !always {
             Vec::new()
         } else {
             let light: Vec<f32> = small
@@ -539,10 +620,10 @@ impl Light {
             middle: stops(look.middle),
         }
     }
-    /// Por cuánto se multiplica un punto.
+    /// La luz de la zona de un punto: diafragmas desde el gris medio.
     fn at(&self, x: f32, y: f32, p: Px) -> f32 {
         if self.fit.is_empty() {
-            return 1.;
+            return 0.;
         }
         let side = |v: f32, n: usize| {
             let v = (v * n as f32 - 0.5).clamp(0., (n - 1) as f32);
@@ -557,14 +638,16 @@ impl Light {
             };
             row(j) + (row(j2) - row(j)) * fy
         };
-        let zone = mix(0) * stops(luma(p)) + mix(1) - self.middle;
-        self.change(zone).exp2()
+        mix(0) * stops(luma(p)) + mix(1) - self.middle
     }
     /// Diafragmas que cambia una zona según lo lejos que está del gris medio. Nunca invierte dos tonos.
-    fn change(&self, zone: f32) -> f32 {
+    pub(crate) fn change(zone: f32, high: f32, low: f32) -> f32 {
+        if high == 0. && low == 0. {
+            return 0.;
+        }
         let knee = |v: f32| (1. + (v * 2.).exp()).ln() / 2.;
-        let up = self.high * if self.high > 0. { 0.5 } else { 0.8 };
-        let down = self.low * if self.low > 0. { 0.75 } else { 0.5 };
+        let up = high * if high > 0. { 0.5 } else { 0.8 };
+        let down = low * if low > 0. { 0.75 } else { 0.5 };
         up * knee((zone + 0.1).min(20.)) + down * knee((-zone - 0.2).min(20.)).min(4.)
     }
 }
@@ -684,6 +767,86 @@ mod tests {
         assert!(dark(&out) > dark(&plain) + 10.);
         let warm = mean(&print(json!({ "temperature": 60 })), 0, 0.5, 0.6);
         assert!(warm[0] > warm[2] + 8., "{warm:?}");
+    }
+    #[test]
+    fn a_layer_works_on_the_sensor_like_the_whole_photo() {
+        let (img, jpeg) = scene();
+        let n = Negative::new(img, 9999);
+        let look = n.look(&jpeg).unwrap();
+        let layers = |masks| {
+            let lit = raw_layers::lit(&edit(json!({ "masks": masks })));
+            n.print_layers(&look, &Edit::new(), &lit, &Maps::new())
+                .unwrap()
+        };
+        // Una capa que lo cubre todo da lo mismo que el ajuste de la foto entera.
+        for tone in [
+            json!({ "exposure": -1.5, "temperature": 40, "tint": 20 }),
+            json!({ "highlights": -80, "shadows": 60 }),
+        ] {
+            let (out, tones) = layers(json!([{ "type": "tones", "tone": tone }]));
+            let want = n.print(&look, &edit(tone));
+            let most = out.px.iter().zip(&want.px).map(|(a, b)| a.abs_diff(*b));
+            assert!(most.max() <= Some(1) && tones.is_empty());
+        }
+        // Solo las luces: lo oscuro no se mueve, lo claro recupera detalle, y se recuerda a qué tonos afectaba.
+        let plain = n.print(&look, &Edit::new());
+        let (out, tones) = layers(
+            json!([{ "type": "tones" }, { "type": "tones", "range": "lights", "tone": { "exposure": -2 } }]),
+        );
+        let change = |from, to| mean(&plain, 0, from, to)[1] - mean(&out, 0, from, to)[1];
+        assert!(change(0.2, 0.3) < 1.);
+        assert!(change(0.93, 0.97) > 40.);
+        let [(1, map)] = &tones[..] else {
+            panic!("{}", tones.len())
+        };
+        let at = |x: f64| map.v[20 * map.w + (x * map.w as f64) as usize];
+        assert!(at(0.2) < 10 && at(0.95) > 240);
+    }
+    #[test]
+    fn what_is_left_for_later_keeps_the_tones_of_each_layer() {
+        let e = edit(
+            json!({ "raw": true, "exposure": 1, "contrast": 5, "masks": [
+            { "type": "tones", "range": "lights", "tone": { "exposure": -1, "contrast": 9 } },
+            { "type": "tones", "range": "darks", "tone": { "contrast": 9 } },
+        ] }),
+        );
+        let map = Map {
+            w: 1,
+            h: 1,
+            v: vec![9],
+        };
+        let out = raw_layers::after(&e, &[(0, map)]);
+        assert!(!out.contains_key("exposure"));
+        let (a, b) = (&out["masks"][0], &out["masks"][1]);
+        assert_eq!(a["tone"], json!({ "contrast": 9 }));
+        assert!(a["range"].is_null() && b["range"] == "darks");
+        assert_eq!(a["zones"][0]["what"], "tones-0");
+    }
+    #[test]
+    fn an_upright_photo_is_turned_like_its_jpeg() {
+        let px: Vec<Px> = (0..6).map(|i| [i as f32; 3]).collect();
+        let plain = Rgb::build(3, 2, |x, y| [(y * 3 + x) as u8; 3]);
+        for o in 1..=8 {
+            let got = Linear {
+                w: 3,
+                h: 2,
+                px: px.clone(),
+            }
+            .oriented(o);
+            let want = Rgb {
+                px: plain.px.clone(),
+                ..plain
+            }
+            .oriented(o);
+            assert_eq!((got.w, got.h), (want.w, want.h));
+            assert!(
+                got.px
+                    .iter()
+                    .zip(want.px.as_chunks::<3>().0)
+                    .all(|(a, b)| a[0] as u8 == b[0]),
+                "{o}"
+            );
+        }
     }
     #[test]
     fn another_framing_is_not_used() {

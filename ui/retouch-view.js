@@ -23,16 +23,18 @@ import { SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, 
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
-let situated, flat = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, past = [], next = [], settled, placed, flying = false, again = false;
+let situated, flat = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, chosen = {}, past = [], next = [], settled, placed, flying = false, again = false;
 /** La foto partiendo del RAF: llega con su luz ya puesta y ocupa el sitio de la de la cámara. */
 const negative = setupRaw({
   say: (t) => tell(t),
   choose(on) { if (!camera.length) return; if (on) edit.raw = true; else delete edit.raw; sync(); settle(); },
-  ready(img) { copies = copiesOf(img, camera.map((c) => [c.width, c.height])); reprint(); },
+  ready(img, tones) { chosen = tones; copies = asNeeded(img, camera); reprint(); },
 });
 const reprint = () => { shot++; flat = {}; base = null; refresh(); };
 /** El retoque que falta por aplicar: si la foto viene del RAF, sin su luz. */
-const rest = (e) => (copies === camera ? e : afterRaw(e));
+const rest = (e) => (copies === camera ? e : afterRaw(e, chosen));
+/** Lo encontrado en la foto y, si viene del RAF, los tonos de cada capa. */
+const allMaps = () => (copies === camera ? maps : { ...maps, ...chosen });
 const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => copies[0], refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current() && !masks.aiming(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
@@ -112,6 +114,7 @@ function picking(on) {
   dropping = on;
   $('r-pick').setAttribute('aria-pressed', on === 'white'); $('r-tone-pick').setAttribute('aria-pressed', on === 'tone'); $('r-mix-pick').setAttribute('aria-pressed', on === 'mix');
   $('r-stage').classList.toggle('pick', !!on);
+  if (edit?.raw) refresh();
 }
 $('r-tone-pick').onclick = () => { masks.rest(); picking(dropping !== 'tone' && 'tone'); };
 /** Los píxeles de la foto alrededor de un punto de la pantalla, antes de retocar. */
@@ -123,9 +126,9 @@ function around(e, r, photo = base) {
 function colorAt(e) {
   const r = 3, d = around(e, r), b = $('r-fit').getBoundingClientRect(), [size, degrees, own, crop] = situated, n = 2 * r + 1;
   const x = Math.round(crop.x + (e.clientX - b.left) / b.width * crop.w) - r, y = Math.round(crop.y + (e.clientY - b.top) / b.height * crop.h) - r;
-  const layer = masks.current();
-  applyTone(d, 4, layer ? rest(edit) : { ...rest(edit), mix: undefined });
-  if (layer) applyMasks(d, size, degrees, own, { x, y, w: n, h: n }, edit.masks.slice(0, edit.masks.indexOf(layer)), null, maps);
+  const layer = masks.current(), left = rest(edit);
+  applyTone(d, 4, layer ? left : { ...left, mix: undefined });
+  if (layer) applyMasks(d, size, degrees, own, { x, y, w: n, h: n }, left.masks.slice(0, edit.masks.indexOf(layer)), null, allMaps());
   return mean(d);
 }
 const mean = (d) => {
@@ -265,13 +268,24 @@ function copiesOf(img, sizes) {
     return c;
   });
 }
+/** Las mismas copias de otra foto, pero cada una se hace al usarla: al mover la luz solo se ve una. */
+function asNeeded(img, like) {
+  const list = [];
+  like.forEach((c, i) => Object.defineProperty(list, i, { enumerable: true, configurable: true, get() {
+    const value = c.width === img.width && c.height === img.height ? img : copiesOf(img, [[c.width, c.height]])[0];
+    Object.defineProperty(list, i, { value });
+    return value;
+  } }));
+  return list;
+}
 /** Pinta lo que haya que ver. Las cuentas van en franjas fuera de este hilo, a su tamaño salvo al mover el encuadre; si no se puede, aquí mismo, bajándolo mientras se arrastra. */
 function draw(full) {
   clearTimeout(idle);
   if (!copies.length) return;
   if (flying) { again = true; return; }
   const live = strips.live, started = performance.now(), hid = before, shown = trying ?? edit;
-  negative.want(shown);
+  // Los tonos de una capa se toman de la foto sin la luz de las capas, que es donde se miden.
+  negative.want(dropping === 'tone' ? { ...shown, masks: undefined } : shown);
   if (!shown.raw && copies !== camera) { copies = camera; reprint(); }
   const e = hid ? geometryOnly(edit) : rest(shown), list = e.masks ?? [];
   const cut = (photo) => { const f = frameSize(photo.width, photo.height, e); return [f, cropPixels(f, cropping ? null : e.crop)]; };
@@ -279,9 +293,9 @@ function draw(full) {
   const now = JSON.stringify([turn, { ...geometryOnly(e), spots: null, ...(cropping && { crop: null }) }, cropping]), moved = !!shape && shape !== now && list.length > 0;
   const drop = full === true ? 0 : live ? +moved : pace.drop(moved);
   shape = now;
-  const { n, win: crop, scale: z } = zoom.place(copies.map((c) => cut(c)[1]), whole, drop);
+  const { n, win: crop, scale: z } = zoom.place(camera.map((c) => cut(c)[1]), whole, drop);
   const photo = hid ? camera[n] : ground(n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
-  const at = list.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, 'camera', n]) : groundKey(n), tint = hid || trying ? null : masks.tinted(), next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
+  const order = shown.masks ?? [], at = order.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, 'camera', n]) : groundKey(n), tint = hid || trying ? null : list[order.indexOf(masks.tinted())] ?? null, next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
   const key = JSON.stringify([healed, degrees, own, crop]);
   // Los tiradores y el recuadro no esperan a la foto, salvo que cambie el encuadre: entonces van juntos.
   const place = () => {
@@ -304,7 +318,7 @@ function draw(full) {
     return ctx;
   };
   const job = {
-    key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps,
+    key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps: allMaps(),
     bent: (next.bent || degrees % 90 !== 0) && { key: healed, pixels: () => pixelsOf(photo, healed) },
     pixels() {
       if (next.bent) return warp(pixelsOf(photo, healed), size, degrees, own, crop);
