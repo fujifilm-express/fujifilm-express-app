@@ -7,6 +7,7 @@ use crate::{
     masks::Maps,
     maths::{js_round, smooth},
     raw_detail,
+    raw_fine::{self, Fine, Noise},
     raw_layers::{self, Layers, Plain},
     rgb::Rgb,
     segment::Map,
@@ -19,7 +20,7 @@ use craft_develop::{
 };
 use rayon::prelude::*;
 use serde_json::Value;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Lo que se ajusta aquí y no después, sobre los 8 bits.
 pub const LIGHT: [&str; 5] = ["exposure", "highlights", "shadows", "temperature", "tint"];
@@ -358,6 +359,12 @@ fn develop(raw: &RawImage, white: Px) -> craft_raw::Result<(Rgb32f, Option<Vec<u
 pub struct Negative {
     img: Linear,
     small: Linear,
+    /// Cuánto se ha reducido respecto a la entera.
+    scale: f32,
+    /// El ruido que tiene, que se mide una vez y solo si hace falta.
+    noise: OnceLock<Noise>,
+    /// La última con otra nitidez u otro ruido: al mover la luz no cambia.
+    fine: Mutex<Option<(Fine, Arc<Linear>)>>,
     /// La última sin la luz de las capas y su retoque: al mover una capa no cambia.
     plain: Mutex<Option<(Edit, Arc<Plain>)>>,
 }
@@ -387,6 +394,7 @@ impl Negative {
                 (img, noise)
             }
         };
+        let whole = raw.width.max(raw.height);
         drop(raw);
         dev.data.par_iter_mut().for_each(|p| {
             for c in 0..3 {
@@ -408,7 +416,9 @@ impl Negative {
                 raw_detail::refine(&mut img.px, img.w, img.h, noise);
             }
         }
-        Ok(Self::new(img, side))
+        let mut out = Self::new(img, side);
+        out.scale = (out.img.w.max(out.img.h) as f32 / whole as f32).min(1.);
+        Ok(out)
     }
     fn new(img: Linear, side: usize) -> Self {
         let small = img.within(SMALL);
@@ -420,6 +430,9 @@ impl Negative {
         Self {
             img,
             small,
+            scale: 1.,
+            noise: OnceLock::new(),
+            fine: Mutex::default(),
             plain: Mutex::default(),
         }
     }
@@ -452,6 +465,9 @@ impl Negative {
         Self {
             img: self.img.oriented(o),
             small: self.small.oriented(o),
+            scale: self.scale,
+            noise: OnceLock::new(),
+            fine: Mutex::default(),
             plain: Mutex::default(),
         }
     }
@@ -483,12 +499,32 @@ impl Negative {
         let (layers, tones) = Layers::new(lit, maps, (self.img.w, self.img.h), plain)?;
         Ok((self.expose(look, e, &layers, Layers::zoned(lit)), tones))
     }
+    /// La foto con otra nitidez y otro ruido. Guarda la última.
+    fn refined(&self, fine: Fine) -> Arc<Linear> {
+        let mut last = lock(&self.fine);
+        if let Some((_, img)) = last.as_ref().filter(|l| l.0 == fine) {
+            return img.clone();
+        }
+        let Linear { w, h, px } = &self.img;
+        let noise = self
+            .noise
+            .get_or_init(|| raw_fine::noise(px, *w, *h, self.scale));
+        let img = Arc::new(Linear {
+            w: *w,
+            h: *h,
+            px: fine.apply(px, *w, *h, self.scale, noise),
+        });
+        *last = Some((fine, img.clone()));
+        img
+    }
     fn expose(&self, look: &Look, e: &Edit, layers: &Layers, zoned: bool) -> Rgb {
         let gains = gains(e);
         let light = Zone::new(&self.small, look, e, zoned);
-        let (w, h) = (self.img.w, self.img.h);
+        let fine = Fine::new(e).map(|f| self.refined(f));
+        let img = fine.as_deref().unwrap_or(&self.img);
+        let (w, h) = (img.w, img.h);
         Rgb::build(w, h, |x, y| {
-            let p = self.img.px[y * w + x];
+            let p = img.px[y * w + x];
             let p: Px = std::array::from_fn(|c| p[c] * gains[c]);
             let zone = light.at((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32, p);
             let change = Zone::change(zone, light.high, light.low);
@@ -741,8 +777,8 @@ mod tests {
     #[test]
     fn what_is_left_for_later_keeps_the_tones_of_each_layer() {
         let e = edit(
-            json!({ "raw": true, "exposure": 1, "contrast": 5, "masks": [
-            { "type": "tones", "range": "lights", "tone": { "exposure": -1, "contrast": 9 } },
+            json!({ "raw": true, "exposure": 1, "sharpen": 40, "contrast": 5, "masks": [
+            { "type": "tones", "range": "lights", "tone": { "exposure": -1, "sharpen": 9, "contrast": 9 } },
             { "type": "tones", "range": "darks", "tone": { "contrast": 9 } },
         ] }),
         );
@@ -752,9 +788,9 @@ mod tests {
             v: vec![9],
         };
         let out = raw_layers::after(&e, &[(0, map)]);
-        assert!(!out.contains_key("exposure"));
+        assert!(!out.contains_key("exposure") && !out.contains_key("sharpen"));
         let (a, b) = (&out["masks"][0], &out["masks"][1]);
-        assert_eq!(a["tone"], json!({ "contrast": 9 }));
+        assert_eq!(a["tone"], json!({ "sharpen": 9, "contrast": 9 }));
         assert!(a["range"].is_null() && b["range"] == "darks");
         assert_eq!(a["zones"][0]["what"], "tones-0");
     }

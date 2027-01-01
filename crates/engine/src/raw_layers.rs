@@ -6,6 +6,7 @@ use crate::{
     masks::{self, Maps, Mask, Tones},
     maths::js_round,
     raw::{LIGHT, Zone, gains},
+    raw_fine::FINE,
     rgb::Rgb,
     segment::Map,
     soft::Soft,
@@ -46,7 +47,7 @@ pub(crate) fn asked(list: &Value) -> Result<Vec<(usize, Value)>> {
 /// su luz: medidos después, lo oscurecido ya no estaría entre las luces.
 pub(crate) fn after(e: &Edit, tones: &[(usize, Map)]) -> Edit {
     let mut out = e.clone();
-    out.retain(|k, _| !is_light(k));
+    out.retain(|k, _| !is_light(k) && !FINE.contains(&k.as_str()));
     let list = out.get_mut("masks").and_then(Value::as_array_mut);
     for (i, m) in list.into_iter().flatten().enumerate() {
         if let Some(tone) = m.get_mut("tone").and_then(Value::as_object_mut) {
