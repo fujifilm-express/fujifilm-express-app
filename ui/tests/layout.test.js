@@ -179,12 +179,8 @@ test('en un collage, un borde compartido mueve a los vecinos de la otra página'
   const d = spaced(applyTemplate(doc(2), 0, 'columns', 5, 2).doc, 5, 2), link = linked(d, 1, 'e');
   assert.deepEqual([link.before, link.after, link.alone], [[1], [2], false]);
 });
-test('la miniatura enseña el layout entero, salvo que sea muy largo', () => {
-  const doc = (pages) => ({ w: 1080, h: 1350, pages });
-  assert.equal(cardScale(doc(1), 354), 150 / 1350);
-  assert.equal(cardScale(doc(2), 354), 150 / 1350);
-  assert.equal(cardScale(doc(4), 354) * 4 * 1080, 354);
-  assert.equal(cardScale(doc(20), 354), 80 / 1350);
+test('en las tarjetas todas las páginas miden igual', () => {
+  for (const pages of [1, 2, 8, 20]) assert.equal(cardScale(doc(pages)), 150 / 1350);
 });
 
 test('cada foto busca la siguiente página libre', () => {

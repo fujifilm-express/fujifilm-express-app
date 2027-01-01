@@ -172,7 +172,7 @@ fn layouts_are_kept_and_follow_their_photos() {
     assert_eq!(list()["layouts"], json!([]));
 }
 #[test]
-fn every_page_is_exported_without_overwriting() {
+fn every_page_is_exported_in_its_own_folder() {
     let (d, app) = setup();
     let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
     photo(&root.join("A.jpg"), 0);
@@ -203,16 +203,19 @@ fn every_page_is_exported_without_overwriting() {
         "{first}"
     );
     assert_eq!(go(1, &out, &first["folder"]).1["name"], "Playa- 1-2_02.jpg");
-    // Otra tanda no se mezcla con la anterior.
+    // Otra vez el mismo layout sustituye sus páginas, sin otra carpeta.
+    fs::write(out.join("Playa- 1-2/Playa- 1-2_01.jpg"), "vieja").unwrap();
     let (_, second) = go(0, &out, &Value::Null);
-    assert_eq!(second["name"], "Playa- 1-2 2_01.jpg");
+    assert_eq!(second["name"], "Playa- 1-2_01.jpg");
     let inside = |folder: &str| fs::read_dir(out.join(folder)).unwrap().count();
-    assert_eq!((inside("Playa- 1-2"), inside("Playa- 1-2 2")), (2, 1));
-    assert_eq!(
-        fs::read_dir(&out).unwrap().count(),
-        2,
-        "cada tanda, en su carpeta"
+    assert_eq!(inside("Playa- 1-2"), 2);
+    assert!(
+        fs::read(out.join("Playa- 1-2/Playa- 1-2_01.jpg"))
+            .unwrap()
+            .len()
+            > 100
     );
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
     assert!(first["path"].as_str().unwrap().ends_with("Playa- 1-2"));
     let img = develop::develop(
         &fs::read(out.join("Playa- 1-2/Playa- 1-2_02.jpg")).unwrap(),
@@ -237,6 +240,82 @@ fn every_page_is_exported_without_overwriting() {
         "{e}"
     );
     assert!(!d.path().join("nueva").exists());
+}
+#[test]
+fn exporting_again_only_replaces_its_own_files() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    photo(&root.join("A.jpg"), 0);
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let save = |b: Value| call(&app, "POST", "/api/layouts", b).1;
+    let items = || json!([item(&id, 0, 0, 400, 200)]);
+    let go = |l: &Value, page: usize, folder: &Value| {
+        let b = json!({ "id": l["id"], "page": page, "dest": out, "root": root, "folder": folder });
+        let (status, r) = call(&app, "POST", "/api/export-layout", b);
+        assert_eq!(status, 200, "{r}");
+        r
+    };
+    // Una carpeta del usuario que se llama igual no se toca.
+    fs::create_dir_all(out.join("Viaje")).unwrap();
+    fs::write(out.join("Viaje/Viaje_01.jpg"), "mía").unwrap();
+    let one = save(json!({ "name": "Viaje", "doc": doc(3, items()) }));
+    let first = go(&one, 0, &Value::Null);
+    assert_eq!(first["folder"], "Viaje 2");
+    for page in [1, 2] {
+        go(&one, page, &first["folder"]);
+    }
+    assert_eq!(go(&one, 0, &Value::Null)["folder"], "Viaje 2");
+    // Tampoco la de otro layout con el mismo nombre.
+    let two = save(json!({ "name": "Viaje", "doc": doc(1, items()) }));
+    assert_eq!(go(&two, 0, &Value::Null)["folder"], "Viaje 3");
+    // Lo que el usuario añada a la carpeta se queda, y se avisa de las páginas que sobran.
+    fs::write(out.join("Viaje 2/Viaje 2_04.jpg"), "mía").unwrap();
+    save(json!({ "id": one["id"], "rev": 1, "name": "Viaje", "doc": doc(2, items()) }));
+    assert_eq!(go(&one, 0, &Value::Null)["old"], 1);
+    save(json!({ "id": one["id"], "rev": 2, "name": "Viaje", "doc": doc(4, items()) }));
+    let last = go(&one, 3, &json!("Viaje 2"));
+    assert_eq!(
+        (&last["name"], &last["old"]),
+        (&json!("Viaje 2_04_2.jpg"), &json!(0))
+    );
+    for mine in ["Viaje/Viaje_01.jpg", "Viaje 2/Viaje 2_04.jpg"] {
+        assert_eq!(
+            fs::read(out.join(mine)).unwrap(),
+            "mía".as_bytes(),
+            "{mine}"
+        );
+    }
+}
+#[test]
+fn folders_from_earlier_versions_are_reused() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    photo(&root.join("A.jpg"), 0);
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let doc = doc(1, json!([item(&id, 0, 0, 400, 200)]));
+    let l = call(
+        &app,
+        "POST",
+        "/api/layouts",
+        json!({ "name": "Viaje", "doc": doc }),
+    )
+    .1;
+    let go = || {
+        let b = json!({ "id": l["id"], "page": 0, "dest": out, "root": root });
+        call(&app, "POST", "/api/export-layout", b).1["folder"].clone()
+    };
+    let forget = || {
+        rusqlite::Connection::open(d.path().join("datos/library.db"))
+            .unwrap()
+            .execute("DELETE FROM layout_files", [])
+            .unwrap();
+    };
+    assert_eq!(go(), "Viaje");
+    forget();
+    assert_eq!(go(), "Viaje", "todo lo que hay lo exportó la app");
+    forget();
+    fs::write(out.join("Viaje/nota.txt"), "mía").unwrap();
+    assert_eq!(go(), "Viaje 2", "hay algo más en la carpeta");
 }
 #[test]
 fn two_devices_do_not_overwrite_each_other() {

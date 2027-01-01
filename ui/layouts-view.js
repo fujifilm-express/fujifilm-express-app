@@ -70,10 +70,8 @@ export function setupLayouts({ api, state, src, context, kind = 'large', exportP
     if (!$('y-editor').hidden) { $('y-editor').hidden = true; opened?.(false); }
     $('y-list').hidden = false;
     $('y-none').hidden = layouts.length > 0;
-    // Lo que mide una tarjeta por dentro: 380 px, o el ancho del móvil.
-    const width = Math.min(354, ($('y-grid').clientWidth || 380) - 26);
     $('y-grid').replaceChildren(...layouts.map((l) => {
-      const c = el('div', 'layout'), open = el('button', 'open'), view = el('div', 'view'), strip = el('div', 'strip'), paper = el('div', 'paper'), k = cardScale(l.doc, width);
+      const c = el('div', 'layout'), open = el('button', 'open'), view = el('div', 'view'), strip = el('div', 'strip'), paper = el('div', 'paper'), k = cardScale(l.doc);
       paint(paper, l.doc, k, photo, src, 'thumb');
       strip.append(paper);
       for (let p = 1; p < l.doc.pages; p++) strip.append(Object.assign(el('i'), { style: `left:${p * l.doc.w * k}px` }));

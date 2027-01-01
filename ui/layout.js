@@ -11,8 +11,8 @@ export const frame = (x, y, w, h, photo = null) => ({ photo, x: Math.round(x), y
 /** Un marco es para una foto o para un texto. */
 export const isText = (i) => i.text != null;
 /** Un marco que espera su foto. */
-/** Escala de la miniatura: el layout entero si cabe; los muy largos se cortan antes que quedar diminutos. */
-export const cardScale = (doc, width, height = 150, least = 80) => Math.min(height / doc.h, Math.max(least / doc.h, width / (doc.pages * doc.w)));
+/** Escala de la miniatura: todas las páginas se ven igual de altas, tenga una o veinte. Lo que no cabe se desliza. */
+export const cardScale = (doc, height = 150) => height / doc.h;
 export const isHole = (i) => !i.photo && !isText(i);
 export const blank = (w, h, pages = 1) => ({ w, h, pages, background: '#ffffff', items: [] });
 

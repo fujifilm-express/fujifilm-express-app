@@ -7,7 +7,7 @@ use crate::{
     layout::Layout,
     paths,
 };
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value, json};
 use std::{
     fs,
@@ -26,6 +26,8 @@ pub const SCHEMA: &str = "
   CREATE TABLE IF NOT EXISTS layout_picks (
     layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, place INTEGER NOT NULL,
     photo TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE ON UPDATE CASCADE, PRIMARY KEY (layout, place));
+  CREATE TABLE IF NOT EXISTS layout_files (
+    layout INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE, folder TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (folder, name));
   CREATE TABLE IF NOT EXISTS templates (id INTEGER PRIMARY KEY, name TEXT NOT NULL, doc TEXT NOT NULL);";
 
 impl Library {
@@ -261,36 +263,117 @@ impl Library {
                 let inside = json!({ "dest": paths::show(&dest.join(&stem)), "root": b["root"] });
                 (export_folder(&inside)?, stem)
             }
-            None => new_folder(&dest, &file_name(&name))?,
+            None => self.layout_folder(&layout, &b["id"], &dest, &file_name(&name))?,
         };
-        let file = if layout.pages == 1 {
-            stem.clone()
-        } else {
-            format!("{stem}_{:02}", page + 1)
+        let file = |page: usize| {
+            if layout.pages == 1 {
+                stem.clone()
+            } else {
+                format!("{stem}_{:02}", page + 1)
+            }
         };
+        let place = paths::show(&folder);
+        let before = self.layout_files(&b["id"], &place)?;
+        // Solo se sustituye lo que este layout dejó ahí.
+        let over = before.contains(&format!("{}.jpg", file(page)));
+        let photos = layout.photos_on(page);
         let name = self
-            .publish(&folder, &file, &data, &b["lot"], layout.photos_on(page))
+            .publish(&folder, &file(page), over, &data, &b["lot"], photos)
             .inspect_err(|_| drop(fs::remove_dir(&folder)))?; // solo borra la carpeta si está vacía
+        self.db().execute(
+            "INSERT OR REPLACE INTO layout_files VALUES (?, ?, ?)",
+            params![b["id"].as_i64(), place, name],
+        )?;
+        // Lo que queda de una exportación con más páginas.
+        let now: Vec<String> = (0..layout.pages)
+            .map(|p| format!("{}.jpg", file(p)))
+            .collect();
+        let old = before
+            .iter()
+            .filter(|n| !now.contains(n) && folder.join(n).is_file())
+            .count();
         self.mark_out(layout.photos_on(page))?;
-        Ok(json!({ "name": name, "folder": stem, "path": paths::show(&folder) }))
+        Ok(json!({ "name": name, "folder": stem, "path": place, "old": old }))
+    }
+    /// Los JPEG que un layout ha dejado en una carpeta.
+    fn layout_files(&self, id: &Value, folder: &str) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT name FROM layout_files WHERE layout = ? AND folder = ?")?;
+        let names = q.query_map(params![id.as_i64(), folder], |r| r.get(0))?;
+        Ok(names.collect::<rusqlite::Result<_>>()?)
+    }
+    /// La carpeta de un layout: la suya de otras veces o una nueva. Si hay otra cosa con ese nombre, con 2, 3… detrás.
+    fn layout_folder(
+        &self,
+        layout: &Layout,
+        id: &Value,
+        dest: &Path,
+        base: &str,
+    ) -> Result<(PathBuf, String)> {
+        let (mut name, mut n) = (base.to_owned(), 2);
+        loop {
+            let folder = dest.join(&name);
+            match fs::create_dir(&folder) {
+                Ok(()) => return Ok((folder, name)),
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                    let place = paths::show(&folder);
+                    if !self.layout_files(id, &place)?.is_empty()
+                        || (n == 2 && self.claim(layout, id, &folder, base)?)
+                    {
+                        return Ok((folder, name));
+                    }
+                    name = format!("{base} {n}");
+                    n += 1;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+    /// Hasta la 0.99 no se apuntaba de qué layout era cada carpeta. Se da por suya si todos sus JPEG los exportó la app,
+    /// llevan alguna de sus fotos, y ningún otro layout se llama igual ni la ha usado.
+    fn claim(&self, layout: &Layout, id: &Value, folder: &Path, base: &str) -> Result<bool> {
+        let db = self.db();
+        let place = paths::show(folder);
+        let used = "SELECT EXISTS (SELECT 1 FROM layout_files WHERE folder = ?)";
+        if db.query_row(used, [&place], |r| r.get(0))? {
+            return Ok(false);
+        }
+        let mut others = db.prepare("SELECT name FROM layouts WHERE id <> ?")?;
+        for other in others.query_map([id.as_i64()], |r| r.get::<_, String>(0))? {
+            if file_name(&other?) == base {
+                return Ok(false);
+            }
+        }
+        let (mut names, mut shared) = (Vec::new(), false);
+        for f in fs::read_dir(folder)? {
+            let path = f?.path();
+            let known = "SELECT id FROM exports WHERE file = ?";
+            let export: Option<i64> = db
+                .query_row(known, [paths::show(&path)], |r| r.get(0))
+                .optional()?;
+            let Some(export) = export else {
+                return Ok(false);
+            };
+            let mut photos = db.prepare("SELECT photo FROM export_photos WHERE export = ?")?;
+            for photo in photos.query_map([export], |r| r.get::<_, String>(0))? {
+                let photo = photo?;
+                shared |= (0..layout.pages).any(|p| layout.photos_on(p).any(|own| own == photo));
+            }
+            names.extend(path.file_name().map(|n| n.to_string_lossy().into_owned()));
+        }
+        if !shared {
+            return Ok(false);
+        }
+        for name in names {
+            db.execute(
+                "INSERT INTO layout_files VALUES (?, ?, ?)",
+                params![id.as_i64(), place, name],
+            )?;
+        }
+        Ok(true)
     }
 }
 
-/// Crea una carpeta con ese nombre o, si ya existe, con 2, 3… detrás.
-fn new_folder(dest: &Path, base: &str) -> Result<(PathBuf, String)> {
-    let (mut name, mut n) = (base.to_owned(), 2);
-    loop {
-        let folder = dest.join(&name);
-        match fs::create_dir(&folder) {
-            Ok(()) => return Ok((folder, name)),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                name = format!("{base} {n}");
-                n += 1;
-            }
-            Err(e) => return Err(e.into()),
-        }
-    }
-}
 /// El nombre que se ha escrito, sin espacios de más.
 pub(super) fn title(b: &Value) -> Result<String> {
     let words: Vec<&str> = b["name"]
