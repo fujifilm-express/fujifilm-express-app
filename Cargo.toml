@@ -6,12 +6,15 @@ default-members = ["crates/engine"]
 
 [workspace.package]
 # Único sitio donde vive la versión: la usan el ejecutable, el instalador y la release.
-version = "0.96.0"
+version = "0.97.0"
 edition = "2024"
 rust-version = "1.92"
 publish = false
 
 [workspace.dependencies]
+# Leer y revelar los RAF. No está en crates.io.
+craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "ef61dfcc77558e2c2caea9664c19b35c31a54456", default-features = false, features = ["raf"] }
+craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "ef61dfcc77558e2c2caea9664c19b35c31a54456" }
 fuji-engine = { path = "crates/engine" }
 
 ab_glyph_rasterizer = "0.1"

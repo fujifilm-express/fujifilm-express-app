@@ -13,6 +13,7 @@ use crate::{
     collection,
     error::{Error, Result, err},
     paths,
+    raw::{self, Negative},
     rgb::Rgb,
     segment::Look,
     update,
@@ -30,6 +31,8 @@ use std::{
 
 /// Una foto y lo que la red de objetos ha visto en ella.
 type Seen = Arc<(Rgb, Look)>;
+/// Un RAF leído y cómo lo imprime la cámara.
+type Ready = Arc<(Negative, raw::Look)>;
 
 fn photo_id(stem: &str) -> String {
     sha(stem, 20)
@@ -58,6 +61,8 @@ pub struct Library {
     pub scan: Mutex<Scan>,
     /// Lo visto en la última foto en la que se señalan objetos.
     seen: Mutex<Option<(String, Seen)>>,
+    /// El último RAF leído para la pantalla. Mientras se lee uno, los demás esperan: entero ocupa mucha memoria.
+    negative: Mutex<Option<(String, Ready)>>,
     rendering: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
@@ -87,6 +92,7 @@ impl Library {
             told: Mutex::default(),
             scan: Mutex::default(),
             seen: Mutex::default(),
+            negative: Mutex::default(),
             rendering: Mutex::default(),
         };
         lib.set_setting("app", update::CURRENT)?;

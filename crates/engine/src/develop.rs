@@ -140,8 +140,11 @@ pub fn clean(input: &Value) -> Result<Option<Edit>> {
     if turns != 0 {
         out.insert("turns".into(), json!(turns));
     }
-    if input.get("flip") == Some(&Value::Bool(true)) {
-        out.insert("flip".into(), json!(true));
+    // `raw`: se parte del RAF y no del JPEG de la cámara.
+    for k in ["flip", "raw"] {
+        if input.get(k) == Some(&Value::Bool(true)) {
+            out.insert(k.into(), json!(true));
+        }
     }
     if let Some(c) = input.get("crop").filter(|c| !c.is_null()) {
         let at = |k: &str| {
@@ -406,20 +409,19 @@ pub fn selection(jpeg: &[u8], what: &str) -> Result<segment::Map> {
 }
 /// Revela el JPEG de la cámara con un retoque, reducido a `max_side` de lado largo.
 pub fn develop(jpeg: &[u8], edit: Option<&Edit>, max_side: usize) -> Result<Rgb> {
-    develop_with(jpeg, edit, max_side, masks::Maps::new(), None)
+    let photo = (Rgb::from_jpeg(jpeg)?, exif::orientation(jpeg));
+    develop_with(photo, edit, max_side, masks::Maps::new(), None)
 }
-/// Como `develop`, con lo que ya se haya buscado en la foto y el JPEG de la segunda si lleva doble exposición.
+/// Como `develop`, desde la foto ya leída y su orientación, con lo que ya se haya buscado en la foto y el JPEG de la segunda si lleva doble exposición.
 /// Lo que falte en `maps` se busca ahora.
 pub fn develop_with(
-    jpeg: &[u8],
+    (img, o): (Rgb, u8),
     edit: Option<&Edit>,
     max_side: usize,
     mut maps: masks::Maps,
     second: Option<&[u8]>,
 ) -> Result<Rgb> {
-    let img = Rgb::from_jpeg(jpeg)?;
     let (w, h) = (img.w, img.h);
-    let o = exif::orientation(jpeg);
     let none = Edit::new();
     let e = edit.unwrap_or(&none);
     for what in masks::wanted(e) {

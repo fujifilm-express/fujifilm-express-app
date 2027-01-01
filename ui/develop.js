@@ -60,6 +60,7 @@ export function cleanEdit(input) {
   if (!Number.isInteger(turns)) throw new Error(tr('Retoque no válido'));
   if (((turns % 4) + 4) % 4) out.turns = ((turns % 4) + 4) % 4;
   if (input?.flip === true) out.flip = true;
+  if (input?.raw === true) out.raw = true; // se parte del RAF y no del JPEG de la cámara
   if (input?.crop) {
     const c = ['x', 'y', 'w', 'h'].map((k) => input.crop[k]);
     if (c.some((v) => typeof v !== 'number' || !Number.isFinite(v))) throw new Error(tr('Recorte no válido'));
@@ -99,7 +100,7 @@ export function fade(look, part) {
 }
 export function restyle(edit, look) {
   const { masks: found = [], ...tone } = portable(look), masks = [...found, ...(edit?.masks ?? []).filter((m) => !travels(m))];
-  return structuredClone({ ...geometryOnly(edit), ...tone, ...(masks.length && { masks }) });
+  return structuredClone({ ...geometryOnly(edit), ...(look?.raw && { raw: true }), ...tone, ...(masks.length && { masks }) });
 }
 /** El encuadre, las manchas tapadas y la doble exposición: la foto sin luz, color ni máscaras. */
 export const geometryOnly = (edit) => Object.fromEntries(Object.entries(edit ?? {}).filter(([k]) => !TONE.includes(k) && k !== 'masks'));
