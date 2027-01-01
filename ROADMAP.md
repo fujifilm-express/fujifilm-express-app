@@ -31,6 +31,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 25 | **Doble exposición más rápida** | La segunda foto se elige entre las que estás retocando o, en la Biblioteca, por día, puntuación y álbum |
 | 26 | **Calendario más vistoso** | Días más grandes, años a un clic y, al pasar el ratón por un día, sus fotos |
 | 27 | **Linux y Mac** | La misma app en Linux y, en pruebas, en Mac. También la cámara por cable, en pruebas |
+| 28 | **Layouts en un paso** | Cada layout sale en su propia carpeta, con más calidad. En el móvil, todas las páginas se descargan de una vez |
 
 ## Linux y Mac, más adelante
 

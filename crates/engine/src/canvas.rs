@@ -1,11 +1,15 @@
 //! Lienzos para redes: coloca de una a cuatro fotos en un tamaño fijo, con marco y fondo.
 //! `ui/canvas.js` hace la misma cuenta para la vista previa; `canvas.json` y `cells.json`, en `ui/tests/fixtures`, las comparan.
 use crate::{
+    detail,
     error::{Error, Result, err},
     maths::js_round,
     rgb::{DPI, Rgb},
 };
 use serde_json::Value;
+
+/// Calidad del JPEG de lienzos y layouts. Las redes vuelven a comprimirlo: cuanto más limpio llegue, menos se nota.
+pub const QUALITY: u8 = 98;
 
 pub type Rect = (usize, usize, usize, usize);
 type Cell = (usize, usize, usize, usize);
@@ -58,6 +62,15 @@ pub struct Canvas {
     /// Separación entre fotos, en tanto por ciento del lado corto.
     gap: f64,
     layout: &'static (&'static str, usize, usize, &'static [Cell]),
+}
+
+/// La parte de la foto que se ve en su hueco, al tamaño final. Reducirla la ablanda: se afina como al exportar una foto sola.
+pub fn fitted(photo: &Rgb, from: Rect, (w, h): (usize, usize)) -> Result<Rgb> {
+    let mut out = photo.part(from).resized(w, h)?;
+    if w < from.2 {
+        detail::crisp(&mut out);
+    }
+    Ok(out)
 }
 
 impl Canvas {
@@ -180,7 +193,7 @@ impl Canvas {
     }
     pub fn paste(&self, out: &mut Rgb, photo: &Rgb, hole: Rect, at: (f64, f64)) -> Result<()> {
         let (from, to) = self.place(photo.w, photo.h, hole, at);
-        let photo = photo.part(from).resized(to.2, to.3)?;
+        let photo = fitted(photo, from, (to.2, to.3))?;
         for (y, row) in photo.px.chunks_exact(to.2 * 3).enumerate() {
             let i = ((to.1 + y) * out.w + to.0) * 3;
             out.px[i..i + row.len()].copy_from_slice(row);

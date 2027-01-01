@@ -188,12 +188,12 @@ fn every_page_is_exported_without_overwriting() {
         "/api/layouts",
         json!({ "name": "Playa: 1/2", "doc": doc(2, items) }),
     );
-    let go = |page: usize, dest: &std::path::Path, stem: &Value| {
+    let go = |page: usize, dest: &std::path::Path, folder: &Value| {
         call(
             &app,
             "POST",
             "/api/export-layout",
-            json!({ "id": saved["id"], "page": page, "dest": dest, "root": root, "stem": stem }),
+            json!({ "id": saved["id"], "page": page, "dest": dest, "root": root, "folder": folder }),
         )
     };
     let (status, first) = go(0, &out, &Value::Null);
@@ -202,12 +202,20 @@ fn every_page_is_exported_without_overwriting() {
         (200, &json!("Playa- 1-2_01.jpg")),
         "{first}"
     );
-    assert_eq!(go(1, &out, &first["stem"]).1["name"], "Playa- 1-2_02.jpg");
+    assert_eq!(go(1, &out, &first["folder"]).1["name"], "Playa- 1-2_02.jpg");
     // Otra tanda no se mezcla con la anterior.
     let (_, second) = go(0, &out, &Value::Null);
     assert_eq!(second["name"], "Playa- 1-2 2_01.jpg");
+    let inside = |folder: &str| fs::read_dir(out.join(folder)).unwrap().count();
+    assert_eq!((inside("Playa- 1-2"), inside("Playa- 1-2 2")), (2, 1));
+    assert_eq!(
+        fs::read_dir(&out).unwrap().count(),
+        2,
+        "cada tanda, en su carpeta"
+    );
+    assert!(first["path"].as_str().unwrap().ends_with("Playa- 1-2"));
     let img = develop::develop(
-        &fs::read(out.join("Playa- 1-2_02.jpg")).unwrap(),
+        &fs::read(out.join("Playa- 1-2/Playa- 1-2_02.jpg")).unwrap(),
         None,
         9999,
     )
