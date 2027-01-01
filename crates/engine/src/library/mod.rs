@@ -69,8 +69,10 @@ pub struct Library {
     pub scan: Mutex<Scan>,
     /// Lo visto en la última foto en la que se señalan objetos.
     seen: Mutex<Option<(String, Seen)>>,
-    /// El último RAF leído para la pantalla. Mientras se lee uno, los demás esperan: entero ocupa mucha memoria.
-    negative: Mutex<Option<(String, Ready)>>,
+    /// Los últimos RAF leídos para la pantalla, el más reciente al final: el que se retoca, el anterior y el siguiente.
+    negatives: Mutex<Vec<(String, Ready)>>,
+    /// Mientras se lee uno, los demás esperan: entero ocupa mucha memoria. Los ya leídos se usan sin esperar.
+    reading: Mutex<()>,
     rendering: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
@@ -100,7 +102,8 @@ impl Library {
             told: Mutex::default(),
             scan: Mutex::default(),
             seen: Mutex::default(),
-            negative: Mutex::default(),
+            negatives: Mutex::default(),
+            reading: Mutex::default(),
             rendering: Mutex::default(),
         };
         lib.set_setting("app", update::CURRENT)?;

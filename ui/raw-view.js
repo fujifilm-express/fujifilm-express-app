@@ -9,6 +9,7 @@ export const LIGHT = ['exposure', 'highlights', 'shadows', 'temperature', 'tint'
 export const FINE = ['sharpen', 'denoise'];
 /** Lo demás de toda la foto que cambia sus tonos. */
 const SHADES = ['contrast', 'whites', 'blacks', 'curve', 'saturation', 'vibrance', 'mix'];
+const QUIET = 700; // ms sin pedir nada antes de preparar la foto siguiente: así no frena lo que se está moviendo
 const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const only = (o, keys = LIGHT) => Object.fromEntries(keys.filter((k) => o?.[k]).map((k) => [k, o[k]]));
 const lit = (m) => !m.off && Object.keys(only(m.tone)).length > 0;
@@ -57,17 +58,24 @@ export async function unpack(buffer) {
 
 /** `ready(img, tones)`: ha llegado una foto con otra luz. `choose(sí)`: se ha pulsado RAW o JPEG. `failed`: no se ha podido revelar. `say`: lo que se cuenta al usuario. */
 export function setupRaw({ ready, choose, failed: gaveUp, say }) {
-  let last = {}, id = null, asked = null, here = null, failed = null, flying = false, turn = 0;
+  let last = {}, id = null, ahead = null, waiting, asked = null, here = null, failed = null, flying = false, turn = 0;
   const buttons = [$('r-from-jpeg'), $('r-from-raw')];
   buttons.forEach((b, i) => { b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') choose(!!i); }; });
+  const post = (photo, body) => fetch(`/raw?${new URLSearchParams({ id: photo })}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  /** Prepara la foto siguiente, una vez, cuando la de ahora se deja quieta. Si falla no se dice: se dirá al llegar a ella. */
+  function soon() {
+    clearTimeout(waiting);
+    waiting = setTimeout(() => { const next = ahead?.(); ahead = null; if (next) post(next, '{"ahead":true}').catch(() => {}); }, QUIET);
+  }
   /** Pide la última luz que se quiera. Mientras llega una no se piden más: las de en medio no se van a ver. */
   async function fetchIt() {
-    if (flying || asked === null || asked === here) return;
+    if (flying) return;
+    if (asked === null || asked === here) { if (here !== null) soon(); return; }
     const mine = turn, light = asked;
     flying = true;
     try {
       if (here === null) say(tr('Revelando el RAW…'));
-      const r = await fetch(`/raw?${new URLSearchParams({ id })}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: `{"light":${light}}` });
+      const r = await post(id, `{"light":${light}}`);
       if (!r.ok) throw new Error(localized(await r.json()).error);
       const { img, tones } = await unpack(await r.arrayBuffer());
       if (mine !== turn) return;
@@ -82,12 +90,13 @@ export function setupRaw({ ready, choose, failed: gaveUp, say }) {
     } finally { flying = false; fetchIt(); }
   }
   return {
-    /** Otra foto. `has`: si tiene RAF. */
-    begin(photo, has) { turn++; id = photo; last = {}; asked = here = null; $('r-source').classList.toggle('none', !has); },
+    /** Otra foto. `has`: si tiene RAF. `then()`: la que viene después, si también va a partir del suyo. */
+    begin(photo, has, then) { turn++; clearTimeout(waiting); id = photo; ahead = then ?? null; last = {}; asked = here = null; $('r-source').classList.toggle('none', !has); },
     /** Lo que necesita el retoque que se ve. Vale llamarlo en cada dibujo. */
     want(edit) {
       const light = edit.raw ? lightOf(edit) : null;
       if (light === asked || (light !== null && failed === `${turn} ${light}`)) return;
+      clearTimeout(waiting);
       asked = light;
       if (light === null) here = null;
       fetchIt();

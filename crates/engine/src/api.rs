@@ -335,7 +335,13 @@ impl App {
                 Response::data("application/octet-stream", "no-store", map)
             }
             "/raw" => {
-                let print = self.lib.raw_base(&ask("id"), &b["light"])?;
+                // Con `ahead` solo se prepara: no hay nada que enseñar todavía.
+                let print = if b["ahead"] == true {
+                    self.lib.raw_ahead(&ask("id"))?;
+                    Vec::new()
+                } else {
+                    self.lib.raw_base(&ask("id"), &b["light"])?
+                };
                 Response::data("application/octet-stream", "no-store", print)
             }
             "/darkroom" => Response::jpeg("no-store", self.darkroom.shown().to_vec()),

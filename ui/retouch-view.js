@@ -483,9 +483,10 @@ export async function openRetouch({ id, name, url, look = [], current, blank = {
   settled = JSON.stringify(edit); past = []; next = [];
   view = null; second.begin(id, around?.near);
   base = shape = null; copies = camera = []; clearTimeout(idle);
-  hasRaw = raf; negative.begin(id, raf);
+  hasRaw = raf; negative.begin(id, raf, around?.ahead);
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
+  $('r-save').disabled = true;
   $('r-status').textContent = tr('Cargando…');
   $('r-wait').style.backgroundImage = look.map((u) => `url("${u}")`).join();
   $('retouch').classList.add('fresh');
