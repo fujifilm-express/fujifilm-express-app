@@ -13,6 +13,7 @@ Una capa no puede depender de otra superior.
 | `ui` | Interfaz del ordenador y del móvil: HTML, CSS y JavaScript sin dependencias ni compilación |
 | `assets/app-icon` | Icono y logotipo |
 | `assets/models` | Modelos que buscan el sujeto y el cielo, con su origen y licencia |
+| `assets/sensor` | Pesos para reconstruir el sensor X-Trans y cómo se calibran |
 | `packaging` | Un `package` por sistema: instalador de Windows (NSIS), `.deb`, `.rpm` y `.tar.gz` de Linux y `.dmg` de macOS |
 
 La ventana pide todo por el protocolo `fuji://`, sin abrir puertos. Lo único que escucha en la red es `mobile.rs`, apagado al arrancar.

@@ -1,17 +1,22 @@
 //! Revelado del RAF. Lo lee, aprende del JPEG de la cámara cómo es su color y lo imprime con la luz que se pida,
 //! en lineal: lo que en el JPEG ya está quemado o empastado aquí todavía tiene detalle.
 use crate::{
-    burnt, detail,
+    burnt,
     develop::{self, Edit, get},
     error::{Error, Result, err},
     masks::Maps,
     maths::{js_round, smooth},
+    raw_detail,
     raw_layers::{self, Layers, Plain},
     rgb::Rgb,
     segment::Map,
     util::lock,
+    xtrans,
 };
-use craft_develop::sensor::{RawDevelopExt, demosaic::Method};
+use craft_develop::{
+    raster::Rgb32f,
+    sensor::{Method, RawDevelopExt, RawImage, clip_mask},
+};
 use rayon::prelude::*;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -109,101 +114,10 @@ impl Linear {
         let fit = |n: usize| js_round(n as f64 * k) as usize;
         self.reduced(fit(self.w), fit(self.h))
     }
-    /// Quita los flecos de color que deja el sensor en los bordes muy finos y el ruido de color de los ISO altos:
-    /// el color se alisa, la luz no.
-    fn without_fringes(&mut self) {
-        let (w, h) = (self.w, self.h);
-        let diff: Vec<[f32; 2]> = self
-            .px
-            .par_iter()
-            .map(|p| [p[0] - p[1], p[2] - p[1]])
-            .collect();
-        // Lo más común de alrededor, mirando un punto sí y otro no, y después una media corta.
-        let common = around(&diff, w, h, 2, |v| {
-            *v.select_nth_unstable_by(4, f32::total_cmp).1
-        });
-        // Cuánto baila el color de un punto a otro, para la luz que tiene: es el ruido de esta foto.
-        let mut shaky: Vec<f32> = (0..w * h)
-            .step_by(997)
-            .map(|i| (diff[i][0] - common[i][0]).abs() / noise(self.px[i], 1.))
-            .collect();
-        let half = shaky.len() / 2;
-        let shaky = *shaky.select_nth_unstable_by(half, f32::total_cmp).1;
-        drop(diff);
-        let mut soft = around(&common, w, h, 1, |v| v.iter().sum::<f32>() / 9.);
-        drop(common);
-        for step in [3, 6, 12, 24] {
-            soft = alike(&soft, &self.px, w, h, step, shaky);
-        }
-        self.px.par_iter_mut().zip(soft).for_each(|(p, [r, b])| {
-            // La misma luz que tenía, repartida con el color de alrededor.
-            let g = luma(*p) - 0.25 * r - 0.25 * b;
-            *p = [(g + r).max(0.), g.max(0.), (g + b).max(0.)];
-        });
-    }
-}
-/// Lo que se puede mover el color por el ruido en un punto: más cuanta más luz, pero menos en proporción.
-fn noise(p: Px, shaky: f32) -> f32 {
-    shaky * (luma(p).max(0.) + 0.002).sqrt()
-}
-/// Media de los puntos de alrededor, separados `step`, que tienen el mismo color salvo por el ruido.
-fn alike(
-    src: &[[f32; 2]],
-    px: &[Px],
-    w: usize,
-    h: usize,
-    step: usize,
-    shaky: f32,
-) -> Vec<[f32; 2]> {
-    let mut out = vec![[0.; 2]; src.len()];
-    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        let near = |v: usize, n: usize| [v.saturating_sub(step), v, (v + step).min(n - 1)];
-        let ys = near(y, h);
-        for (x, o) in row.iter_mut().enumerate() {
-            let own = src[y * w + x];
-            let far = 1. / noise(px[y * w + x], shaky).powi(2).max(1e-12);
-            let mut sum = [0f32; 3];
-            for y in ys {
-                for x in near(x, w) {
-                    let v = src[y * w + x];
-                    let away = ((v[0] - own[0]).powi(2) + (v[1] - own[1]).powi(2)) * far;
-                    let weight = 1. / (1. + away * away);
-                    sum[0] += v[0] * weight;
-                    sum[1] += v[1] * weight;
-                    sum[2] += weight;
-                }
-            }
-            *o = [sum[0] / sum[2], sum[1] / sum[2]];
-        }
-    });
-    out
-}
-/// Resume los nueve puntos que rodean a cada uno, separados `step`.
-fn around(
-    src: &[[f32; 2]],
-    w: usize,
-    h: usize,
-    step: usize,
-    sum: impl Fn(&mut [f32; 9]) -> f32 + Sync,
-) -> Vec<[f32; 2]> {
-    let mut out = vec![[0.; 2]; src.len()];
-    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        let near = |v: usize, n: usize| [v.saturating_sub(step), v, (v + step).min(n - 1)];
-        let ys = near(y, h);
-        for (x, o) in row.iter_mut().enumerate() {
-            let xs = near(x, w);
-            *o = std::array::from_fn(|c| {
-                sum(&mut std::array::from_fn(|i| {
-                    src[ys[i / 3] * w + xs[i % 3]][c]
-                }))
-            });
-        }
-    });
-    out
 }
 
 /// Luz de un punto en el color del sensor.
-fn luma(p: Px) -> f32 {
+pub(crate) fn luma(p: Px) -> f32 {
     0.25 * p[0] + 0.5 * p[1] + 0.25 * p[2]
 }
 fn to_linear(v: f32) -> f32 {
@@ -421,12 +335,29 @@ impl Curve {
     }
 }
 
+/// Los colores del sensor a tamaño completo, con la corrección de la lente, y si se saben, dónde llega lo quemado y el
+/// ruido de la foto.
+fn develop(raw: &RawImage, white: Px) -> craft_raw::Result<(Rgb32f, Option<Vec<u8>>, Option<f32>)> {
+    let sensor = raw.normalized()?;
+    let Some((img, noise)) = xtrans::rebuild(&sensor, white, CLIP) else {
+        drop(sensor);
+        let (img, mask) = raw.develop_balanced_masked(Method::Ahd, white, CLIP)?;
+        return Ok((img, mask, None));
+    };
+    let mask = if raw.opcodes.list3.is_empty() {
+        let crop = raw.develop_crop(sensor.width, sensor.height);
+        clip_mask(&sensor, crop, Method::Ahd, CLIP)
+    } else {
+        None
+    };
+    drop(sensor);
+    Ok((raw.finish_demosaiced(img), mask, Some(noise)))
+}
+
 /// El RAF ya leído, a un tamaño.
 pub struct Negative {
     img: Linear,
     small: Linear,
-    /// Está a su tamaño, sin reducir.
-    whole: bool,
     /// La última sin la luz de las capas y su retoque: al mover una capa no cambia.
     plain: Mutex<Option<(Edit, Arc<Plain>)>>,
 }
@@ -448,14 +379,12 @@ impl Negative {
             None
         };
         let full = quick.is_none();
-        let mut dev = match quick {
-            Some(img) => img,
+        let (mut dev, noise) = match quick {
+            Some(img) => (img, None),
             None => {
-                let (mut img, burnt) = raw
-                    .develop_balanced_masked(Method::Ahd, white, CLIP)
-                    .map_err(|_| Error::new("No puedo revelar el RAF de esta foto"))?;
+                let (mut img, burnt, noise) = develop(&raw, white).map_err(bad)?;
                 burnt::rebuild(&mut img, white, CLIP, burnt.as_deref());
-                img
+                (img, noise)
             }
         };
         drop(raw);
@@ -465,23 +394,32 @@ impl Negative {
             }
         });
         let mut img = Linear {
-            w: dev.width as usize,
-            h: dev.height as usize,
+            w: dev.width,
+            h: dev.height,
             px: dev.data,
         };
         if full {
-            img.without_fringes();
+            let noise = noise.unwrap_or(0.005);
+            if img.w.max(img.h) > side {
+                // Al reducirla ya se ve nítida y con menos ruido: solo hay que limpiar el color.
+                img = img.within(side);
+                raw_detail::clean(&mut img.px, img.w, img.h, noise * 0.6);
+            } else {
+                raw_detail::refine(&mut img.px, img.w, img.h, noise);
+            }
         }
         Ok(Self::new(img, side))
     }
     fn new(img: Linear, side: usize) -> Self {
         let small = img.within(SMALL);
-        let whole = img.w.max(img.h) <= side;
-        let img = if whole { img } else { img.within(side) };
+        let img = if img.w.max(img.h) <= side {
+            img
+        } else {
+            img.within(side)
+        };
         Self {
             img,
             small,
-            whole,
             plain: Mutex::default(),
         }
     }
@@ -514,7 +452,6 @@ impl Negative {
         Self {
             img: self.img.oriented(o),
             small: self.small.oriented(o),
-            whole: self.whole,
             plain: Mutex::default(),
         }
     }
@@ -550,7 +487,7 @@ impl Negative {
         let gains = gains(e);
         let light = Zone::new(&self.small, look, e, zoned);
         let (w, h) = (self.img.w, self.img.h);
-        let mut out = Rgb::build(w, h, |x, y| {
+        Rgb::build(w, h, |x, y| {
             let p = self.img.px[y * w + x];
             let p: Px = std::array::from_fn(|c| p[c] * gains[c]);
             let zone = light.at((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32, p);
@@ -562,12 +499,7 @@ impl Negative {
             };
             look.color(std::array::from_fn(|c| p[c] * k[c]))
                 .map(|v| (v * 255. + 0.5) as u8)
-        });
-        // El sensor sale algo blando; reducida, ya se ve nítida.
-        if self.whole {
-            detail::crisp(&mut out);
-        }
-        out
+        })
     }
 }
 /// Exposición, temperatura y matiz, como multiplicadores del sensor. La fuerza es la misma que sobre el JPEG.
