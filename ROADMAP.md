@@ -41,6 +41,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 35 | **RAW a ISO alto** | Lo más oscuro sale sin motas sueltas, y el grano ya no se confunde con detalle |
 | 36 | **RAW más rápido** | Las fotos se abren y se exportan antes, y Nitidez y Ruido siguen mejor a la mano |
 | 37 | **Pasar de foto en RAW** | La siguiente se prepara mientras se retoca: se llega a ella sin esperar |
+| 38 | **El RAW, recto hasta las esquinas** | La deformación de la lente se corrige como en el JPEG de la cámara (comprobado en la X-T4) |
 
 ## Linux y Mac, más adelante
 

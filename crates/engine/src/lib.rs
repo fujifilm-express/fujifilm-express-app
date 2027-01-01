@@ -17,6 +17,7 @@ mod focus;
 mod heal;
 pub mod importer;
 pub mod layout;
+mod lens;
 pub mod library;
 mod masks;
 mod maths;

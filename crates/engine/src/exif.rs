@@ -131,7 +131,7 @@ impl<'a> Tiff<'a> {
             let size = match kind {
                 1 | 2 | 6 | 7 => 1,
                 3 | 8 => 2,
-                4 | 9 | 11 => 4,
+                4 | 9 | 11 | 13 => 4,
                 5 | 10 | 12 => 8,
                 _ => continue,
             };
@@ -169,7 +169,7 @@ impl<'a> Tiff<'a> {
             6 => self.d.get(e.data + i).map(|&v| v as i8 as i64),
             3 => self.u16(e.data + i * 2).map(|v| v as i64),
             8 => self.u16(e.data + i * 2).map(|v| v as i16 as i64),
-            4 => self.u32(e.data + i * 4).map(|v| v as i64),
+            4 | 13 => self.u32(e.data + i * 4).map(|v| v as i64),
             9 => self.u32(e.data + i * 4).map(|v| v as i32 as i64),
             _ => None,
         }
@@ -179,8 +179,12 @@ impl<'a> Tiff<'a> {
         let s = String::from_utf8_lossy(b.split(|&c| c == 0).next()?).into_owned();
         (e.kind == 2 && !s.is_empty()).then_some(s)
     }
-    fn ratio(&self, e: &Entry) -> Option<f64> {
-        let (a, b) = (self.u32(e.data)?, self.u32(e.data + 4)?);
+    pub fn ratio(&self, e: &Entry, i: usize) -> Option<f64> {
+        if i >= e.count {
+            return None;
+        }
+        let at = e.data + i * 8;
+        let (a, b) = (self.u32(at)?, self.u32(at + 4)?);
         match e.kind {
             _ if b == 0 => None,
             5 => Some(f64::from(a) / f64::from(b)),
@@ -251,14 +255,14 @@ pub fn parse(jpeg: &[u8]) -> Tags {
     out.taken = x.get(&0x9003).and_then(|e| t.text(e));
     out.lens = x.get(&0xa434).and_then(|e| t.text(e));
     out.iso = x.get(&0x8827).and_then(|e| t.int(e, 0));
-    out.shutter = x.get(&0x829a).and_then(|e| t.ratio(e)).map(shutter);
+    out.shutter = x.get(&0x829a).and_then(|e| t.ratio(e, 0)).map(shutter);
     out.aperture = x
         .get(&0x829d)
-        .and_then(|e| t.ratio(e))
+        .and_then(|e| t.ratio(e, 0))
         .map(|v| round(v, if v < 1. { 100. } else { 10. }));
     out.focal = x
         .get(&0x920a)
-        .and_then(|e| t.ratio(e))
+        .and_then(|e| t.ratio(e, 0))
         .map(|v| round(v, 10.));
     out.maker = x
         .get(&0x927c)
