@@ -14,6 +14,7 @@ pub mod editors;
 pub mod error;
 pub mod exif;
 mod focus;
+mod fringe;
 mod heal;
 pub mod importer;
 pub mod layout;

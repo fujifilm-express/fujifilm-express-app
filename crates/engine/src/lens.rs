@@ -10,32 +10,52 @@ use craft_raw::{Opcode, RawImage};
 /// Las cámaras en las que se ha medido. En las demás se queda la corrección de `craft-raw`.
 const MEASURED: [&str; 1] = ["X-T4"];
 const DISTORTION: u16 = 0xf00b;
+/// Lo que se separan el rojo y el azul del verde.
+pub(crate) const FRINGE: u16 = 0xf00f;
 /// Términos de la curva, en potencias pares del radio.
 const TERMS: usize = 4;
 
 /// Cuánto hay que corregir, en tanto por ciento, a cada distancia del centro.
-struct Table {
+pub(crate) struct Table {
     knots: Vec<f64>,
     values: Vec<f64>,
 }
+/// Las `N` tablas de una etiqueta del RAF, que comparten distancias: una escala, las distancias y los valores de cada una.
+pub(crate) fn tables<const N: usize>(raf: &[u8], tag: u16) -> Option<[Table; N]> {
+    let at = |i: usize| Some(u32::from_be_bytes(raf.get(i..i + 4)?.try_into().ok()?) as usize);
+    let t = Tiff::new(raf.get(at(100)?..)?)?;
+    let root = t.ifd(t.u32(4)? as usize);
+    let inner = t.int(root.get(&0xf000)?, 0)?;
+    let inner = t.ifd(usize::try_from(inner).ok()?);
+    let e = inner.get(&tag)?;
+    let n = e.count.checked_sub(1)? / (N + 1);
+    // Alguna repite la escala al final.
+    if !(3..=40).contains(&n) || e.count - 1 - n * (N + 1) > 1 {
+        return None;
+    }
+    let all: Vec<f64> = (1..=n * (N + 1)).map_while(|i| t.ratio(e, i)).collect();
+    let knots = all.get(..n)?;
+    let sets = (1..=N).map(|i| Table::new(knots.to_vec(), all.get(n * i..n * (i + 1))?.to_vec()));
+    sets.collect::<Option<Vec<_>>>()?.try_into().ok()
+}
 impl Table {
     fn read(raf: &[u8]) -> Option<Self> {
-        let at = |i: usize| Some(u32::from_be_bytes(raf.get(i..i + 4)?.try_into().ok()?) as usize);
-        let t = Tiff::new(raf.get(at(100)?..)?)?;
-        let root = t.ifd(t.u32(4)? as usize);
-        let inner = t.int(root.get(&0xf000)?, 0)?;
-        let inner = t.ifd(usize::try_from(inner).ok()?);
-        let e = inner.get(&DISTORTION)?;
-        // Una escala, las distancias y los valores.
-        let n = e.count.checked_sub(1)? / 2;
-        if !(3..=40).contains(&n) || e.count != 1 + 2 * n {
-            return None;
+        let [table] = tables(raf, DISTORTION)?;
+        Some(table)
+    }
+    pub(crate) fn values(&self) -> &[f64] {
+        &self.values
+    }
+    /// El valor a una distancia, sin que baje hacia el centro.
+    pub(crate) fn flat(&self, r: f64) -> f64 {
+        if r <= self.knots[0] {
+            self.values[0]
+        } else {
+            self.at(r)
         }
-        let all: Vec<f64> = (1..e.count).map_while(|i| t.ratio(e, i)).collect();
-        Self::new(all.get(..n)?.to_vec(), all.get(n..2 * n)?.to_vec())
     }
     /// Solo una tabla con sentido: distancias crecientes y una deformación posible.
-    fn new(knots: Vec<f64>, values: Vec<f64>) -> Option<Self> {
+    pub(crate) fn new(knots: Vec<f64>, values: Vec<f64>) -> Option<Self> {
         let rising = knots[0] > 0. && knots.windows(2).all(|k| k[0] < k[1]);
         let reach = knots.last().is_some_and(|k| (0.9..2.).contains(k));
         let possible = values.iter().all(|v| v.abs() < 30.) && values.iter().any(|v| *v != 0.);
@@ -63,14 +83,13 @@ impl Table {
     }
 }
 
+pub(crate) fn measured(raw: &RawImage) -> bool {
+    let model = raw.camera.model.as_deref();
+    model.is_some_and(|m| MEASURED.contains(&m.trim()))
+}
 /// Pone en un RAF ya leído la corrección de la lente tal como la hace la cámara.
 pub fn correct(raf: &[u8], raw: &mut RawImage) {
-    let measured = raw
-        .camera
-        .model
-        .as_deref()
-        .is_some_and(|m| MEASURED.contains(&m.trim()));
-    if !measured {
+    if !measured(raw) {
         return;
     }
     let (w, h) = (
