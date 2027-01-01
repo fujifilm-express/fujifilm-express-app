@@ -9,6 +9,8 @@ use craft_develop::{
 use rayon::prelude::*;
 use std::sync::OnceLock;
 
+use crate::maths::smooth;
+
 /// La rejilla: 0 rojo, 1 verde, 2 azul.
 const GRID: [[u8; 6]; 6] = [
     [1, 1, 2, 1, 1, 0],
@@ -80,8 +82,10 @@ fn weights(noise: f32) -> Vec<Weights> {
 
 /// Lo que hay alrededor de cada punto: cuánto cambia el verde en las cuatro direcciones y cuánta luz tiene.
 type Around = [f32; 5];
-/// Niveles de luz en los que se mide el ruido: en lo oscuro no es como en lo claro.
-const LEVELS: usize = 8;
+/// Niveles de luz en los que se mide el ruido: en lo oscuro no es como en lo claro, y cambia mucho más deprisa.
+const LEVELS: usize = 11;
+/// Los primeros, los de lo oscuro, son cuatro veces más estrechos.
+const DARK: usize = 4;
 
 struct Sensor<'a> {
     w: usize,
@@ -209,7 +213,12 @@ fn busy(a: Around) -> f32 {
     (a[0] + a[1] + a[2] + a[3]) / 4.
 }
 fn level(light: f32) -> usize {
-    ((light.max(0.) * LEVELS as f32) as usize).min(LEVELS - 1)
+    let wide = light.max(0.) * (LEVELS - DARK + 1) as f32;
+    if wide < 1. {
+        (wide * DARK as f32) as usize
+    } else {
+        (wide as usize + DARK - 1).min(LEVELS - 1)
+    }
 }
 /// Cuánto se puede mover lo liso solo por el ruido, y desde cuánto es seguro que hay detalle.
 const CALM: f32 = 1.5;
@@ -253,6 +262,12 @@ pub(crate) fn rebuild(raw: &Normalized, white: [f32; 3], clip: f32) -> Option<(R
     });
     let sensor = Sensor::new(&px, w, h, start);
     let noise = sensor.noise();
+    let usual = noise[level(0.5)];
+    // Con poco ruido no se toca nada: un punto suelto puede ser una estrella.
+    let force = smooth((usual as f64 - 0.005) / 0.004) as f32;
+    let calm = (force > 0.).then(|| steady(&px, w, h, start, &noise, force));
+    let px = calm.unwrap_or(px);
+    let sensor = Sensor::new(&px, w, h, start);
     let weights = noise.map(|n| weights(n * CLEAN));
     let mut out = Rgb32f::new(w, h);
     let strips = out.data.par_chunks_mut(w * STRIP).enumerate();
@@ -312,7 +327,54 @@ pub(crate) fn rebuild(raw: &Normalized, white: [f32; 3], clip: f32) -> Option<(R
             *o = std::array::from_fn(|c| unroot(v[c]) / gains[c]);
         }
     });
-    Some((out, noise[LEVELS / 2] * white[1].sqrt()))
+    Some((out, usual * white[1].sqrt()))
+}
+/// Las medidas sin las que se disparan por el ruido: ninguna se aleja de las de su color que hay alrededor más que la
+/// segunda más lejana, salvo lo que se mueve por el ruido. En lo más negro, un punto suelto acababa siendo una mota.
+fn steady(
+    px: &[f32],
+    w: usize,
+    h: usize,
+    start: (usize, usize),
+    noise: &[f32; LEVELS],
+    force: f32,
+) -> Vec<f32> {
+    // Para cada sitio de la rejilla, dónde están los de su color.
+    let color = |x: usize, y: usize| GRID[(y + start.1) % 6][(x + start.0) % 6];
+    let near: Vec<Vec<isize>> = (0..36)
+        .map(|i| {
+            let (x, y) = (i % 6, i / 6);
+            let all = (0..POINTS).filter(|p| {
+                let (dx, dy) = (p % SIDE, p / SIDE);
+                *p != POINTS / 2 && color(x + 6 + dx - REACH, y + 6 + dy - REACH) == color(x, y)
+            });
+            all.map(|p| {
+                let (dx, dy) = ((p % SIDE) as isize, (p / SIDE) as isize);
+                (dy - REACH as isize) * w as isize + dx - REACH as isize
+            })
+            .collect()
+        })
+        .collect();
+    let mut out = px.to_vec();
+    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        if y < REACH || y + REACH >= h {
+            return;
+        }
+        for (x, o) in row.iter_mut().enumerate().take(w - REACH).skip(REACH) {
+            let (mut high, mut low, mut sum) = ([f32::MIN; 2], [f32::MAX; 2], 0.);
+            let near = &near[y % 6 * 6 + x % 6];
+            for d in near {
+                let v = px[(y * w + x).wrapping_add_signed(*d)];
+                high = [high[0].max(v), high[1].max(high[0].min(v))];
+                low = [low[0].min(v), low[1].min(low[0].max(v))];
+                sum += v;
+            }
+            let room = noise[level(sum / near.len() as f32)] * 0.5;
+            let calm = o.min(high[1] + room).max(low[1] - room);
+            *o += (calm - *o) * force;
+        }
+    });
+    out
 }
 /// Los tres colores, en la raíz de la luz, con unos pesos.
 fn mix(near: &[f32; POINTS], set: &Weights) -> [f32; 3] {
@@ -472,6 +534,32 @@ mod tests {
         let before = spread((0..240 * 240).map(|i| noisy(i % 240, i / 240)[1]).collect());
         let after = spread(img.data.iter().map(|p| p[1]).collect());
         assert!(after < before * 0.7, "{after} {before}");
+    }
+    #[test]
+    fn stray_points_go_away_only_in_noisy_photos() {
+        let bright = |noise: f32| {
+            let scene = |x: usize, y: usize| {
+                let hash = (x * 7919 + y * 104_729 + x * y * 31) as u32;
+                let v = (hash.wrapping_mul(2_654_435_761) >> 8) as f32 / (1 << 24) as f32 - 0.5;
+                let more = if (x, y) == (120, 120) { 0.25 } else { 0. };
+                // Una línea fina tiene que quedarse.
+                let line = if x == 60 { 0.1 } else { 0. };
+                [unroot(0.3 + v * noise * 3.5 + more + line); 3]
+            };
+            let (img, _) = rebuild(&sensor(240, 240, scene), WHITE, 2.).unwrap();
+            let light = |x: usize, y: usize| root(img.data[y * 240 + x][1]) - 0.3;
+            let line = (80..160).map(|y| light(60, y)).sum::<f32>() / 80.;
+            (light(120, 120), line)
+        };
+        let (clean, noisy) = (bright(0.001), bright(0.015));
+        assert!(clean.0 > 0.08 && noisy.0 < 0.04, "{clean:?} {noisy:?}");
+        assert!(noisy.1 > clean.1 * 0.55, "{clean:?} {noisy:?}");
+    }
+    #[test]
+    fn dark_levels_are_narrower() {
+        let all: Vec<usize> = (0..=1000).map(|i| level(i as f32 / 1000.)).collect();
+        assert!(all.windows(2).all(|l| l[1] == l[0] || l[1] == l[0] + 1));
+        assert_eq!((all[0], all[1000], level(0.12)), (0, LEVELS - 1, DARK - 1));
     }
     #[test]
     fn burnt_points_stay_burnt() {
