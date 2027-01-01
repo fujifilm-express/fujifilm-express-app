@@ -166,6 +166,8 @@ pub struct Look {
     /// Luz del sensor que sale en gris medio.
     middle: f32,
 }
+/// Un color del sensor, repartido entre las casillas de la tabla que lo rodean, y cómo lo imprime la cámara.
+type Seen = ([(usize, f32); 8], Px);
 impl Look {
     fn color(&self, p: Px) -> Px {
         let mut out = [0.; 3];
@@ -180,7 +182,7 @@ impl Look {
     fn learn(raw: &[Px], jpeg: &[Px]) -> Self {
         let curve = Curve::learn(raw, jpeg);
         // Lo visto en la foto, y lo mismo con más y menos luz para los colores que no salen en ella.
-        let mut seen: Vec<([(usize, f32); 8], Px)> = raw
+        let mut seen: Vec<Seen> = raw
             .iter()
             .zip(jpeg)
             .map(|(r, j)| (corners(*r), *j))
@@ -201,22 +203,36 @@ impl Look {
             })
             .collect();
         let spread = raw.len() as f32 * 1e-5;
+        // Trozos siempre iguales y sumados en orden: el color no depende de cuántos núcleos haya.
+        let size = seen.len().div_ceil(16).max(1);
         for _ in 0..16 {
-            let mut sum = vec![[0f32; 4]; N * N * N];
-            for (n, (at, want)) in seen.iter().enumerate() {
-                let trust = if n < real { 1. } else { 0.02 };
-                let mut now = [0.; 3];
-                for (cell, weight) in at {
-                    for (v, t) in now.iter_mut().zip(table[*cell]) {
-                        *v += t * weight;
+            let part = |(i, seen): (usize, &[Seen])| {
+                let mut sum = vec![[0f32; 4]; N * N * N];
+                for (n, (at, want)) in seen.iter().enumerate() {
+                    let trust = if i * size + n < real { 1. } else { 0.02 };
+                    let mut now = [0.; 3];
+                    for (cell, weight) in at {
+                        for (v, t) in now.iter_mut().zip(table[*cell]) {
+                            *v += t * weight;
+                        }
+                    }
+                    for (cell, weight) in at {
+                        let s = &mut sum[*cell];
+                        for c in 0..3 {
+                            s[c] += weight * trust * (want[c] - now[c]);
+                        }
+                        s[3] += weight * trust;
                     }
                 }
-                for (cell, weight) in at {
-                    let s = &mut sum[*cell];
-                    for c in 0..3 {
-                        s[c] += weight * trust * (want[c] - now[c]);
+                sum
+            };
+            let parts: Vec<_> = seen.par_chunks(size).enumerate().map(part).collect();
+            let mut sum = vec![[0f32; 4]; N * N * N];
+            for part in &parts {
+                for (s, v) in sum.iter_mut().zip(part) {
+                    for c in 0..4 {
+                        s[c] += v[c];
                     }
-                    s[3] += weight * trust;
                 }
             }
             let fix = settle(&sum, spread);
@@ -445,6 +461,7 @@ impl Negative {
                 "El JPEG de esta foto tiene otro encuadre que su RAF, y de él sale el color",
             );
         }
+        let light: [f32; 256] = std::array::from_fn(|v| to_linear(v as f32 / 255.));
         let out = Linear {
             w: jpeg.w,
             h: jpeg.h,
@@ -453,7 +470,7 @@ impl Negative {
                 .as_chunks::<3>()
                 .0
                 .par_iter()
-                .map(|p| p.map(|v| to_linear(v as f32 / 255.)))
+                .map(|p| p.map(|v| light[usize::from(v)]))
                 .collect(),
         }
         .reduced(w, h);

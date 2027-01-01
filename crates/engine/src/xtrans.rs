@@ -7,7 +7,7 @@ use craft_develop::{
     sensor::{Cfa, Method, Normalized, demosaic},
 };
 use rayon::prelude::*;
-use std::sync::OnceLock;
+use std::{ops::Range, sync::OnceLock};
 
 use crate::maths::smooth;
 
@@ -31,13 +31,18 @@ const POINTS: usize = SIDE * SIDE;
 const FLOOR: f32 = 0.002;
 /// Filas que calcula de una vez cada núcleo.
 const STRIP: usize = 32;
+/// Ancho de los trozos en los que se busca lo quemado, y columnas de más que necesita cada uno.
+const PART: usize = 192;
+const ASIDE: usize = 12;
 /// Direcciones en las que se compara cada verde con el de al lado, y lo que se espera que cambie por la distancia.
 const WAYS: [(isize, usize, f32); 4] = [(1, 0, 1.), (1, 1, 1.3), (0, 1, 1.), (-1, 1, 1.3)];
 
 /// El ruido del ISO más alto.
 const MOST: f32 = 0.025;
 
-type Weights = [[f32; POINTS]; 3];
+/// Una fila de puntos de alrededor. Le sobra uno, que no cuenta: así se suman de ocho en ocho.
+type Line = [f32; SIDE + 1];
+type Weights = [[Line; SIDE]; 3];
 
 fn root(v: f32) -> f32 {
     let v = v + FLOOR;
@@ -71,9 +76,15 @@ fn weights(noise: f32) -> Vec<Weights> {
     (0..PLACES * KINDS)
         .map(|n| {
             std::array::from_fn(|c| {
-                std::array::from_fn(|p| {
-                    let at = i * size + (n * 3 + c) * POINTS + p;
-                    all[at] * (1. - t) + all[at + size] * t
+                std::array::from_fn(|y| {
+                    std::array::from_fn(|x| {
+                        let at = i * size + (n * 3 + c) * POINTS + y * SIDE + x;
+                        if x < SIDE {
+                            all[at] * (1. - t) + all[at + size] * t
+                        } else {
+                            0.
+                        }
+                    })
                 })
             })
         })
@@ -106,7 +117,13 @@ impl<'a> Sensor<'a> {
             green(x % 6, y) && green(x % 6 + dx, y + dy)
         };
         let rows = |of: &dyn Fn(usize, usize, usize) -> f32| -> Vec<[Vec<f32>; 5]> {
-            let row = |y| std::array::from_fn(|n| (0..w).map(|x| of(x, y, n)).collect());
+            let row = |y| {
+                std::array::from_fn(|n| {
+                    // Se repite cada seis puntos.
+                    let six: [f32; 6] = std::array::from_fn(|x| of(x, y, n));
+                    six.into_iter().cycle().take(w).collect()
+                })
+            };
             (0..6).map(row).collect()
         };
         let there = rows(&|x, y, n| {
@@ -129,7 +146,7 @@ impl<'a> Sensor<'a> {
         }
     }
     /// Lo que hay alrededor de cada punto de unas filas.
-    fn around(&self, rows: std::ops::Range<usize>) -> Vec<Around> {
+    fn around(&self, rows: Range<usize>) -> Vec<Around> {
         let (w, h) = (self.w, self.h);
         let first = rows.start.saturating_sub(REACH);
         let last = (rows.end + REACH).min(h);
@@ -278,20 +295,16 @@ pub(crate) fn rebuild(raw: &Normalized, white: [f32; 3], clip: f32) -> Option<(R
         let burnt = near_burnt(raw, clip, top, strip.len() / w);
         let simple = burnt
             .contains(&true)
-            .then(|| simple(raw, gains, top, strip.len() / w));
-        let mut near = [0f32; POINTS];
+            .then(|| simple_near(raw, gains, top, &burnt));
+        let mut edge = [[0f32; SIDE + 1]; SIDE];
         for (i, o) in strip.iter_mut().enumerate() {
             let (x, y) = (i % w, top + i / w);
             if let Some(simple) = simple.as_ref().filter(|_| burnt[i]) {
                 *o = simple[i];
                 continue;
             }
-            if x >= REACH && y >= REACH && x + REACH < w && y + REACH < h {
-                for (j, to) in near.as_chunks_mut::<SIDE>().0.iter_mut().enumerate() {
-                    let at = (y + j - REACH) * w + x - REACH;
-                    to.copy_from_slice(&px[at..at + SIDE]);
-                }
-            } else {
+            let inside = x >= REACH && y >= REACH && x + REACH + 1 < w && y + REACH < h;
+            if !inside {
                 // En el borde, el sensor sigue como en un espejo de seis en seis, para no cambiar de color.
                 let back = |v: usize, d: usize, n: usize| {
                     let v = v + d;
@@ -301,10 +314,16 @@ pub(crate) fn rebuild(raw: &Normalized, white: [f32; 3], clip: f32) -> Option<(R
                         v => v - REACH,
                     }
                 };
-                for (p, to) in near.iter_mut().enumerate() {
-                    *to = px[back(y, p / SIDE, h) * w + back(x, p % SIDE, w)];
+                for (j, line) in edge.iter_mut().enumerate() {
+                    for (i, to) in line[..SIDE].iter_mut().enumerate() {
+                        *to = px[back(y, j, h) * w + back(x, i, w)];
+                    }
                 }
             }
+            let near: [&Line; SIDE] = std::array::from_fn(|j| {
+                let line = inside.then(|| px[(y + j - REACH) * w + x - REACH..].first_chunk());
+                line.flatten().unwrap_or(&edge[j])
+            });
             let (gx, gy) = ((x + start.0) % 6, (y + start.1) % 6);
             let n = level(around[i][4]);
             let sets = &weights[n][(gy * 3 + gx % 3) * KINDS..][..KINDS];
@@ -329,6 +348,41 @@ pub(crate) fn rebuild(raw: &Normalized, white: [f32; 3], clip: f32) -> Option<(R
     });
     Some((out, usual * white[1].sqrt()))
 }
+/// Lo visto alrededor de ocho puntos: los dos más claros, los dos más oscuros y la suma.
+#[derive(Clone)]
+struct Seen {
+    high: [[f32; EIGHT]; 2],
+    low: [[f32; EIGHT]; 2],
+    sum: [f32; EIGHT],
+}
+const EIGHT: usize = 8;
+impl Seen {
+    const NONE: Self = Self {
+        high: [[f32::MIN; EIGHT]; 2],
+        low: [[f32::MAX; EIGHT]; 2],
+        sum: [0.; EIGHT],
+    };
+    fn add(&mut self, v: &[f32; EIGHT]) {
+        // Cada cuenta, con los ocho a la vez: juntas en un solo bucle van cinco veces más despacio.
+        let less = both(&self.high[0], v, least);
+        let more = both(&self.low[0], v, most);
+        self.high[1] = both(&self.high[1], &less, most);
+        self.low[1] = both(&self.low[1], &more, least);
+        self.high[0] = both(&self.high[0], v, most);
+        self.low[0] = both(&self.low[0], v, least);
+        self.sum = both(&self.sum, v, |a, b| a + b);
+    }
+}
+fn both(a: &[f32; EIGHT], b: &[f32; EIGHT], f: impl Fn(f32, f32) -> f32) -> [f32; EIGHT] {
+    std::array::from_fn(|i| f(a[i], b[i]))
+}
+/// Como `min` y `max`, pero sin mirar si son números: el ordenador los hace de varios en varios.
+fn least(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+fn most(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
 /// Las medidas sin las que se disparan por el ruido: ninguna se aleja de las de su color que hay alrededor más que la
 /// segunda más lejana, salvo lo que se mueve por el ruido. En lo más negro, un punto suelto acababa siendo una mota.
 fn steady(
@@ -339,76 +393,147 @@ fn steady(
     noise: &[f32; LEVELS],
     force: f32,
 ) -> Vec<f32> {
-    // Para cada sitio de la rejilla, dónde están los de su color.
     let color = |x: usize, y: usize| GRID[(y + start.1) % 6][(x + start.0) % 6];
-    let near: Vec<Vec<isize>> = (0..36)
+    // Para cada sitio de la rejilla, dónde están los de su color: la fila y la columna, contadas desde `REACH` antes.
+    let near: Vec<Vec<(usize, usize)>> = (0..36)
         .map(|i| {
             let (x, y) = (i % 6, i / 6);
-            let all = (0..POINTS).filter(|p| {
-                let (dx, dy) = (p % SIDE, p / SIDE);
-                *p != POINTS / 2 && color(x + 6 + dx - REACH, y + 6 + dy - REACH) == color(x, y)
-            });
-            all.map(|p| {
-                let (dx, dy) = ((p % SIDE) as isize, (p / SIDE) as isize);
-                (dy - REACH as isize) * w as isize + dx - REACH as isize
+            let all = (0..POINTS).map(|p| (p / SIDE, p % SIDE));
+            all.filter(|(dy, dx)| {
+                (*dy, *dx) != (REACH, REACH)
+                    && color(x + 6 + dx - REACH, y + 6 + dy - REACH) == color(x, y)
             })
             .collect()
         })
         .collect();
-    let mut out = px.to_vec();
-    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        if y < REACH || y + REACH >= h {
-            return;
-        }
-        for (x, o) in row.iter_mut().enumerate().take(w - REACH).skip(REACH) {
-            let (mut high, mut low, mut sum) = ([f32::MIN; 2], [f32::MAX; 2], 0.);
-            let near = &near[y % 6 * 6 + x % 6];
-            for d in near {
-                let v = px[(y * w + x).wrapping_add_signed(*d)];
-                high = [high[0].max(v), high[1].max(high[0].min(v))];
-                low = [low[0].min(v), low[1].min(low[0].max(v))];
-                sum += v;
+    let long = w.div_ceil(6);
+    let mut out = vec![0f32; px.len()];
+    let strips = out.par_chunks_mut(w * STRIP).zip(px.par_chunks(w * STRIP));
+    strips.enumerate().for_each(|(n, (strip, own))| {
+        strip.copy_from_slice(own);
+        let top = n * STRIP;
+        let first = top.saturating_sub(REACH);
+        let last = (top + strip.len() / w + REACH).min(h);
+        // Cada fila, con los de un mismo sitio de la rejilla seguidos: así se miran ocho a la vez.
+        let mut sorted = vec![0f32; (last - first) * 6 * long];
+        for (to, from) in sorted.chunks_mut(6 * long).zip(px[first * w..].chunks(w)) {
+            for (k, six) in from.chunks(6).enumerate() {
+                for (place, v) in six.iter().enumerate() {
+                    to[place * long + k] = *v;
+                }
             }
-            let room = noise[level(sum / near.len() as f32)] * 0.5;
-            let calm = o.min(high[1] + room).max(low[1] - room);
-            *o += (calm - *o) * force;
+        }
+        let mut seen = vec![Seen::NONE; long.div_ceil(EIGHT)];
+        for (j, row) in strip.chunks_mut(w).enumerate() {
+            let y = top + j;
+            if y < REACH || y + REACH >= h {
+                continue;
+            }
+            for place in 0..6 {
+                let near = &near[y % 6 * 6 + place];
+                let from = usize::from(place < REACH);
+                let to = (w - REACH - place).div_ceil(6);
+                seen.fill(Seen::NONE);
+                for (dy, dx) in near {
+                    // Seis más, para no contar hacia atrás.
+                    let at = place + 6 + dx - REACH;
+                    let line = (y + dy - REACH - first) * 6 * long + at % 6 * long;
+                    let src = &sorted[line + from + at / 6 - 1..line + to + at / 6 - 1];
+                    let (eights, rest) = src.as_chunks();
+                    for (seen, v) in seen.iter_mut().zip(eights) {
+                        seen.add(v);
+                    }
+                    if let Some(seen) = seen.get_mut(eights.len()).filter(|_| !rest.is_empty()) {
+                        let mut v = [0.; EIGHT];
+                        v[..rest.len()].copy_from_slice(rest);
+                        seen.add(&v);
+                    }
+                }
+                for k in from..to {
+                    let (seen, i) = (&seen[(k - from) / EIGHT], (k - from) % EIGHT);
+                    let room = noise[level(seen.sum[i] / near.len() as f32)] * 0.5;
+                    let o = &mut row[k * 6 + place];
+                    let calm = o.min(seen.high[1][i] + room).max(seen.low[1][i] - room);
+                    *o += (calm - *o) * force;
+                }
+            }
         }
     });
     out
 }
 /// Los tres colores, en la raíz de la luz, con unos pesos.
-fn mix(near: &[f32; POINTS], set: &Weights) -> [f32; 3] {
+fn mix(near: &[&Line; SIDE], set: &Weights) -> [f32; 3] {
     set.each_ref().map(|k| {
-        let (a, b) = (near.as_chunks::<8>(), k.as_chunks::<8>());
-        let mut sum = [0f32; 8];
-        for (a, b) in a.0.iter().zip(b.0) {
-            for i in 0..8 {
+        let mut sum = [0f32; SIDE + 1];
+        for (a, b) in near.iter().zip(k) {
+            for i in 0..=SIDE {
                 sum[i] += a[i] * b[i];
             }
         }
-        sum.iter().sum::<f32>() + near[POINTS - 1] * k[POINTS - 1]
+        let half: [f32; 4] = std::array::from_fn(|i| sum[i] + sum[i + 4]);
+        (half[0] + half[2]) + (half[1] + half[3])
     })
 }
-/// Unas filas reconstruidas solo con los puntos más cercanos de cada color.
-fn simple(raw: &Normalized, gains: [f32; 3], top: usize, rows: usize) -> Vec<[f32; 3]> {
-    let (w, h) = (raw.width, raw.height);
-    let (from, to) = (top.saturating_sub(6), (top + rows + 6).min(h));
-    let cfa = raw.cfa.as_ref().map(|c| c.shifted(0, from));
-    let gain = |i: usize| match &cfa {
-        Some(c) => gains[c.color_at(i % w, i / w) as usize],
+/// Como `simple`, pero solo en los trozos en los que hay algún punto de `wanted`: lo demás se queda a cero.
+fn simple_near(raw: &Normalized, gains: [f32; 3], top: usize, wanted: &[bool]) -> Vec<[f32; 3]> {
+    let w = raw.width;
+    let mut out = vec![[0.; 3]; wanted.len()];
+    let any = |n: usize| {
+        let cols = n * PART..((n + 1) * PART).min(w);
+        wanted
+            .chunks(w)
+            .any(|row| row[cols.clone()].contains(&true))
+    };
+    let parts = w.div_ceil(PART);
+    let mut n = 0;
+    while n < parts {
+        if !any(n) {
+            n += 1;
+            continue;
+        }
+        // Los trozos seguidos van juntos.
+        let last = (n..parts).find(|n| !any(*n)).unwrap_or(parts);
+        let cols = n * PART..(last * PART).min(w);
+        let part = simple(raw, gains, (top, wanted.len() / w), cols.clone());
+        for (to, from) in out.chunks_mut(w).zip(part.chunks(cols.len())) {
+            to[cols.clone()].copy_from_slice(from);
+        }
+        n = last;
+    }
+    out
+}
+/// Un trozo reconstruido solo con los puntos más cercanos de cada color.
+fn simple(
+    raw: &Normalized,
+    gains: [f32; 3],
+    (top, rows): (usize, usize),
+    cols: Range<usize>,
+) -> Vec<[f32; 3]> {
+    let (from, to) = (top.saturating_sub(6), (top + rows + 6).min(raw.height));
+    let (left, right) = (
+        cols.start.saturating_sub(ASIDE),
+        (cols.end + ASIDE).min(raw.width),
+    );
+    let w = right - left;
+    let cfa = raw.cfa.as_ref().map(|c| c.shifted(left, from));
+    let gain = |x: usize, y: usize| match &cfa {
+        Some(c) => gains[c.color_at(x, y) as usize],
         None => 1.,
     };
-    let data = raw.data[from * w..to * w].iter().enumerate();
+    let data = (from..to).enumerate().flat_map(|(j, y)| {
+        let row = &raw.data[y * raw.width + left..y * raw.width + right];
+        row.iter().enumerate().map(move |(i, v)| (i, j, v))
+    });
     let part = Normalized {
         width: w,
         height: to - from,
         cpp: 1,
-        data: data.map(|(i, v)| v * gain(i)).collect(),
+        data: data.map(|(i, j, v)| v * gain(i, j)).collect(),
         cfa: cfa.clone(),
     };
     let img = demosaic(&part, Method::Ahd);
-    let own = &img.data[(top - from) * w..(top - from + rows) * w];
-    own.iter()
+    let rows = img.data[(top - from) * w..].chunks(w).take(rows);
+    rows.flat_map(|row| &row[cols.start - left..cols.end - left])
         .map(|p| std::array::from_fn(|c| p[c] / gains[c]))
         .collect()
 }
@@ -498,7 +623,7 @@ mod tests {
             let rough = Rgb32f {
                 width: 96,
                 height: 144,
-                data: simple(&raw, gains, 0, 144),
+                data: simple(&raw, gains, (0, 144), 0..96),
             };
             let error = |img: &Rgb32f| {
                 let sum: f32 = (8 * 96..88 * 96)

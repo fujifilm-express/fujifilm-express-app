@@ -5,6 +5,7 @@ use crate::{
     raw::luma,
 };
 use rayon::prelude::*;
+use std::ops::Range;
 
 type Px = [f32; 3];
 
@@ -16,8 +17,8 @@ const FLOOR: f32 = 0.002;
 /// Capas de detalle que se miran como mucho y lo más grueso que llega a cada una, en puntos de la foto entera.
 const LAYERS: usize = 4;
 const WIDEST: f32 = 10.;
-/// Filas que calcula de una vez cada núcleo.
-const STRIP: usize = 32;
+/// Ancho y alto del trozo que calcula de una vez cada núcleo: cabe en su memoria rápida y el margen pesa poco.
+const TILE: (usize, usize) = (384, 128);
 /// Trozos de la foto en los que se mide el ruido y lado de cada casilla.
 const SAMPLES: usize = 16;
 const CELL: usize = 16;
@@ -61,16 +62,17 @@ impl Fine {
         // Una mota suelta nunca se afila, y se quita en cuanto se pide menos ruido.
         let specks = (self.denoise * 2.).min(1.);
         let mut out = vec![[0.; 3]; w * h];
-        let strips = out.par_chunks_mut(w * STRIP).enumerate();
-        strips.for_each(|(i, strip)| {
-            let (top, rows) = (i * STRIP, strip.len() / w);
+        tiles(&mut out, w).into_par_iter().for_each(|tile| {
             let margin = margin(layers);
+            let left = tile.left.saturating_sub(margin);
+            let right = (tile.left + TILE.0 + margin).min(w);
             let Split {
                 mut root,
                 clean,
                 split,
                 soft,
-            } = Split::new(px, w, h, (top, rows), layers);
+            } = Split::new(px, (w, h), left..right, (tile.top, tile.rows.len()), layers);
+            let wide = right - left;
             for (v, clean) in root.iter_mut().zip(&clean) {
                 *v += (clean - *v) * specks;
             }
@@ -79,7 +81,7 @@ impl Fine {
             let mut calm = root;
             for (n, fine) in split.iter().enumerate() {
                 let square: Vec<f32> = fine.iter().map(|v| v * v).collect();
-                let busy = around(&square, w);
+                let busy = around(&square, wide);
                 let limit = &limits[n];
                 let each = calm
                     .iter_mut()
@@ -94,19 +96,45 @@ impl Fine {
                 }
             }
             if self.sharpen > 0. {
-                calm = limited(&calm, &more, w, 0.2 + 0.4 * self.sharpen);
+                calm = limited(&calm, &more, wide, 0.2 + 0.4 * self.sharpen);
             }
-            let light = calm[margin * w..].iter();
-            let from = px[top * w..].iter();
-            for ((o, p), v) in strip.iter_mut().zip(from).zip(light) {
-                // El color acompaña a la luz.
-                let v = v.max(0.);
-                let k = (v * v).max(FLOOR * 0.5) / (luma(*p).max(0.) + FLOOR);
-                *o = p.map(|c| (c * k).max(0.));
+            for (j, row) in tile.rows.into_iter().enumerate() {
+                let light = calm[(margin + j) * wide + tile.left - left..].iter();
+                let from = px[(tile.top + j) * w + tile.left..].iter();
+                for ((o, p), v) in row.iter_mut().zip(from).zip(light) {
+                    // El color acompaña a la luz.
+                    let v = v.max(0.);
+                    let k = (v * v).max(FLOOR * 0.5) / (luma(*p).max(0.) + FLOOR);
+                    *o = p.map(|c| (c * k).max(0.));
+                }
             }
         });
         out
     }
+}
+
+/// Un trozo de la foto: dónde empieza y sus filas.
+struct Tile<'a> {
+    left: usize,
+    top: usize,
+    rows: Vec<&'a mut [Px]>,
+}
+fn tiles(px: &mut [Px], w: usize) -> Vec<Tile<'_>> {
+    let mut out = Vec::new();
+    for (i, strip) in px.chunks_mut(w * TILE.1).enumerate() {
+        let first = out.len();
+        out.extend((0..w.div_ceil(TILE.0)).map(|n| Tile {
+            left: n * TILE.0,
+            top: i * TILE.1,
+            rows: Vec::with_capacity(TILE.1),
+        }));
+        for row in strip.chunks_mut(w) {
+            for (tile, part) in out[first..].iter_mut().zip(row.chunks_mut(TILE.0)) {
+                tile.rows.push(part);
+            }
+        }
+    }
+    out
 }
 
 /// El ruido de cada capa de detalle, en cada luz.
@@ -120,7 +148,7 @@ fn size(layer: usize, scale: f32) -> f32 {
 fn margin(layers: usize) -> usize {
     2 * ((1 << layers) - 1) + 3
 }
-/// La luz de una franja, en su raíz: entera, sin motas sueltas, en capas de detalle y lo que queda sin ellas.
+/// La luz de un trozo, en su raíz: entera, sin motas sueltas, en capas de detalle y lo que queda sin ellas.
 struct Split {
     root: Vec<f32>,
     clean: Vec<f32>,
@@ -129,13 +157,23 @@ struct Split {
 }
 impl Split {
     /// Fuera de la foto se repite la fila del borde.
-    fn new(px: &[Px], w: usize, h: usize, (top, rows): (usize, usize), layers: usize) -> Self {
+    fn new(
+        px: &[Px],
+        (full, h): (usize, usize),
+        cols: Range<usize>,
+        (top, rows): (usize, usize),
+        layers: usize,
+    ) -> Self {
         let margin = margin(layers);
+        let w = cols.len();
         let mut root = vec![0f32; w * (rows + 2 * margin)];
         for (j, line) in root.chunks_mut(w).enumerate() {
             let y = (top + j).saturating_sub(margin).min(h - 1);
             // En la raíz de la luz, el ruido es casi igual de grande en lo claro y en lo oscuro.
-            for (v, p) in line.iter_mut().zip(&px[y * w..(y + 1) * w]) {
+            for (v, p) in line
+                .iter_mut()
+                .zip(&px[y * full + cols.start..y * full + cols.end])
+            {
                 *v = (luma(*p).max(0.) + FLOOR).sqrt();
             }
         }
@@ -211,7 +249,7 @@ pub(crate) fn noise(px: &[Px], w: usize, h: usize, scale: f32) -> Noise {
         .into_par_iter()
         .flat_map_iter(|i| {
             let top = (h - rows) * i / (SAMPLES - 1);
-            let all = Split::new(px, w, h, (top, rows), layers);
+            let all = Split::new(px, (w, h), 0..w, (top, rows), layers);
             let skip = margin(layers);
             let mut out = Vec::new();
             for y in (0..rows / CELL).map(|n| skip + n * CELL) {
