@@ -504,6 +504,7 @@ function drawSlots() {
     return b;
   }));
   const s = at(state.slot);
+  $('slot-name').className = s ? '' : 'dim';
   $('slot-name').textContent = s ? slotName(s, state.recipes) : tr('Sin receta. Asígnala en el ordenador.');
   drawSettings($('slot-settings'), s?.settings);
 }
