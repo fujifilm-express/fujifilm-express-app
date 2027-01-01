@@ -344,7 +344,9 @@ impl Library {
             self.file(id)?;
             let own = self.edit(id)?;
             let mut mixed = develop::restyle(own.clone().unwrap_or_default(), &look);
-            if b["edit"]["raw"] == true && self.raf(id).is_ok() {
+            // Una foto que solo tiene RAF parte de él, como al abrirla para retocar.
+            let alone = own.is_none() && exif::is_raf(&self.picture(id, false)?.0);
+            if alone || b["edit"]["raw"] == true && self.raf(id).is_ok() {
                 mixed.insert("raw".into(), json!(true));
             }
             let mixed = Value::Object(mixed);
@@ -484,7 +486,25 @@ impl Library {
         let jpeg = exif::read_jpeg(&file)?;
         let edit = self.edit(id)?;
         let mut img = self.develop(id, &jpeg, edit.as_ref(), max)?;
+        let long = |v: &Value| {
+            v.as_array()?
+                .iter()
+                .filter_map(Value::as_f64)
+                .reduce(f64::max)
+        };
+        let wanted = match (long(&b["paper"]), long(&b["box"])) {
+            (Some(mm), _) => (mm / 25.4 * f64::from(rgb::DPI)) as usize,
+            (_, Some(side)) => side as usize,
+            _ => max,
+        };
+        // El JPEG de dentro del RAF tiene la mitad de puntos. Si no llega y el RAF se puede revelar, sale de él.
         let mut out = json!({});
+        if edit.is_none() && exif::is_raf(&file) && img.w.max(img.h) < wanted {
+            match self.develop(id, &jpeg, Some(&from_raw()), max) {
+                Ok(whole) => img = whole,
+                Err(_) => out["embedded"] = json!(true),
+            }
+        }
         if !b["paper"].is_null() {
             let sheet = Canvas::sheet(b, img.w > img.h)?;
             let hole = sheet.cells()[0];
@@ -673,6 +693,10 @@ impl Library {
     }
 }
 
+/// Un retoque que no cambia nada, salvo que parte del RAF.
+fn from_raw() -> Edit {
+    Edit::from_iter([("raw".to_owned(), json!(true))])
+}
 fn stem_of(file: &Path) -> String {
     file.file_stem()
         .unwrap_or_default()

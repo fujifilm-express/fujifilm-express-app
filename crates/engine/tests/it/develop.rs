@@ -175,6 +175,29 @@ fn an_export_keeps_the_shot_data_and_the_original() {
     assert_eq!(fs::read(root.join("A.RAF")).unwrap(), original);
 }
 #[test]
+fn a_lone_raf_starts_from_its_sensor_when_a_look_is_pasted() {
+    let (d, app) = setup();
+    let root = d.path().join("fotos");
+    let jpeg = quadrants(Some(&exif(
+        "2026:11:02 10:00:00",
+        640,
+        1,
+        &classic_chrome(),
+    )));
+    put(&root.join("A.RAF"), &raf(&jpeg));
+    put(&root.join("B.JPG"), &jpeg);
+    let v = scan(&app, &root);
+    let id = |n| find(&v, n).unwrap()["id"].clone();
+    let body = json!({ "photos": [id("A"), id("B")], "edit": { "exposure": 0.5 } });
+    assert_eq!(call(&app, "POST", "/api/edit/paste", body).0, 200);
+    let now = scan(&app, &root);
+    assert_eq!(
+        find(&now, "A").unwrap()["edit"],
+        json!({ "exposure": 0.5, "raw": true })
+    );
+    assert_eq!(find(&now, "B").unwrap()["edit"], json!({ "exposure": 0.5 }));
+}
+#[test]
 fn an_export_fits_the_networks_or_the_paper() {
     let (d, app) = setup();
     let (root, out) = (d.path().join("fotos"), d.path().join("salida"));

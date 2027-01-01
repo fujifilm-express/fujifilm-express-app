@@ -36,6 +36,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 30 | **Capas sobre el sensor** | En RAW, la luz de cada capa también sale del RAF: oscurecer un cielo recupera sus nubes |
 | 31 | **Luces quemadas** | En RAW, el sol, los reflejos y las nubes se reconstruyen sin tonos rosas ni discos grises. Las fotos con RAF y JPG empiezan en RAW |
 | 32 | **Detalle del RAW** | Filtros calibrados para la X-T4: más nitidez a ISO bajo, menos ruido a ISO alto y sin tintes en las tramas finas |
+| 33 | **Fotos que solo tienen RAF** | Se abren en RAW para retocar, y se exportan a tamaño completo aunque no se retoquen |
 
 ## Linux y Mac, más adelante
 

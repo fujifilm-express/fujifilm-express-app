@@ -53,8 +53,8 @@ export function cleanTone(input) {
 /** Copia validada que ya no cambia con el original: los controles del retoque modifican el suyo sin crear otro. */
 export const snapshot = (edit) => structuredClone(cleanEdit(edit));
 
-/** Cómo empieza el retoque de una foto sin tocar: en RAW si tiene los dos archivos. */
-export const untouched = (formats) => (formats.includes('RAF') && formats.includes('JPG') ? { raw: true } : {});
+/** Cómo empieza el retoque de una foto sin tocar: en RAW si hay RAF. */
+export const untouched = (formats) => (formats.includes('RAF') ? { raw: true } : {});
 /** Valida y normaliza un retoque. Devuelve null si no cambia nada. */
 export function cleanEdit(input) {
   const out = sliders(input, SLIDERS);
