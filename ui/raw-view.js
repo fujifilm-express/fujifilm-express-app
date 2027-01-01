@@ -71,11 +71,11 @@ export function setupRaw({ ready, choose, failed: gaveUp, say }) {
   async function fetchIt() {
     if (flying) return;
     if (asked === null || asked === here) { if (here !== null) soon(); return; }
-    const mine = turn, light = asked;
+    const mine = turn, light = asked; // lo que se pide, tal como se manda
     flying = true;
     try {
       if (here === null) say(tr('Revelando el RAW…'));
-      const r = await post(id, `{"light":${light}}`);
+      const r = await post(id, light);
       if (!r.ok) throw new Error(localized(await r.json()).error);
       const { img, tones } = await unpack(await r.arrayBuffer());
       if (mine !== turn) return;
@@ -92,9 +92,9 @@ export function setupRaw({ ready, choose, failed: gaveUp, say }) {
   return {
     /** Otra foto. `has`: si tiene RAF. `then()`: la que viene después, si también va a partir del suyo. */
     begin(photo, has, then) { turn++; clearTimeout(waiting); id = photo; ahead = then ?? null; last = {}; asked = here = null; $('r-source').classList.toggle('none', !has); },
-    /** Lo que necesita el retoque que se ve. Vale llamarlo en cada dibujo. */
-    want(edit) {
-      const light = edit.raw ? lightOf(edit) : null;
+    /** Lo que necesita el retoque que se ve. Vale llamarlo en cada dibujo. `whole`: se ve entera y basta con una más pequeña; si ya está la grande, sirve. */
+    want(edit, whole = false) {
+      const full = edit.raw ? `{"light":${lightOf(edit)}}` : null, light = full && whole && here !== full ? `${full.slice(0, -1)},"whole":true}` : full;
       if (light === asked || (light !== null && failed === `${turn} ${light}`)) return;
       clearTimeout(waiting);
       asked = light;

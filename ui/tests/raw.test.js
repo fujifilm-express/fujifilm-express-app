@@ -77,3 +77,19 @@ test('la foto siguiente se prepara una vez, cuando la de ahora se deja quieta', 
   t.mock.timers.tick(5000);
   assert.equal(sent.length, 4);
 });
+test('sin ampliar se pide la foto pequeña, y la grande que ya esté sirve', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const node = () => ({ append() {}, setAttribute() {}, getAttribute() {}, classList: { toggle() {} }, getContext: () => ({ drawImage() {} }) });
+  globalThis.document = { getElementById: node, createElement: node };
+  t.after(() => { delete globalThis.document; });
+  const head = new TextEncoder().encode('{"w":1,"h":1,"rows":16,"strips":[],"tones":[]}'), sent = [];
+  const reply = new Uint8Array([...new Uint8Array(Uint32Array.of(head.length).buffer), ...head]).buffer;
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => { sent.push(body); return { ok: true, arrayBuffer: async () => reply }; });
+  const settled = () => new Promise((done) => { setImmediate(done); });
+  const raw = setupRaw({ ready() {}, choose() {}, failed() {}, say() {} }), edit = { raw: true, exposure: 1 };
+  raw.begin('a', true);
+  raw.want(edit, true); await settled();
+  raw.want(edit, false); await settled();
+  raw.want(edit, true); await settled();
+  assert.deepEqual(sent, ['{"light":{"exposure":1},"whole":true}', '{"light":{"exposure":1}}']);
+});

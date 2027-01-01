@@ -43,6 +43,8 @@ pub fn side(e: &Edit, max: usize) -> usize {
 const CLIP: f32 = 0.98;
 /// Lado largo con el que se aprende el color y se mira la luz de cada zona.
 const SMALL: usize = 520;
+/// Lado largo que basta para ver la foto entera en la pantalla. El mismo que `WHOLE` en `ui/retouch-view.js`.
+const WHOLE: usize = 1500;
 /// Puntos por eje de la tabla de color y la luz más alta que cubre.
 const N: usize = 25;
 const TOP: f32 = 8.;
@@ -383,6 +385,8 @@ pub struct Negative {
     fine: Mutex<Option<(Fine, Arc<Linear>)>>,
     /// La última sin la luz de las capas y su retoque: al mover una capa no cambia.
     plain: Mutex<Option<(Edit, Arc<Plain>)>>,
+    /// La misma a tamaño de pantalla: sin ampliar, moverla cuesta menos de la mitad.
+    whole: OnceLock<Box<Negative>>,
 }
 impl Negative {
     /// Lee un RAF. Con `side` basta con ese lado largo, que es más rápido si es pequeño.
@@ -450,7 +454,21 @@ impl Negative {
             noise: OnceLock::new(),
             fine: Mutex::default(),
             plain: Mutex::default(),
+            whole: OnceLock::new(),
         }
+    }
+    /// La que basta para ver la foto entera, sin ampliar.
+    pub(crate) fn whole(&self) -> &Self {
+        let long = self.img.w.max(self.img.h);
+        if long <= WHOLE {
+            return self;
+        }
+        self.whole.get_or_init(|| {
+            let mut out = Self::new(self.img.within(WHOLE), WHOLE);
+            out.small = self.small.within(SMALL);
+            out.scale = self.scale * WHOLE as f32 / long as f32;
+            Box::new(out)
+        })
     }
     /// Aprende el color de la foto de su JPEG.
     pub fn look(&self, jpeg: &Rgb) -> Result<Look> {
@@ -486,6 +504,7 @@ impl Negative {
             noise: OnceLock::new(),
             fine: Mutex::default(),
             plain: Mutex::default(),
+            whole: OnceLock::new(),
         }
     }
     /// La foto con la luz y los blancos del retoque, sin sus capas.

@@ -340,7 +340,8 @@ impl App {
                     self.lib.raw_ahead(&ask("id"))?;
                     Vec::new()
                 } else {
-                    self.lib.raw_base(&ask("id"), &b["light"])?
+                    self.lib
+                        .raw_base(&ask("id"), &b["light"], b["whole"] == true)?
                 };
                 Response::data("application/octet-stream", "no-store", print)
             }
