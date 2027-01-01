@@ -31,7 +31,8 @@ p{margin:0 0 var(--s2)}
 
 button,input,select,textarea{font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:var(--r1);max-width:100%}
 button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--control);padding:0 var(--s3);line-height:1.2;cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}
-button:hover:enabled{background-color:var(--hover);border-color:var(--edge)}
+/* Lo elegido no cambia al pasar por encima: parecería que se ha soltado. */
+button:hover:enabled:where(:not([aria-pressed=true])){background-color:var(--hover);border-color:var(--edge)}
 button:disabled{opacity:.4;cursor:default}
 button[aria-pressed=true]{background-color:var(--tint);border-color:var(--accent);color:var(--accent)}
 input,select{min-height:var(--control);padding:0 var(--s2)}
@@ -70,7 +71,7 @@ kbd{padding:0 4px;border:1px solid var(--line);border-radius:var(--r1);font:inhe
 .main{background-color:var(--fill);border-color:var(--fill);color:var(--ink);font-weight:600}
 .main:hover:enabled{background-color:var(--fill-up);border-color:var(--fill-up)}
 .quiet,.icon{background-color:transparent;border-color:transparent;color:var(--dim)}
-:is(.quiet,.icon):hover:enabled{color:var(--text);border-color:transparent}
+:is(.quiet,.icon):hover:enabled:where(:not([aria-pressed=true])){color:var(--text);border-color:transparent}
 .icon{flex:none;width:var(--control);padding:0}
 :is(.quiet,.icon)[aria-pressed=true]{background-color:var(--tint);border-color:transparent;color:var(--accent)}
 .compact{min-height:var(--small);padding:0 var(--s2);font-size:var(--f2)}
