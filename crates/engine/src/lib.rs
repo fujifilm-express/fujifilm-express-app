@@ -28,6 +28,7 @@ pub mod presets;
 mod ptp;
 pub mod raw;
 mod raw_detail;
+mod raw_fine;
 mod raw_layers;
 pub mod recipe;
 pub mod rgb;

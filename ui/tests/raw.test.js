@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanEdit, geometryOnly, portable, restyle } from '../develop.js';
-import { LIGHT, afterRaw, lightOf } from '../raw-view.js';
+import { FINE, LIGHT, afterRaw, lightOf } from '../raw-view.js';
 
 test('un retoque que parte del RAW lo recuerda', () => {
   assert.deepEqual(cleanEdit({ raw: true }), { raw: true });
@@ -20,8 +20,15 @@ test('la luz la pone el motor sobre el RAF y el resto se aplica después', () =>
   assert.deepEqual(afterRaw(edit), { raw: true, contrast: 20, masks: [] });
 });
 test('el motor y la pantalla se reparten los mismos ajustes', () => {
-  const rust = readFileSync(new URL('../../crates/engine/src/raw.rs', import.meta.url), 'utf8').match(/LIGHT: \[&str; \d\] = \[([^\]]+)\]/)[1];
-  assert.deepEqual([...rust.matchAll(/"(\w+)"/g)].map((m) => m[1]), LIGHT);
+  for (const [file, name, list] of [['raw', 'LIGHT', LIGHT], ['raw_fine', 'FINE', FINE]]) {
+    const rust = readFileSync(new URL(`../../crates/engine/src/${file}.rs`, import.meta.url), 'utf8').match(new RegExp(`${name}: \\[&str; \\d\\] = \\[([^\\]]+)\\]`))[1];
+    assert.deepEqual([...rust.matchAll(/"(\w+)"/g)].map((m) => m[1]), list);
+  }
+});
+test('la nitidez y el ruido de toda la foto también los pone el motor; los de una capa van después', () => {
+  const masks = [{ type: 'tones', tone: { exposure: 1, sharpen: 30 } }], edit = { raw: true, sharpen: 40, denoise: 20, clarity: 5, masks };
+  assert.deepEqual(JSON.parse(lightOf(edit)), { sharpen: 40, denoise: 20, masks: [{ type: 'tones', tone: { exposure: 1 } }] });
+  assert.deepEqual(afterRaw(edit), { raw: true, clarity: 5, masks: [{ type: 'tones', tone: { sharpen: 30 } }] });
 });
 test('la luz de cada capa también la pone el motor, y su sitio en la lista no cambia', () => {
   const masks = [
