@@ -46,16 +46,23 @@ impl Library {
         }
         Ok(())
     }
-    /// Guarda un JPEG con un nombre libre y lo apunta, con las fotos que lleva. Los que llevan el mismo `lot` se enseñan juntos, como un carrusel.
+    /// Guarda un JPEG y lo apunta, con las fotos que lleva. Con `over` sustituye al que tenga ese nombre; si no, busca uno libre. Los que llevan el mismo `lot` se enseñan juntos, como un carrusel.
     pub(super) fn publish<'a>(
         &self,
         folder: &Path,
         stem: &str,
+        over: bool,
         data: &[u8],
         lot: &Value,
         photos: impl IntoIterator<Item = &'a str>,
     ) -> Result<String> {
-        let name = write_new(folder, stem, data)?;
+        let name = if over {
+            let name = format!("{stem}.jpg");
+            write_atomic(&folder.join(&name), data)?;
+            name
+        } else {
+            write_new(folder, stem, data)?
+        };
         let file = paths::show(&folder.join(&name));
         let at = now();
         let lot = lot

@@ -516,7 +516,7 @@ impl Library {
             true,
             exif::exif_for_export(&jpeg, img.w as u32, img.h as u32).as_deref(),
         )?;
-        let name = self.publish(&folder, &stem_of(&file), &data, &b["lot"], [id])?;
+        let name = self.publish(&folder, &stem_of(&file), false, &data, &b["lot"], [id])?;
         self.mark_out([id])?;
         for (k, v) in [
             ("name", json!(name)),
@@ -536,6 +536,7 @@ impl Library {
             Ok(json!(self.publish(
                 &folder,
                 &darkroom::stem(&file, sim),
+                false,
                 jpeg,
                 &Value::Null,
                 [id],
@@ -559,7 +560,7 @@ impl Library {
     pub fn export_canvas(&self, b: &Value) -> Result<Value> {
         let folder = export_folder(b)?;
         let (stem, data) = self.canvas_jpeg(b)?;
-        let name = self.publish(&folder, &stem, &data, &b["lot"], Canvas::photos(b))?;
+        let name = self.publish(&folder, &stem, false, &data, &b["lot"], Canvas::photos(b))?;
         self.mark_out(Canvas::photos(b))?;
         Ok(json!({ "name": name }))
     }
