@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, everyPage, fitTo, frame, freePage, grow, guides, linked, movePage, moveTo, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
+import { TEMPLATES, applyOwn, applyTemplate, blank, blocks, cardScale, copyPage, everyPage, fitTo, frame, freePage, grow, guides, linked, movePage, moveTo, onePerPage, pageOf, pan, part, removePage, resize, slide, space, spacing, swap, toTemplate, whole, zoomed } from '../layout.js';
 
 const doc = (pages = 3, items = []) => ({ ...blank(1080, 1350, pages), items });
 
@@ -189,6 +189,16 @@ test('cada foto busca la siguiente página libre', () => {
   assert.equal(freePage(doc(3, [frame(2200, 0, 500, 500, 'a')]), 2), 0, 'detrás no queda ninguna');
   assert.equal(freePage(doc(1, [frame(0, 0, 500, 500, 'a')]), 0), -1);
   assert.equal(freePage(doc(2, [{ ...frame(0, 0, 500, 90), text: 'Hola' }]), 0), 0, 'un texto no la ocupa');
+});
+test('un layout nuevo pone cada foto en su página, entera y en orden', () => {
+  const empty = { ...doc(3, []), margin: 5, gap: 2 }, d = onePerPage(empty, [['a', 3000, 2000], ['b', 2000, 3000]]);
+  assert.deepEqual(d.items.map((i) => [i.photo, pageOf(d, i)]), [['a', 0], ['b', 1]]);
+  for (const [i, ratio] of [[d.items[0], 1.5], [d.items[1], 2 / 3]]) {
+    assert.ok(Math.abs(i.w / i.h - ratio) < 0.01, 'sin recortar');
+    assert.ok(i.x >= pageOf(d, i) * d.w && i.x + i.w <= (pageOf(d, i) + 1) * d.w && i.y >= 0 && i.y + i.h <= d.h, 'dentro de su página');
+  }
+  assert.equal(empty.items.length, 0, 'el de partida no cambia: se puede deshacer');
+  assert.equal(onePerPage(empty, Array.from({ length: 5 }, (_, n) => [`${n}`, 3000, 2000])).items.length, 3, 'las que no tienen página quedan fuera');
 });
 test('una plantilla puede ponerse en todas las páginas sin perder las fotos', () => {
   const start = doc(3, [frame(0, 0, 500, 500, 'a'), frame(1100, 0, 500, 500, 'b'), frame(2200, 0, 500, 500, 'c')]);

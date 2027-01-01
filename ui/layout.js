@@ -222,6 +222,22 @@ export function freePage(d, page) {
   const free = Array.from({ length: d.pages }, (_, p) => p).filter((p) => !busy.has(p));
   return free.find((p) => p >= page) ?? free[0] ?? -1;
 }
+/** Un marco con la forma de una foto de w × h en el centro de la página, o en `at` algo más pequeño. */
+export function centered(d, page, photo, w, h, at) {
+  const side = at ? 0.6 : 1 - 2 * d.margin / 100 * Math.min(d.w, d.h) / Math.max(d.w, d.h);
+  const box = fitTo(frame(0, 0, d.w * side, d.h * side, photo), w, h), c = at ?? { x: (page + 0.5) * d.w, y: d.h / 2 };
+  return { ...box, x: Math.round(c.x - box.w / 2), y: Math.round(c.y - box.h / 2) };
+}
+/** Pone cada foto, `[id, ancho, alto]`, en una página libre. Las que no tienen página se quedan fuera. */
+export function onePerPage(doc, photos) {
+  const d = structuredClone(doc);
+  for (const [id, w, h] of photos) {
+    const page = freePage(d, 0);
+    if (page < 0) break;
+    d.items.push(centered(d, page, id, w, h));
+  }
+  return d;
+}
 /** Repite `apply(doc, page)` en todas las páginas, de `pages` en `pages`. Las que sobren al final se quedan como están. */
 export function everyPage(doc, pages, apply) {
   let d = doc, left = 0;
