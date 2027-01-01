@@ -444,7 +444,7 @@ export function setupEditor({ api, state, src, kind, context, photo, back, expor
   // Al cerrarla se sigue en la página que se estaba viendo.
   const preview = setupPreview({ photo, src, kind, closed: (p) => { if (p === page) return; page = p; sel = null; inside = false; draw(); revealPage(); } });
   $('y-play').onclick = () => preview(doc, page);
-  $('y-out').onclick = async () => { if (await flush()) exportPages({ id: file.id, name: file.name, doc }); };
+  $('y-out').onclick = async () => { await line; if (await flush()) exportPages({ id: file.id, name: file.name, doc }); };
   new ResizeObserver(() => { if (doc && !$('y-editor').hidden && $('y-stage').clientHeight) draw(); }).observe($('y-stage'));
 
   function refresh() {

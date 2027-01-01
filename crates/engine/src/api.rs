@@ -212,6 +212,7 @@ const PHONE: &[(&str, &[u8])] = files![
     "layout-preview.js",
     "layout-text.js",
     "exports-view.js",
+    "zip.js",
     "caption.js",
     "fonts/modern.ttf",
     "fonts/heavy.ttf",

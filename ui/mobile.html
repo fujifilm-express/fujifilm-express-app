@@ -47,7 +47,7 @@
 </div>
 <dialog id="sent">
   <div class="bar"><button type="button" id="s-close" class="leave" aria-label="Volver" data-icon="left"></button><h2 id="s-title"></h2></div>
-  <p id="s-hint"></p><button type="button" id="s-text" data-icon="text" hidden>Texto para publicar</button><div id="s-images"></div>
+  <button type="button" id="s-all" class="main" data-icon="import" hidden>Descargar todo</button><button type="button" id="s-text" data-icon="text" hidden>Texto para publicar</button><p id="s-hint"></p><div id="s-images"></div>
 </dialog>
 <div id="picking" hidden><span id="pick-count"></span><button id="pick-cancel">Cancelar</button><button id="pick-go">Lienzo</button><button id="pick-layout" class="main">Layout</button></div>
 <nav id="nav" hidden>
@@ -116,8 +116,8 @@
 </form></dialog>
 <dialog id="ready">
   <div class="bar"><button type="button" id="g-close" class="leave" aria-label="Volver al layout" data-icon="left"></button><h2 id="g-title"></h2></div>
-  <p id="g-warn" class="warn"></p><p>Mantén pulsada cada imagen para guardarla. Súbelas en este orden.</p>
-  <p id="g-status" role="status"></p><div id="g-pages"></div>
+  <p id="g-warn" class="warn"></p><p id="g-status" role="status"></p>
+  <button type="button" id="g-all" class="main" data-icon="import" hidden>Descargar todo</button><p id="g-hint" class="dim"></p><div id="g-pages"></div>
 </dialog>
 <dialog id="recipe">
   <div class="bar"><button type="button" id="r-close" class="leave" aria-label="Volver" data-icon="left"></button><h2 id="r-name"></h2></div>

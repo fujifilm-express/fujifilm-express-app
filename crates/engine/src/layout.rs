@@ -149,7 +149,7 @@ impl Layout {
     /// Dibuja en una página la parte de la foto que le toca. Se reduce entera, para que siga sin saltos en la siguiente.
     pub fn paste(&self, out: &mut Rgb, photo: &Rgb, item: &Item, page: usize) -> Result<()> {
         let (from, (x, y, w, h)) = item.part(photo.w, photo.h);
-        let photo = photo.part(from).resized(w, h)?;
+        let photo = canvas::fitted(photo, from, (w, h))?;
         let left = item.x + x as i64 - (page * self.w) as i64;
         let top = item.y + y as i64;
         let (x0, x1) = (left.max(0), (left + w as i64).min(self.w as i64));

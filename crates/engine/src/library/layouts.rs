@@ -1,13 +1,19 @@
 //! Layouts guardados en la biblioteca y su exportación.
 use super::{Library, output::export_folder, version};
 use crate::{
+    canvas,
     error::{Error, Result, err},
     exif,
     layout::Layout,
+    paths,
 };
 use rusqlite::params;
 use serde_json::{Map, Value, json};
-use std::path::Path;
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 const MAX_PICKS: usize = 500; // el mismo tope que `layouts-view.js`
 
@@ -241,49 +247,50 @@ impl Library {
                 .map_err(|e| Error::new(format!("{}: {e}", name())))?;
             layout.paste(&mut out, &photo, item, page)?;
         }
-        let data = out.jpeg(95, true, None)?;
+        let data = out.jpeg(canvas::QUALITY, true, None)?;
         let name = saved["name"].as_str().unwrap_or("").to_owned();
         Ok((layout, name, page, data))
     }
-    /// Exporta una página. La primera elige un nombre libre para todas, que se devuelve en `stem`.
+    /// Exporta una página a la carpeta del layout. La primera crea una que no existía; las demás la reciben en `folder`.
     pub fn export_layout(&self, b: &Value) -> Result<Value> {
         let (layout, name, page, data) = self.layout_page(&b["id"], &b["page"])?;
-        let folder = export_folder(b)?;
-        let file = |stem: &str, page: usize| {
-            if layout.pages == 1 {
-                stem.to_owned()
-            } else {
-                format!("{stem}_{:02}", page + 1)
+        let dest = export_folder(b)?;
+        let (folder, stem) = match b["folder"].as_str() {
+            Some(s) => {
+                let stem = file_name(s);
+                let inside = json!({ "dest": paths::show(&dest.join(&stem)), "root": b["root"] });
+                (export_folder(&inside)?, stem)
             }
+            None => new_folder(&dest, &file_name(&name))?,
         };
-        let stem = match b["stem"].as_str() {
-            Some(s) => file_name(s),
-            None => {
-                let base = file_name(&name);
-                let taken = |s: &str| {
-                    (0..layout.pages).any(|p| folder.join(format!("{}.jpg", file(s, p))).exists())
-                };
-                let mut stem = base.clone();
-                let mut n = 2;
-                while taken(&stem) {
-                    stem = format!("{base} {n}");
-                    n += 1;
-                }
-                stem
-            }
+        let file = if layout.pages == 1 {
+            stem.clone()
+        } else {
+            format!("{stem}_{:02}", page + 1)
         };
-        let name = self.publish(
-            &folder,
-            &file(&stem, page),
-            &data,
-            &b["lot"],
-            layout.photos_on(page),
-        )?;
+        let name = self
+            .publish(&folder, &file, &data, &b["lot"], layout.photos_on(page))
+            .inspect_err(|_| drop(fs::remove_dir(&folder)))?; // solo borra la carpeta si está vacía
         self.mark_out(layout.photos_on(page))?;
-        Ok(json!({ "name": name, "stem": stem }))
+        Ok(json!({ "name": name, "folder": stem, "path": paths::show(&folder) }))
     }
 }
 
+/// Crea una carpeta con ese nombre o, si ya existe, con 2, 3… detrás.
+fn new_folder(dest: &Path, base: &str) -> Result<(PathBuf, String)> {
+    let (mut name, mut n) = (base.to_owned(), 2);
+    loop {
+        let folder = dest.join(&name);
+        match fs::create_dir(&folder) {
+            Ok(()) => return Ok((folder, name)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                name = format!("{base} {n}");
+                n += 1;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
 /// El nombre que se ha escrito, sin espacios de más.
 pub(super) fn title(b: &Value) -> Result<String> {
     let words: Vec<&str> = b["name"]

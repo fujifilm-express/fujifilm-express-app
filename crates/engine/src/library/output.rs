@@ -5,7 +5,7 @@ use super::{
     list::{keywords, recipe_names},
 };
 use crate::{
-    canvas::Canvas,
+    canvas::{self, Canvas},
     darkroom::{self, Darkroom},
     detail,
     develop::{self, Edit},
@@ -492,7 +492,7 @@ impl Library {
             n => format!("_{n}fotos"),
         };
         let name = format!("{}{several}_{}x{}", stem_of(&first.1), img.w, img.h);
-        Ok((name, img.jpeg(95, true, exif.as_deref())?))
+        Ok((name, img.jpeg(canvas::QUALITY, true, exif.as_deref())?))
     }
 
     /// Miniatura o vista grande, generada una vez y guardada en la caché propia.
