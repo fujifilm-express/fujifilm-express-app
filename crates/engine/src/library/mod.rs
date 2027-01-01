@@ -38,7 +38,7 @@ fn photo_id(stem: &str) -> String {
     sha(stem, 20)
 }
 /// Al cambiar cómo se revela el RAW, `RAW_LOOK` sube y las vistas que salían de él se rehacen.
-const RAW_LOOK: u8 = 4;
+const RAW_LOOK: u8 = 5;
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
         if e.contains("\"raw\":true") {

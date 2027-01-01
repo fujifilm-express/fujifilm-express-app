@@ -4,6 +4,7 @@ use crate::{
     burnt,
     develop::{self, Edit, get},
     error::{Error, Result, err},
+    lens,
     masks::Maps,
     maths::{js_round, smooth},
     raw_detail,
@@ -392,7 +393,8 @@ impl Negative {
     /// Lee un RAF. Con `side` basta con ese lado largo, que es más rápido si es pequeño.
     pub fn read(raf: &[u8], side: usize) -> Result<Self> {
         let bad = |_| Error::new("No puedo revelar el RAF de esta foto");
-        let raw = craft_raw::decode(raf).map_err(bad)?;
+        let mut raw = craft_raw::decode(raf).map_err(bad)?;
+        lens::correct(raf, &mut raw);
         let white = raw.wb_multipliers.unwrap_or([1.; 3]);
         let quick = if side <= 1040 {
             raw.develop_binned_masked(6, CLIP)
