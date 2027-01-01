@@ -22,23 +22,36 @@ const MOST: f32 = 8.;
 /// Reconstruye lo quemado. `clip` es el nivel en el que el sensor deja de medir y `mask`, si la
 /// hay, los colores que dependen de un punto quemado.
 pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>) {
-    // Cuántos colores faltan: 0, alguno (1) o los tres (2).
-    let lost: Vec<u8> = img
-        .data
-        .par_iter()
-        .map(|p| match p.iter().filter(|v| **v >= clip).count() {
-            0 => 0,
-            3 => 2,
-            _ => 1,
-        })
-        .collect();
+    let lost: Vec<u8> = img.data.par_iter().map(|p| lost(*p, clip)).collect();
     match mask {
         Some(mask) => highlight::reconstruct_masked(img, white, clip, [1.; 3], mask),
         None => highlight::reconstruct(img, white, clip),
     };
-    if lost.par_iter().any(|l| *l == 2) {
+    if lost.par_iter().any(|l| *l == ALL) {
         fill(img, white, clip, &lost);
     }
+}
+
+/// A un punto no le falta ningún color.
+const NONE: u8 = 0;
+/// Le faltan los tres.
+const ALL: u8 = 255;
+/// Si le falta alguno, cuánto es de fiar su tono, de 1 a 201: al acercarse a quemarse el último, se va a gris.
+fn lost(p: Px, clip: f32) -> u8 {
+    match p.iter().filter(|v| **v >= clip).count() {
+        0 => NONE,
+        3 => ALL,
+        _ => {
+            let last = p.into_iter().fold(clip, f32::min);
+            1 + (sure(last / clip) * 200.) as u8
+        }
+    }
+}
+fn sure(last: f32) -> f32 {
+    smooth((0.6 - last) as f64 * 5.) as f32
+}
+fn trust(lost: u8) -> f32 {
+    (lost - 1) as f32 / 200.
 }
 
 fn fill(img: &mut Rgb32f, white: Px, clip: f32, lost: &[u8]) {
@@ -54,20 +67,17 @@ fn fill(img: &mut Rgb32f, white: Px, clip: f32, lost: &[u8]) {
                 for x in x0..(x0 + CELL).min(w) {
                     all += 1.;
                     match lost[y * w + x] {
-                        2 => gone += 1.,
-                        1 => {
+                        NONE => {}
+                        ALL => gone += 1.,
+                        some => {
                             let p = img.data[y * w + x];
                             let p: Px = std::array::from_fn(|c| (p[c] * white[c]).max(0.));
                             let top = p[0].max(p[1]).max(p[2]).max(1e-6);
                             // Manda lo que más luz tiene: es lo que toca a lo quemado del todo.
-                            // Con el último color casi quemado, su tono ya se ha ido a gris y no cuenta.
-                            let last = img.data[y * w + x].into_iter().fold(clip, f32::min);
-                            let sure = smooth((0.85 - last / clip) as f64 * 4.) as f32;
-                            let weight = top * top * top * (sure + 0.003);
+                            let weight = top * top * top * (trust(some) + 0.0002);
                             (0..3).for_each(|c| tint[c] += p[c] / top * weight);
                             seen += weight;
                         }
-                        _ => {}
                     }
                 }
             }
@@ -87,12 +97,12 @@ fn fill(img: &mut Rgb32f, white: Px, clip: f32, lost: &[u8]) {
     img.data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
         for (x, p) in row.iter_mut().enumerate() {
             let lost = lost[y * w + x];
-            if lost == 0 {
+            if lost == NONE {
                 continue;
             }
             let at = Spot::new(x, y, gw, gh);
             let near = at.of(&depth);
-            if lost == 1 && near < 0.02 {
+            if lost != ALL && near < 0.02 {
                 continue;
             }
             let deep = smooth(near as f64 * 2. - 1.) as f32;
@@ -104,11 +114,12 @@ fn fill(img: &mut Rgb32f, white: Px, clip: f32, lost: &[u8]) {
             let known: Px = std::array::from_fn(|c| (p[c] * white[c]).min(limit[c]));
             let least = (0..3).fold(0f32, |m, c| m.max(known[c] / tint[c].max(0.05)));
             let light = (least * (1. + 2. * deep)).min(MOST);
-            // Lo quemado a medias se acerca poco a poco, para que no haya un aro entre los dos.
-            let part = if lost == 2 {
+            // Lo quemado a medias se acerca poco a poco, y del todo donde su tono ya no es de fiar: si no, queda un aro.
+            let part = if lost == ALL {
                 1.
             } else {
-                smooth(near as f64 * 4.) as f32
+                let close = smooth(near as f64 * 4.) as f32;
+                close.max((1. - trust(lost)) * smooth(near as f64 * 40.) as f32)
             };
             for c in 0..3 {
                 let full = (light * tint[c] / white[c]).max(p[c].min(clip));
@@ -240,6 +251,27 @@ mod tests {
         for x in 121..200 {
             let (a, b) = (at(&px, x), at(&px, x + 1));
             assert!(b[0] < a[0] * 1.12, "{x}: {a:?} {b:?}");
+        }
+    }
+    #[test]
+    fn the_edge_of_the_sun_has_no_grey_ring() {
+        // Como en una foto real: el sensor se quema poco a poco, primero el rojo y el verde.
+        let (w, color) = (480, [1., 0.52, 0.24]);
+        let mut img = Rgb32f::new(w, w);
+        for (i, p) in img.data.iter_mut().enumerate() {
+            let (x, y) = ((i % w) as f32 - 240., (i / w) as f32 - 240.);
+            let r = (x * x + y * y).sqrt();
+            let light = 1.9 * (-(r - 60.).max(0.) / 100.).exp() + 30. * (-(r / 32.).powi(2)).exp();
+            *p = std::array::from_fn(|c| (light * color[c] / WHITE[c]).min(1.));
+        }
+        rebuild(&mut img, WHITE, 0.98, None);
+        let row = |x: usize| -> Px { std::array::from_fn(|c| img.data[240 * w + x][c] * WHITE[c]) };
+        // Del cielo al sol, la luz nunca baja.
+        let mut most = 0f32;
+        for x in (241..380).rev() {
+            let p = row(x);
+            assert!(p[0] > most * 0.98, "{x}: {p:?} tras {most}");
+            most = most.max(p[0]);
         }
     }
     #[test]
