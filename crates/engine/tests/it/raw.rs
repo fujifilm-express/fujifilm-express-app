@@ -45,3 +45,26 @@ fn sin_el_raf_se_ve_el_jpeg_pero_no_se_exporta_como_si_nada() {
     let now = scan(&app, &root);
     assert_eq!(find(&now, "B").unwrap()["edit"], json!({ "exposure": 0.5 }));
 }
+
+#[test]
+fn un_raf_que_no_se_puede_revelar_sale_de_su_jpeg_y_se_cuenta() {
+    let (d, app) = setup();
+    let (root, out) = (d.path().join("fotos"), d.path().join("salida"));
+    put(&root.join("A.RAF"), &raf(&quadrants(None))); // 300 × 200 dentro
+    let id = scan(&app, &root)["photos"][0]["id"].clone();
+    let go = |mut b: Value| {
+        b["id"] = id.clone();
+        b["dest"] = json!(out);
+        call(&app, "POST", "/api/export-jpeg", b).1
+    };
+    let whole = go(json!({}));
+    assert_eq!(
+        (&whole["width"], &whole["embedded"]),
+        (&json!(300), &json!(true))
+    );
+    let small = go(json!({ "box": [240, 240] }));
+    assert_eq!(
+        (&small["width"], &small["embedded"]),
+        (&json!(240), &Value::Null)
+    );
+}

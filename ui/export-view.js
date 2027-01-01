@@ -65,7 +65,7 @@ export function setupExport({ api, state, src, chosen, change, frame, folder, ca
     e.preventDefault();
     if (running || !photos.length) return;
     // Todo se fija al empezar: se puede cambiar de pantalla mientras exporta.
-    const list = photos, job = {}, dest = pick('x-dest'), fixed = options(kind, pick), lot = String(Date.now()), errors = [], low = [];
+    const list = photos, job = {}, dest = pick('x-dest'), fixed = options(kind, pick), lot = String(Date.now()), errors = [], low = [], inner = [];
     running = job;
     localStorage.setItem('export-dest', dest);
     $('x-folder').hidden = true;
@@ -74,13 +74,14 @@ export function setupExport({ api, state, src, chosen, change, frame, folder, ca
     for (const p of list) {
       if (running !== job) break;
       $('x-status').textContent = tr`Exportando ${done + errors.length + 1} de ${list.length}…`;
-      try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, lot, ...fixed }); done++; if (last.ppi < LOW) low.push(p.name); }
+      try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, lot, ...fixed }); done++; if (last.ppi < LOW) low.push(p.name); if (last.embedded) inner.push(p.name); }
       catch (err) { errors.push(`${p.name}: ${err.message}`); if (!done) break; }
     }
     const stopped = running !== job;
     running = null;
     const all = stopped ? tr`Exportación detenida: ${done} de ${list.length}` : errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
-    $('x-status').textContent = low.length ? `${all}. ${tr`Con poca resolución para ese papel: ${low.slice(0, 3).join(', ')}${low.length > 3 ? '…' : ''}`}` : all;
+    const some = (names) => names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '');
+    $('x-status').textContent = [all, low.length && tr`Con poca resolución para ese papel: ${some(low)}`, inner.length && tr`RAF sin revelar, más pequeñas: ${some(inner)}`].filter(Boolean).join('. ');
     if (document.body.dataset.tab !== 'export') say(all);
     $('x-folder').hidden = !done;
     sync();
