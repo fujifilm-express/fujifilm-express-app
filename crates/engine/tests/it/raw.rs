@@ -37,6 +37,9 @@ fn sin_el_raf_se_ve_el_jpeg_pero_no_se_exporta_como_si_nada() {
         Value::Null,
     );
     assert_eq!(status, 400, "{r}");
+    // Prepararla antes de llegar a ella tampoco lo da por hecho.
+    let (status, r) = post(&format!("/raw?id={a}"), json!({ "ahead": true }));
+    assert_eq!(status, 400, "{r}");
 
     // Al copiarlo, una foto sin RAF se queda con su JPEG.
     let look = json!({ "raw": true, "exposure": 0.5 });

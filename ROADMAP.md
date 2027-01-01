@@ -40,6 +40,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 34 | **Nitidez y ruido en RAW** | Se calculan sobre el sensor, con el ruido medido en cada foto: se quita el grano sin borrar la textura y se afila el detalle sin subir el grano |
 | 35 | **RAW a ISO alto** | Lo más oscuro sale sin motas sueltas, y el grano ya no se confunde con detalle |
 | 36 | **RAW más rápido** | Las fotos se abren y se exportan antes, y Nitidez y Ruido siguen mejor a la mano |
+| 37 | **Pasar de foto en RAW** | La siguiente se prepara mientras se retoca: se llega a ella sin esperar |
 
 ## Linux y Mac, más adelante
 

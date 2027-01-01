@@ -1,6 +1,6 @@
 //! Todo lo que genera ficheros: vistas previas, retoques, JPEG exportados y puntuaciones en XMP.
 use super::{
-    Library, edit_tag,
+    Library, Ready, edit_tag,
     layouts::title,
     list::{keywords, recipe_names},
 };
@@ -34,6 +34,8 @@ use std::{
 const SCREEN: usize = 2400;
 /// En cuántas franjas va a la pantalla la foto revelada del RAF.
 const STRIPS: usize = 8;
+/// Cuántos RAF leídos se guardan: cada uno ocupa unos 50 MB.
+const NEGATIVES: usize = 3;
 const NO_RAF: &str = "No encuentro el RAF de esta foto, y su retoque parte de él";
 
 impl Library {
@@ -202,7 +204,7 @@ impl Library {
         );
         develop::develop_with((print, 1), Some(&rest), max, maps, second.as_deref())
     }
-    /// El RAF de una foto, ya derecho, con la luz de su retoque y de sus capas. Guarda el último que se lee para la pantalla.
+    /// El RAF de una foto, ya derecho, con la luz de su retoque y de sus capas.
     fn print_raw(
         &self,
         id: &str,
@@ -211,26 +213,46 @@ impl Library {
         (lit, maps): (&[(usize, Value)], &Maps),
         side: usize,
     ) -> Result<(Rgb, Vec<(usize, Map)>)> {
+        let ready = self.negative(id, jpeg, side)?;
+        ready.0.print_layers(&ready.1, e, lit, maps)
+    }
+    /// El RAF de una foto, ya derecho, y cómo la imprime la cámara. Guarda los últimos que se leen para la pantalla.
+    fn negative(&self, id: &str, jpeg: &[u8], side: usize) -> Result<Ready> {
         let key = format!("{id}-{}", self.picture(id, true)?.1);
-        let mut last = lock(&self.negative);
-        if let Some((k, ready)) = last.as_ref()
-            && *k == key
-            && side <= SCREEN
-        {
-            let ready = ready.clone();
-            drop(last);
-            return ready.0.print_layers(&ready.1, e, lit, maps);
+        let known = || {
+            let mut all = lock(&self.negatives);
+            let at = all.iter().position(|(k, _)| side <= SCREEN && *k == key)?;
+            let last = all.remove(at);
+            let ready = last.1.clone();
+            all.push(last);
+            Some(ready)
+        };
+        if let Some(ready) = known() {
+            return Ok(ready);
+        }
+        let _one = lock(&self.reading);
+        // Puede que se estuviera leyendo justo este.
+        if let Some(ready) = known() {
+            return Ok(ready);
         }
         let file = self.raf(id).ok().filter(|f| f.is_file());
         let file = file.ok_or_else(|| Error::new(NO_RAF))?;
         let negative = Negative::read(&fs::read(file)?, side)?;
         let look = negative.look(&Rgb::from_jpeg(jpeg)?)?;
-        let negative = negative.oriented(exif::orientation(jpeg));
-        let print = negative.print_layers(&look, e, lit, maps)?;
+        let ready = Arc::new((negative.oriented(exif::orientation(jpeg)), look));
         if side == SCREEN {
-            *last = Some((key, Arc::new((negative, look))));
+            let mut all = lock(&self.negatives);
+            if all.len() >= NEGATIVES {
+                all.remove(0);
+            }
+            all.push((key, ready.clone()));
         }
-        Ok(print)
+        Ok(ready)
+    }
+    /// Lee el RAF de la foto que se va a retocar después, para que al llegar a ella no haya que esperar.
+    pub fn raw_ahead(&self, id: &str) -> Result<()> {
+        let jpeg = exif::read_jpeg(&self.picture(id, true)?.0)?;
+        self.negative(id, &jpeg, SCREEN).map(|_| ())
     }
     /// La foto que se retoca cuando se parte del RAF, con su luz y la de sus capas ya puestas, y a qué tonos afecta cada capa.
     /// Va en franjas, que se comprimen y se leen a la vez: el tamaño de la cabecera en cuatro bytes, la cabecera y los trozos seguidos.

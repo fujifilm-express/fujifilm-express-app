@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanEdit, geometryOnly, portable, restyle } from '../develop.js';
-import { FINE, LIGHT, afterRaw, lightOf } from '../raw-view.js';
+import { FINE, LIGHT, afterRaw, lightOf, setupRaw } from '../raw-view.js';
 
 test('un retoque que parte del RAW lo recuerda', () => {
   assert.deepEqual(cleanEdit({ raw: true }), { raw: true });
@@ -52,4 +52,28 @@ test('los tonos de una capa son los de antes de cambiar su luz', () => {
   assert.equal(afterRaw(edit, tones).masks[0], first); // el mismo objeto: lo ya calculado de la capa vale
   assert.equal(afterRaw(edit).masks[0].range, 'lights');
   assert.equal(layer.zones, undefined);
+});
+test('la foto siguiente se prepara una vez, cuando la de ahora se deja quieta', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const node = () => ({ append() {}, setAttribute() {}, getAttribute() {}, classList: { toggle() {} }, getContext: () => ({ drawImage() {} }) });
+  globalThis.document = { getElementById: node, createElement: node };
+  t.after(() => { delete globalThis.document; });
+  const head = new TextEncoder().encode('{"w":1,"h":1,"rows":16,"strips":[],"tones":[]}'), sent = [];
+  const reply = new Uint8Array([...new Uint8Array(Uint32Array.of(head.length).buffer), ...head]).buffer;
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => { sent.push(`${url.split('=')[1]} ${body}`); return { ok: true, arrayBuffer: async () => reply }; });
+  const settled = () => new Promise((done) => { setImmediate(done); });
+  let said = '';
+  const raw = setupRaw({ ready() {}, choose() {}, failed() {}, say(t) { said = t; } });
+  raw.begin('a', true, () => 'b');
+  raw.want({ raw: true }); await settled();
+  t.mock.timers.tick(500);
+  raw.want({ raw: true, exposure: 1 }); await settled();
+  t.mock.timers.tick(500);
+  assert.equal(said, '');
+  assert.deepEqual(sent, ['a {"light":{}}', 'a {"light":{"exposure":1}}']);
+  t.mock.timers.tick(300);
+  assert.equal(sent.at(-1), 'b {"ahead":true}');
+  raw.want({ raw: true, exposure: 2 }); await settled();
+  t.mock.timers.tick(5000);
+  assert.equal(sent.length, 4);
 });

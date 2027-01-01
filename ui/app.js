@@ -410,6 +410,8 @@ const retouch = (p, { list, moved, kept, step = false, all = false }) => openRet
   },
   go: {
     can: (d) => !!beside(list(), p, d),
+    /** La siguiente, si al abrirla va a partir del RAF. */
+    ahead: () => { const x = beside(list(), p, 1); return x?.formats.includes('RAF') && (x.edit ?? untouched(x.formats)).raw ? x.id : null; },
     strip: () => nearby(list(), list().findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
     look: {
       get: () => state.tone, set: (edit) => { state.tone = edit; },
@@ -586,6 +588,7 @@ $('loupe').onclose = () => {
   zoom.off();
   const id = state.shown[state.current]?.id;
   state.also = null;
+  if (id) state.focus = id; // al retocar se sigue por la que se estaba viendo
   render(); // reaplica filtros tras puntuar
   gallery.cardOf(state.shown.find((p) => p.id === id))?.querySelector('.open').focus();
 };
