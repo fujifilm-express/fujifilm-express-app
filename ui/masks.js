@@ -190,8 +190,15 @@ export function placing(base, degrees, frame, crop) {
     },
   };
 }
-/** Los píxeles RGBA de la vista con la perspectiva corregida, que un lienzo no sabe dibujar. */
-export function warp(src, base, degrees, frame, crop) {
+/** Las filas de la foto sin girar que usa una parte de la vista: de la primera a la última, sin incluirla. Una recta sigue
+ *  siendo recta al corregir la perspectiva, así que basta con mirar las esquinas. */
+export function rowsUsed(base, degrees, frame, crop) {
+  const { toBase } = placing(base, degrees, frame, crop), y = [[0, 0], [crop.w, 0], [0, crop.h], [crop.w, crop.h]].map((c) => toBase(...c)[1]);
+  const from = clamp(Math.floor(Math.min(...y)) - 1, 0, base.h - 1);
+  return [from, clamp(Math.ceil(Math.max(...y)) + 2, from + 1, base.h)];
+}
+/** Los píxeles RGBA de la vista con la perspectiva corregida, que un lienzo no sabe dibujar. `src` puede empezar en la fila `top`. */
+export function warp(src, base, degrees, frame, crop, top = 0) {
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1;
   const px = new Uint8Array(src.buffer, src.byteOffset, src.length), out = new Uint8ClampedArray(crop.w * crop.h * 4), to = new Uint8Array(out.buffer), W = base.w, right = W - 1, end = base.h - 1;
   for (let y = 0, i = 0; y < crop.h; y++) {
@@ -200,7 +207,7 @@ export function warp(src, base, degrees, frame, crop) {
       const dx = x + 0.5 + crop.x - frame.w / 2, n = 1 / (1 + kx * dx + ky * dy);
       let u = side * (cos * dx + sin * dy) * n + W / 2 - 0.5, v = (cos * dy - sin * dx) * n + base.h / 2 - 0.5;
       u = u < 0 ? 0 : u > right ? right : u; v = v < 0 ? 0 : v > end ? end : v;
-      const c = u | 0, j = v | 0, p = (j * W + c) * 4, r = c < right ? 4 : 0, d = j < end ? W * 4 : 0, fu = u - c, fv = v - j;
+      const c = u | 0, j = v | 0, p = ((j - top) * W + c) * 4, r = c < right ? 4 : 0, d = j < end ? W * 4 : 0, fu = u - c, fv = v - j;
       const A = (1 - fu) * (1 - fv), B = fu * (1 - fv), C = (1 - fu) * fv, D = fu * fv;
       for (let q = 0; q < 3; q++) to[i + q] = px[p + q] * A + px[p + r + q] * B + px[p + d + q] * C + px[p + d + r + q] * D + 0.5;
       to[i + 3] = 255;

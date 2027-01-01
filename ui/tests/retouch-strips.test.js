@@ -75,7 +75,8 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   edit.masks[1].tone.blur = 90; edit.masks[2].tone.clarity = 60; edit.mist = 40; await check('desenfoque por capas', 1); edit.masks[1].tone.blur = 50; await check('menos desenfoque', 1); edit.masks[1].tone.mix = { green: [30, 20, 10] }; await check('color en una capa', 1);
   edit.masks = structuredClone(edit.masks); edit.masks[2].strokes.pop(); await check('al deshacer', 2);
   delete edit.sharpen; degrees = 3; await check('girada', 2);
-  frame = { ...size, kx: 0.002, ky: 0.001 }; await check('con perspectiva', null); edit.denoise = 20; edit.clarity = -30; await check('con perspectiva y detalle', 0);
+  for (const d of [0, 2, -7, 90]) { degrees = d; turn++; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('foto nueva ya girada', null); degrees += 4; await check('la misma, girando', null); }
+  degrees = 3; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('con perspectiva', null); edit.denoise = 20; edit.clarity = -30; await check('con perspectiva y detalle', 0);
   strips.clear(); turn++; maps = { sky: { ...sky(), v: sky().v.reverse() } }; await check('otra foto', 0);
   maps = {}; await check('sin cielo', 0);
   edit.masks.shift(); await check('una menos', 0);

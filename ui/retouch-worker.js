@@ -5,12 +5,13 @@ import { keepMasks } from './retouch-strips.js';
 import { setupPaint } from './retouch-paint.js';
 
 const paint = setupPaint(), masks = keepMasks();
-let source = null, photo = null, kept = {}, key = 0, maps = {};
+let source = null, top = 0, photo = null, kept = {}, key = 0, maps = {};
 const take = (data) => { photo = data; kept = {}; key++; return data; };
 const DO = {
   ready: (m) => shareRoom(m.count),
-  source: (m) => { source = m.data; },
-  warp: (m) => take(warp(source, ...m.at)).slice(),
+  source: (m) => { source = m.data; top = m.top; },
+  warp: (m) => { take(warp(source, ...m.at, top)); },
+  give: () => photo.slice(),
   strip: (m) => { take(m.data); },
   blur: (m) => softened(m.from, m.kind, m.w, m.h, m.long),
   clear: () => { source = photo = null; kept = {}; paint.clear(); },
