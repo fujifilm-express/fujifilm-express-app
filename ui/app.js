@@ -18,7 +18,7 @@ import { setupPhone } from './phone-view.js';
 import { dayLabel, dayOf, isActive, kindOf, matches, outLabel, seriesOf, sortByDate, stars, timeOf, versionsOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { leaveDocked, openRetouch, saveOpen, useLibrary, useLooks } from './retouch-view.js';
-import { portable } from './develop.js';
+import { portable, untouched } from './develop.js';
 import { setupLooks } from './looks-view.js';
 import { nearby } from './film-strip.js';
 import { setupXraw, openXraw } from './xraw-view.js';
@@ -401,7 +401,7 @@ async function unpaste() {
 /** `list`: entre qué fotos se pasa con las flechas; `all`, si son las de la Biblioteca y no unas elegidas. `moved`, al pasar a otra; `kept`, tras guardar. */
 const retouch = (p, { list, moved, kept, step = false, all = false }) => openRetouch({
   step,
-  id: p.id, name: p.name, raf: p.formats.includes('RAF'), url: src(p, 'base'), look: [src(p, 'large'), src(p, 'thumb')], current: p.edit,
+  id: p.id, name: p.name, raf: p.formats.includes('RAF'), url: src(p, 'base'), look: [src(p, 'large'), src(p, 'thumb')], current: p.edit, blank: untouched(p.formats),
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); await kept?.(); },
   find: async (what) => {
     const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);

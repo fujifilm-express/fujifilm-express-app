@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, turnCrop, snapshot, fade } from '../develop.js';
+import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, turnCrop, snapshot, fade, untouched } from '../develop.js';
 
 const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
 
@@ -9,6 +9,10 @@ test('sin ajustes no cambia ni un píxel', () => {
   assert.deepEqual(applyTone(ramp(), 3, {}), ramp());
   for (const t of toneTables({})) t.forEach((v, i) => assert.ok(Math.abs(v - i) < 0.01));
   assert.equal(cleanEdit({ exposure: 0, angle: 0, turns: 4, crop: { x: 0, y: 0, w: 1, h: 1 } }), null);
+});
+test('una foto con los dos archivos empieza en RAW; con uno solo, en lo que hay', () => {
+  assert.deepEqual(untouched(['RAF', 'JPG']), { raw: true });
+  for (const one of [['RAF'], ['JPG']]) assert.deepEqual(untouched(one), {});
 });
 test('las curvas nunca invierten tonos, ni con todo al extremo', () => {
   const ends = (k) => { const s = SLIDERS.find((x) => x.key === k); return [s.min, 0, s.max]; };
