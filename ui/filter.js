@@ -60,6 +60,8 @@ function hasFormat(has, want) {
   const raf = has.includes('RAF'), jpg = has.includes('JPG');
   return { both: raf && jpg, raw: raf && !jpg, jpg: jpg && !raf, RAF: raf, JPG: jpg }[want] ?? false;
 }
+/** Lista para montar: tiene JPEG o, si solo tiene RAF, ya está retocada. */
+export const isReady = (p) => p.formats.includes('JPG') || !!p.edit;
 /** Lo que hay de una foto, como se escribe en pantalla. */
 export const formatsOf = (p) => p.formats.join('+');
 

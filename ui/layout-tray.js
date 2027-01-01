@@ -1,10 +1,10 @@
 // La bandeja de un layout: las fotos elegidas o la Biblioteca, con sus filtros.
 import { openCalendar } from './collection-view.js';
 import { $, el } from './dom.js';
-import { dayOf, matches, outLabel, shortDay, sortByDate, timeOf } from './filter.js';
+import { dayOf, isReady, matches, outLabel, shortDay, sortByDate, timeOf } from './filter.js';
 import { photoCount, tr } from './i18n.js';
 
-const FORMAT = 'JPG'; // en un layout van las fotos acabadas; las que solo tienen RAF se piden aparte
+const FORMAT = 'ready'; // en un layout van las fotos acabadas; las que solo tienen RAF y no se han retocado se piden aparte
 const TRAY = 150; // miniaturas de cada tanda; las siguientes llegan al acercarse al final
 
 /** `used` da las fotos que ya están en el layout, `pick` pone una y `drag` la lleva con el ratón. */
@@ -16,11 +16,11 @@ export function setupTray({ state, src, context, photo, used, pick, drag }) {
   const picked = () => [...new Set([...picks, ...brought])].map(photo).filter((p) => p && !p.missing);
   function sought(withDay = true, format = $('y-format').value) {
     const album = $('y-album').value, only = withDay ? day : null;
-    const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : format === 'fresh' ? { format: 'JPG', out: 'no' } : { format }) };
+    const c = { text: $('y-text').value.trim(), album: album ? Number(album) : null, rating: $('y-rating').value, from: only, to: only, ...(format === 'edited' ? { edited: 'yes' } : format === 'fresh' ? { out: 'no' } : format === FORMAT ? {} : { format }) }, ready = format === 'fresh' || format === FORMAT;
     const ctx = context();
-    return sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, ctx)), false);
+    return sortByDate(state.photos.filter((p) => p.rating !== -1 && (!ready || isReady(p)) && matches(p, c, ctx)), false);
   }
-  /** Sin el filtro de JPEG sí habría fotos. */
+  /** Sin pedir que estén listas sí habría fotos. */
   const onlyRaw = () => $('y-format').value === FORMAT && sought(true, '').length > 0;
   const rest = el('p', 'rest'), ahead = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
   function thumb(p) {
@@ -57,7 +57,7 @@ export function setupTray({ state, src, context, photo, used, pick, drag }) {
     found = onlyPicked ? mine : sought(); loaded = 0;
     $('y-photos').replaceChildren();
     more();
-    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? (onlyRaw() ? tr('Estas fotos solo tienen RAF. Elige «Todas» para usarlas.') : tr('Ninguna foto coincide.')) : tr('Abre antes una carpeta en la Biblioteca.')));
+    if (!found.length) $('y-photos').append(el('p', 'dim', state.photos.length ? (onlyRaw() ? tr('Estas fotos solo tienen RAF y están sin retocar. Elige «Todas» para usarlas.') : tr('Ninguna foto coincide.')) : tr('Abre antes una carpeta en la Biblioteca.')));
     $('y-day').textContent = day ? shortDay(day) : tr('Día');
     $('y-day').setAttribute('aria-pressed', !!day);
     $('y-count').textContent = photoCount(found.length);
