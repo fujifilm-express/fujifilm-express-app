@@ -14,6 +14,7 @@ mod layouts;
 mod library;
 mod mobile;
 mod presets;
+mod raw;
 mod recipes;
 mod support;
 mod text;

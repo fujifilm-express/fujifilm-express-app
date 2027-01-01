@@ -14,6 +14,7 @@ use crate::{
     exif,
     masks::{self, Maps},
     paths,
+    raw::{self, Negative},
     rgb::{self, Rgb},
     segment::{self, Map},
     util::{lock, write_atomic},
@@ -26,6 +27,10 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+/// El lado largo de las vistas previas grandes.
+const SCREEN: usize = 2400;
+const NO_RAF: &str = "No encuentro el RAF de esta foto, y su retoque parte de él";
 
 impl Library {
     /// Escribe en NOMBRE.xmp, junto al RAF, las estrellas y las palabras clave (etiquetas y receta). El RAF no se toca.
@@ -177,7 +182,55 @@ impl Library {
             }
         }
         let second = edit.map(|e| self.overlay(e)).transpose()?.flatten();
-        develop::develop_with(jpeg, edit, max, maps, second.as_deref())
+        let o = exif::orientation(jpeg);
+        let Some(e) = edit.filter(|e| e.contains_key("raw")) else {
+            let photo = (Rgb::from_jpeg(jpeg)?, o);
+            return develop::develop_with(photo, edit, max, maps, second.as_deref());
+        };
+        let print = self.print_raw(id, jpeg, e, raw::side(e, max))?;
+        let mut rest = e.clone();
+        rest.retain(|k, _| !raw::LIGHT.contains(&k.as_str()));
+        develop::develop_with((print, o), Some(&rest), max, maps, second.as_deref())
+    }
+    /// El RAF de una foto con la luz de su retoque, aún sin girar. Guarda el último que se lee para la pantalla.
+    fn print_raw(&self, id: &str, jpeg: &[u8], e: &Edit, side: usize) -> Result<Rgb> {
+        let key = format!("{id}-{}", self.picture(id, true)?.1);
+        let mut last = lock(&self.negative);
+        if let Some((k, ready)) = last.as_ref()
+            && *k == key
+            && side <= SCREEN
+        {
+            let ready = ready.clone();
+            drop(last);
+            return Ok(ready.0.print(&ready.1, e));
+        }
+        let file = self.raf(id).ok().filter(|f| f.is_file());
+        let file = file.ok_or_else(|| Error::new(NO_RAF))?;
+        let negative = Negative::read(&fs::read(file)?, side)?;
+        let look = negative.look(&Rgb::from_jpeg(jpeg)?)?;
+        let print = negative.print(&look, e);
+        if side == SCREEN {
+            *last = Some((key, Arc::new((negative, look))));
+        }
+        Ok(print)
+    }
+    /// La foto que se retoca cuando se parte del RAF, con su luz ya puesta.
+    pub fn raw_base(&self, id: &str, light: &Value) -> Result<Vec<u8>> {
+        let e = develop::clean(light)?.unwrap_or_default();
+        let jpeg = exif::read_jpeg(&self.picture(id, true)?.0)?;
+        let print = self.print_raw(id, &jpeg, &e, SCREEN)?;
+        print
+            .oriented(exif::orientation(&jpeg))
+            .jpeg(92, false, None)
+    }
+    /// Quita de un retoque lo que no se puede enseñar ahora: la segunda foto o el RAF, si faltan. Cierto si faltaba algo.
+    fn without_missing(&self, id: &str, e: &mut Edit) -> bool {
+        let double = self.overlay(e).is_err() && e.remove("double").is_some();
+        let raw = e.contains_key("raw") && !self.raf(id).is_ok_and(|f| f.is_file());
+        if raw {
+            e.remove("raw");
+        }
+        double || raw
     }
     /// El JPEG de la segunda foto de una doble exposición. Va como salió de la cámara, sin su retoque.
     fn overlay(&self, edit: &Edit) -> Result<Option<Vec<u8>>> {
@@ -239,7 +292,11 @@ impl Library {
             let id = p.as_str().unwrap_or("");
             self.file(id)?;
             let own = self.edit(id)?;
-            let mixed = Value::Object(develop::restyle(own.clone().unwrap_or_default(), &look));
+            let mut mixed = develop::restyle(own.clone().unwrap_or_default(), &look);
+            if b["edit"]["raw"] == true && self.raf(id).is_ok() {
+                mixed.insert("raw".into(), json!(true));
+            }
+            let mixed = Value::Object(mixed);
             develop::clean(&mixed)?;
             ready.push((id, own, mixed));
         }
@@ -315,7 +372,8 @@ impl Library {
             .ok_or_else(|| Error::status(404, "No existe"))?;
         // Si falta, se ve sin ella: aquí solo se compara el color.
         let second = self.overlay(&edit).ok().flatten();
-        develop::develop_with(&base, Some(&edit), 320, maps, second.as_deref())?
+        let base = (Rgb::from_jpeg(&base)?, exif::orientation(&base));
+        develop::develop_with(base, Some(&edit), 320, maps, second.as_deref())?
             .jpeg(80, false, None)
     }
     /// Guarda un retoque con nombre. Solo cambia uno que ya exista si `replaces` lo señala.
@@ -500,7 +558,7 @@ impl Library {
         let max = match kind {
             "thumb" => 480,
             "medium" => 1200, // los layouts en el móvil, con muchas fotos a la vez
-            "large" | "base" => 2400,
+            "large" | "base" => SCREEN,
             "full" | "untouched" => usize::MAX, // para ampliar, con el retoque o sin él
             _ => return Ok(None),
         };
@@ -521,9 +579,7 @@ impl Library {
             else {
                 return Ok(Some(jpeg));
             };
-            if self.overlay(&edit).is_err() {
-                edit.remove("double");
-            }
+            self.without_missing(id, &mut edit);
             let full = self.develop(id, &jpeg, Some(&edit), max)?;
             return full.jpeg(92, false, None).map(Some);
         }
@@ -550,12 +606,8 @@ impl Library {
                 return Ok(d);
             }
             let mut edit: Option<Edit> = settings.and_then(|s| serde_json::from_str(&s).ok());
-            // Sin la segunda foto de una doble exposición se enseña la primera, sin guardarla: puede volver.
-            // Al exportar sí es un error.
-            let alone = edit.as_ref().is_some_and(|e| self.overlay(e).is_err());
-            if let Some(e) = edit.as_mut().filter(|_| alone) {
-                e.remove("double");
-            }
+            // Si falta la segunda foto o el RAF se enseña sin ellos, sin guardarla: pueden volver. Al exportar sí es un error.
+            let alone = edit.as_mut().is_some_and(|e| self.without_missing(id, e));
             let data = self
                 .develop(id, &exif::read_jpeg(&file)?, edit.as_ref(), max)?
                 .jpeg(if kind == "base" { 92 } else { 82 }, false, None)?;

@@ -157,6 +157,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "darkroom-view.js",
     "darkroom-recipe.js",
     "darkroom.css",
+    "raw-view.js",
     "retouch-strips.js",
     "retouch-worker.js",
     "recipe-groups.js",
@@ -332,6 +333,10 @@ impl App {
             "/select" => {
                 let map = self.lib.selection(&ask("id"), &ask("what"))?;
                 Response::data("application/octet-stream", "no-store", map)
+            }
+            "/raw" => {
+                let light = serde_json::from_str(&ask("light"))?;
+                Response::jpeg("no-store", self.lib.raw_base(&ask("id"), &light)?)
             }
             "/darkroom" => Response::jpeg("no-store", self.darkroom.shown().to_vec()),
             "/export" => self.exported(r)?,

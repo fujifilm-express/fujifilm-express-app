@@ -32,6 +32,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 26 | **Calendario más vistoso** | Días más grandes, años a un clic y, al pasar el ratón por un día, sus fotos |
 | 27 | **Linux y Mac** | La misma app en Linux y, en pruebas, en Mac. También la cámara por cable, en pruebas |
 | 28 | **Layouts en un paso** | Cada layout sale en su propia carpeta, con más calidad. En el móvil, todas las páginas se descargan de una vez |
+| 29 | **Partir del RAW** | Retocar desde el RAF, con el color de la cámara y más luces y sombras que recuperar. Opcional en cada foto |
 
 ## Linux y Mac, más adelante
 
@@ -51,4 +52,4 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | **Copia de todos los ajustes** | Guardar la configuración entera de la cámara, no solo C1–C7 | Por investigar |
 | **Poner en hora** | Ajustar el reloj de la cámara al conectarla | Por investigar |
 
-Fuera del plan: el revelado de RAF propio, la gradación de color y todo lo que ya hacen mejor esos programas.
+Fuera del plan: un color propio distinto del de la cámara, la gradación de color y todo lo que ya hacen mejor esos programas.

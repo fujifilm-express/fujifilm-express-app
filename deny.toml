@@ -28,3 +28,5 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# craft-raw y craft-develop (MIT o Apache-2.0), fijados a una revisión.
+allow-git = ["https://github.com/storytold/craft-libs"]
