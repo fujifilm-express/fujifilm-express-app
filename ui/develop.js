@@ -94,6 +94,8 @@ export function portable(edit) {
   const masks = (edit?.masks ?? []).filter((m) => travels(m) && !m.off && Object.values(m.tone ?? {}).some(Boolean)).map(({ zones, ...m }) => { const found = (zones ?? []).filter(travels).map(blank); return { ...blank(m), ...(found.length && { zones: found }) }; });
   return { ...Object.fromEntries(Object.entries(toneOnly(edit)).filter(([, v]) => v)), ...(masks.length && { masks }) };
 }
+/** Lo que se copia de un retoque: lo que vale para otra foto y si parte del RAW. */
+export const lookOf = (edit) => structuredClone({ ...portable(edit), ...(edit?.raw && { raw: true }) });
 /** Un retoque con otra luz, color y máscaras automáticas. Conserva el encuadre y las máscaras puestas a mano. */
 /** Un estilo con menos fuerza: de 0, nada, a 1, tal como se guardó. */
 export function fade(look, part) {
