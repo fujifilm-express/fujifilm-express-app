@@ -518,7 +518,7 @@ export async function openRetouch({ id, name, url, look = [], current, blank = {
   styles.fill(); history(); $('r-paste').disabled = !around?.look.get();
   spread.show(around?.strip() ?? [], around?.id);
   const img = Object.assign(new Image(), { src: url });
-  try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = tr('No puedo cargar esta foto.'); return; }
+  try { await img.decode(); } catch { if (mine === turn) $('r-status').textContent = tr('No puedo cargar esta foto. Comprueba que su disco está conectado'); return; }
   if (mine !== turn) return; // ya se ha pasado a otra
   const long = Math.max(img.naturalWidth, img.naturalHeight), sides = [...new Set(SIDES.map((v) => Math.min(v, long)))];
   copies = camera = copiesOf(img, sides.map((side) => [img.naturalWidth, img.naturalHeight].map((v) => Math.round(v * side / long))));

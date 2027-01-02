@@ -72,7 +72,7 @@ pub fn require_folder(input: &str, label: &str) -> Result<PathBuf> {
         Error::new(if e.kind() == std::io::ErrorKind::NotFound {
             format!("No encuentro {label}: {input}")
         } else {
-            format!("No puedo leer {label}: {e}")
+            format!("No puedo leer {label}: {}", crate::error::reason(&e))
         })
     })?;
     if !m.is_dir() {
