@@ -650,6 +650,19 @@ impl Library {
         Ok((name, img.jpeg(canvas::QUALITY, true, exif.as_deref())?))
     }
 
+    /// Dónde enfocó la cámara, de 0 a 1 en la foto derecha y sin retocar, y lo que mide. Un objeto vacío si no lo apunta.
+    pub fn focus(&self, id: &str) -> Result<Value> {
+        let (tags, turn) = exif::read_turned(&self.picture(id, true)?.0)?;
+        let Some((at, (w, h))) = tags.focus().zip(tags.size) else {
+            return Ok(json!({}));
+        };
+        let side = |(a, b): (f64, f64)| if turn > 4 { (b, a) } else { (a, b) };
+        let (w, h) = side((w, h));
+        Ok(
+            json!({ "at": exif::upright(at, turn), "w": w, "h": h, "zone": tags.focus_zone().map(side) }),
+        )
+    }
+
     /// Miniatura o vista grande, generada una vez y guardada en la caché propia.
     pub fn preview(&self, id: &str, kind: &str) -> Result<Option<Vec<u8>>> {
         let max = match kind {

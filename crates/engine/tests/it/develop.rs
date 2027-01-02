@@ -263,6 +263,62 @@ fn the_full_view_is_the_camera_jpeg_or_its_edit() {
 }
 
 #[test]
+fn el_punto_de_enfoque_gira_con_la_foto() {
+    let d = tempfile::tempdir().unwrap();
+    let (root, app) = (
+        d.path().join("fotos"),
+        fuji_engine::api::App::new(&d.path().join("datos"), 0, None).unwrap(),
+    );
+    let photo = |turn, notes: &crate::support::Notes| {
+        raf(&quadrants(Some(&crate::support::exif(
+            "2026:01:01 10:00:00",
+            160,
+            turn,
+            notes,
+        ))))
+    };
+    let at = vec![(0x1023, 3, vec![60, 150])];
+    let zone = vec![
+        (0x1022, 3, vec![256]),
+        (0x1023, 3, vec![60, 150]),
+        (0x102d, 9, vec![2 << 5 << 16 | 4 << 16 | 274]),
+    ];
+    put(&root.join("recta.RAF"), &photo(1, &at));
+    put(&root.join("de-pie.RAF"), &photo(8, &zone));
+    put(
+        &root.join("nada.RAF"),
+        &photo(1, &vec![(0x1023, 3, vec![0, 0])]),
+    );
+    put(
+        &root.join("manual.RAF"),
+        &photo(1, &vec![(0x1021, 3, vec![1]), (0x1023, 3, vec![60, 150])]),
+    );
+    let seen = scan(&app, &root);
+    let focus = |name: &str| {
+        let id = crate::support::find(&seen, name).unwrap()["id"]
+            .as_str()
+            .unwrap();
+        let r = app.desktop_request(&fuji_engine::api::Request {
+            method: "GET".into(),
+            path: "/api/focus".into(),
+            query: format!("photo={id}"),
+            ..Default::default()
+        });
+        assert_eq!(r.status, 200);
+        serde_json::from_slice::<Value>(&r.body).unwrap()
+    };
+    assert_eq!(
+        focus("recta"),
+        json!({ "at": [0.2, 0.75], "w": 300., "h": 200., "zone": null })
+    );
+    let tall = focus("de-pie"); // cuatro puntos por dos, con la foto girada
+    assert_eq!(tall["at"], json!([0.75, 0.8]));
+    let size = |i: usize| (tall["zone"][i].as_f64().unwrap() * 1000.).round();
+    assert_eq!((size(0), size(1)), (210., 280.));
+    assert_eq!((focus("nada"), focus("manual")), (json!({}), json!({})));
+}
+
+#[test]
 fn a_mask_follows_the_photo_and_only_changes_its_area() {
     let j = fuji_engine::rgb::Rgb {
         w: 300,

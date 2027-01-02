@@ -34,6 +34,7 @@ import { setupImport } from './import-view.js';
 import { setupLayouts } from './layouts-view.js';
 import { setupBackup } from './backup-view.js';
 import { setupZoom } from './loupe-zoom.js';
+import { setupFocusPoint } from './focus-point.js';
 import { setupCompare, MOST } from './compare-view.js';
 import { setupLayoutExport } from './layout-export.js';
 import { setupExport } from './export-view.js';
@@ -224,7 +225,7 @@ function drawLoupe() {
   const p = state.shown[state.current];
   if (!p) return $('loupe').close();
   const r = recipeOf(p);
-  zoom.show({ small: src(p, 'thumb'), large: src(p, 'large'), full: src(p, 'full') }); $('big').alt = p.name;
+  zoom.show({ small: src(p, 'thumb'), large: src(p, 'large'), full: src(p, 'full'), focus: (img) => focusOf(p, img) }); $('big').alt = p.name;
   // Se preparan las que vienen, más hacia donde se va pasando.
   ahead = (zoom.on ? [1, -1] : [1, 2, 3, -1]).map((n) => state.shown[state.current + n * way]).filter(Boolean).map((x) => Object.assign(new Image(), { src: src(x, zoom.on ? 'full' : 'large') }));
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
@@ -260,6 +261,7 @@ function drawLoupe() {
   drawSettings($('l-settings'), r?.settings);
 }
 
+const focusOf = setupFocusPoint(api);
 const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
 const tell = (text) => { $('l-message').textContent = text; compare.say(text); if (!$('loupe').open && !compare.isOpen) say(text); };
 const rated = []; // lo puntuado, para deshacerlo; cada paso puede ser de varias fotos
@@ -343,7 +345,7 @@ async function undoRating() {
   await saved;
 }
 const compare = setupCompare({
-  src, stars, undo: () => undoRating(), keep: (p) => keepThis(p),
+  src, stars, focus: focusOf, undo: () => undoRating(), keep: (p) => keepThis(p),
   rate(p, rating) { rated.push([{ id: p.id, rating: p.rating }]); compare.say(''); apply([[p, rating]]); },
   closed(p) { if (together) return parted(p); state.current = state.shown.indexOf(p); drawLoupe(); },
 });

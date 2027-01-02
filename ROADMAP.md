@@ -58,6 +58,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 52 | **Saturación que conserva los tonos** | Al subirla, un cielo turquesa no se vuelve azul ni un atardecer, amarillo |
 | 53 | **«Por color» sin quemar** | Aclarar o saturar los naranjas de un atardecer ya no lo deja en blanco y amarillo |
 | 54 | **Nivelar sola** | Un botón busca el horizonte o una pared y endereza la foto; si no ve una línea clara, lo dice |
+| 55 | **Ampliar donde se enfocó** | Con `Z`, la foto se amplía en el punto que enfocó la cámara; al comparar, cada una en el suyo |
 
 ## Linux y Mac, más adelante
 

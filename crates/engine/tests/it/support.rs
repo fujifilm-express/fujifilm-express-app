@@ -149,6 +149,8 @@ pub fn exif(taken: &str, iso: u16, orientation: u16, notes: &Notes) -> Vec<u8> {
             (0x8827, 3, 1, iso.to_le_bytes().to_vec()),
             (0x9003, 2, dn, date),
             (0x927c, 7, maker.len() as u32, maker),
+            (0xa002, 3, 1, 300u16.to_le_bytes().to_vec()),
+            (0xa003, 3, 1, 200u16.to_le_bytes().to_vec()),
         ],
     );
     [b"Exif\0\0II*\0\x08\0\0\0".to_vec(), main(at as u32), sub].concat()

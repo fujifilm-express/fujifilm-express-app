@@ -125,6 +125,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "heal-view.js",
     "auto-light.js",
     "level.js",
+    "focus-point.js",
     "base.css",
     "retouch.css",
     "color-mix.js",
@@ -502,6 +503,7 @@ impl App {
             }
             ("GET", "/api/status") => lib.status(),
             ("GET", "/api/photos") => lib.list(root(&json!(query(&r.query, "root"))).as_deref())?,
+            ("GET", "/api/focus") => lib.focus(&query(&r.query, "photo"))?,
             ("POST", "/api/scan") => lib.start_scan(b["path"].as_str().unwrap_or(""))?,
             ("POST", "/api/rate") => lib.rate(b)?,
             ("POST", "/api/trash") => lib.trash(b, paths::recyclable, paths::recycle)?,
