@@ -117,9 +117,19 @@ export function rowsOf(soft, w, from, to, px, channels = 4) {
   return out;
 }
 export const blurred = (px, kind, w, h, long, channels = 4, own = null) => rowsOf(softened(px, kind, w, h, long, channels, own), w, 0, h, px, channels);
-/** Lo que suman nitidez, ruido y claridad en un punto: `near` y `far`, lo que se aparta de su desenfoque fino y del ancho (`wide`). */
-export function delta(near, far, wide, S, N, C, T) {
-  const a = near < 0 ? -near : near, q = near * near / (T * T), m = wide / 127.5 - 1, m2 = m * m; // lo pequeño es ruido; lo grande, un borde
+/** Cuánto detalle hay en los ocho puntos de alrededor de cada uno, sin contar el propio: un borde sigue en los de al lado y una mota no. */
+export function beside(L, A, w, h) {
+  const d = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let n = 0; n < d.length; n++) { const v = L[n] - A[n]; d[n] = v * v; }
+  for (let y = 0, n = 0; y < h; y++) {
+    const o = y * w, a = y ? o - w : o, b = y < h - 1 ? o + w : o;
+    for (let x = 0; x < w; x++, n++) { const l = x ? x - 1 : x, r = x < w - 1 ? x + 1 : x; out[n] = (d[a + l] + d[a + r] + d[b + l] + d[b + r] + 2 * (d[a + x] + d[b + x] + d[o + l] + d[o + r])) / 12; }
+  }
+  return out;
+}
+/** Lo que suman nitidez, ruido y claridad en un punto: `near` y `far`, lo que se aparta de su desenfoque fino y del ancho (`wide`); `busy`, su `beside`. */
+export function delta(near, far, wide, S, N, C, T, busy) {
+  const a = near < 0 ? -near : near, q = busy / (T * T), m = wide / 127.5 - 1, m2 = m * m; // lo pequeño es ruido; lo grande, un borde
   return S * near * a / (a + 2) - N * near / (1 + q * q) + C * far / (1 + (far < 0 ? -far : far) / 60) * (1 - m2 * m2);
 }
 /** Sombras y altas luces: por cuánto se multiplica un punto según la luz que tiene alrededor, cada cuarto de nivel. Sus tres colores
@@ -143,9 +153,9 @@ export function applyDetail(data, channels, w, h, long, e, kept = {}) {
   const L = kept.luma ??= lumaOf(px, channels);
   const [A, B] = ['fine', 'wide'].map((k) => (blursFor(e, long).includes(k) ? kept[k] ??= blurred(px, k, w, h, long, channels) : null));
   if (!A && !B) return data;
-  const light = lifts(e);
+  const light = lifts(e), D = A && N ? kept.beside ??= beside(L, A, w, h) : null;
   for (let n = 0, i = 0; n < L.length; n++, i += channels) {
-    const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T);
+    const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T, D ? D[n] : 0);
     const k = light ? lifted(light, B[n], Math.max(px[i], px[i + 1], px[i + 2]) + d) : 1;
     for (let c = i; c < i + 3; c++) { const v = (px[c] + d) * k + 0.5; px[c] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
   }

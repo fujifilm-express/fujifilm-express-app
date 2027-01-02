@@ -366,8 +366,8 @@ export function focusLayers(edit, base, degrees, frame, crop, masks, maps = {}) 
 }
 /** Lo que decide el resultado de `focusLayers`, para saber si hay que repetirlo. */
 export const focusKey = (edit, place, masks, maps) => JSON.stringify([ALL.map((k) => edit[k]), masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);
-/** Filas de más que necesita cada franja a cada lado para dar lo mismo que la foto entera: cada capa con tonos elegidos y cada ajuste por color miran a su alrededor. */
-export const margin = (edit, masks, long) => masks.reduce((n, m) => n + (m.range ? 1 + focused(m.tone) : 0) + !!m.tone?.mix, +!!edit.mix) * REACH * cellOf(long);
+/** Filas de más que necesita cada franja a cada lado para dar lo mismo que la foto entera: cada capa con tonos elegidos y cada ajuste por color miran a su alrededor; el ruido, solo al lado. */
+export const margin = (edit, masks, long) => masks.reduce((n, m) => n + (m.range ? 1 + focused(m.tone) : 0) + !!m.tone?.mix, +!!edit.mix) * REACH * cellOf(long) + ([edit, ...masks.map((m) => m.tone)].some((t) => t?.denoise) ? cellOf(long) : 0);
 /** Aplica la luz y el color de las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
 export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}) {
   const px = bytes(data);

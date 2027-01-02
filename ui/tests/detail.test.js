@@ -79,3 +79,11 @@ test('el cuentagotas deja gris lo que se pulsa', () => {
   assert.equal(neutral([200, 128, 60]).temperature, -100); // el control no da más de sí
   assert.deepEqual([neutral([3, 3, 3]), neutral([255, 250, 240])], [null, null]);
 });
+// Lo que decidía era cada punto por su cuenta: el grano se iba y las motas más fuertes se quedaban solas.
+test('quitar ruido se lleva las motas y respeta los bordes', () => {
+  const w = 60, h = 40, px = new Uint8ClampedArray(w * h * 3).fill(90), at = (x, y) => (y * w + x) * 3, gray = (x, y, v) => px.fill(v, at(x, y), at(x, y) + 3);
+  gray(15, 20, 125); for (let y = 0; y < h; y++) for (let x = 40; x < w; x++) gray(x, y, 190);
+  applyDetail(px, 3, w, h, 2400, { denoise: 80 });
+  assert.ok(px[at(15, 20)] < 104, `la mota: ${px[at(15, 20)]}`);
+  assert.ok(px[at(39, 20)] < 96 && px[at(40, 20)] > 184, `el borde: ${px[at(39, 20)]} ${px[at(40, 20)]}`);
+});
