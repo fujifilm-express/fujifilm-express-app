@@ -10,7 +10,7 @@ test('detalle y efectos dan los píxeles que espera la exportación', () => {
   const f = JSON.parse(readFileSync(new URL('fixtures/detail.json', import.meta.url)));
   for (const { edit, long, px } of f.cases) {
     const d = Uint8ClampedArray.from(f.px), win = { x: f.x, y: f.y, w: f.w, h: f.h };
-    applyDetail(d, 3, f.w, f.h, long, edit); applyTone(d, 3, edit); applyEffects(d, 3, win, win, long, edit);
+    applyDetail(d, 3, f.w, f.h, long, edit); applyTone(d, 3, edit, { w: f.w, h: f.h, long }); applyEffects(d, 3, win, win, long, edit);
     assert.deepEqual([...d], px, JSON.stringify(edit));
   }
 });

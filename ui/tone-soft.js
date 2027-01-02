@@ -7,23 +7,25 @@ export const cellOf = (long) => Math.max(1, Math.round(long * SIDE));
 /** Celdas a cada lado que deciden el peso de un punto: dos medias y la vecina con la que se mezcla. */
 export const REACH = 2 * NEAR + 1;
 
-/** La media de cada celda con sus vecinas. */
-function mean(v, w, h) {
+/** La media de cada celda con sus vecinas; fuera se repite la del borde. Con las cinco a la vista va mucho más rápido que con un bucle. */
+export function mean(v, w, h) {
   const across = new Float64Array(v.length), out = new Float64Array(v.length), side = 2 * NEAR + 1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0;
-    for (let d = -NEAR; d <= NEAR; d++) s += v[y * w + Math.min(w - 1, Math.max(0, x + d))];
-    across[y * w + x] = s / side;
+  for (let y = 0; y < h; y++) {
+    const o = y * w, last = o + w - 1;
+    for (let x = 0; x < w; x++) {
+      const i = o + x;
+      across[i] = x > 1 && x < w - 2 ? (v[i - 2] + v[i - 1] + v[i] + v[i + 1] + v[i + 2]) / side
+        : (v[Math.max(o, i - 2)] + v[Math.max(o, i - 1)] + v[i] + v[Math.min(last, i + 1)] + v[Math.min(last, i + 2)]) / side;
+    }
   }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let s = 0;
-    for (let d = -NEAR; d <= NEAR; d++) s += across[Math.min(h - 1, Math.max(0, y + d)) * w + x];
-    out[y * w + x] = s / side;
+  for (let y = 0; y < h; y++) {
+    const at = (d) => Math.min(h - 1, Math.max(0, y + d)) * w, a = at(-2), b = at(-1), c = at(0), d = at(1), e = at(2);
+    for (let x = 0; x < w; x++) out[c + x] = (across[a + x] + across[b + x] + across[c + x] + across[d + x] + across[e + x]) / side;
   }
   return out;
 }
 /** Entre qué celdas cae cada punto y cuánto pesa la segunda. Con enteros, para que una franja dé lo mismo que la foto entera. */
-function between(n, cell, cells) {
+export function between(n, cell, cells) {
   const a = new Int32Array(n), b = new Int32Array(n), f = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const t = 2 * i + 1 - cell, j = Math.floor(t / (2 * cell));

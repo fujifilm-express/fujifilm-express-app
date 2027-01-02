@@ -340,7 +340,7 @@ mod tests {
             let e = case["edit"].as_object().unwrap();
             let long = case["long"].as_u64().unwrap() as usize;
             apply(&mut img, e, long);
-            img.tone(e);
+            img.tone(e, long);
             effects(&mut img, e, long, (n("x"), n("y")));
             let want = bytes(&case["px"]);
             let worst = img.px.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max();

@@ -3,6 +3,7 @@ use crate::{
     develop::Edit,
     error::{Error, Result},
     maths::js_round,
+    soft::{between, cell_of, mean},
 };
 use rayon::prelude::*;
 use serde_json::{Value, json};
@@ -65,41 +66,133 @@ fn curves(mix: &Value) -> Vec<[f64; 3]> {
         })
         .collect()
 }
-/// Aplica el ajuste a píxeles RGB. Los grises no cambian y los colores apagados, poco.
-pub fn apply(px: &mut [u8], width: usize, mix: &Value) {
-    let curves = curves(mix);
-    px.par_chunks_mut(width * 3).for_each(|row| {
-        for p in row.as_chunks_mut::<3>().0 {
-            *p = shift(*p, &curves);
-        }
-    });
+/// Variación de color (al cuadrado, de 0 a 1) que ya cuenta como un borde.
+const FLAT: f64 = 0.0003;
+/// De una celda grande basta mirar uno de cada dos puntos, a lo ancho y a lo alto.
+fn step_of(cell: usize) -> usize {
+    if cell < 4 { 1 } else { 2 }
 }
-fn shift(p: [u8; 3], curves: &[[f64; 3]]) -> [u8; 3] {
-    let [mut r, mut g, mut b] = p.map(f64::from);
-    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
-    let c = mx - mn;
-    if c < 2. {
-        return p;
-    }
-    let mut h = if mx == r {
+
+fn luma([r, g, b]: [f64; 3]) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/// Dónde cae un color en la rueda, de 0 a 6.
+fn hue([r, g, b]: [f64; 3], mx: f64, c: f64) -> f64 {
+    let h = if mx == r {
         (g - b) / c
     } else if mx == g {
         (b - r) / c + 2.
     } else {
         (r - g) / c + 4.
     };
-    if h < 0. {
-        h += 6.;
-    }
-    let [turn, sat, light] = curves[((h * 256.) as usize).min(STEPS - 1)];
-    if turn == 0. && sat == 0. && light == 0. {
-        return p;
+    if h < 0. { h + 6. } else { h }
+}
+/// Lo que toca a un color suelto: a los grises, nada, y a los colores apagados, poco.
+fn share(p: [f64; 3], curves: &[[f64; 3]]) -> [f64; 3] {
+    let mx = p[0].max(p[1]).max(p[2]);
+    let c = mx - p[0].min(p[1]).min(p[2]);
+    if c < 2. {
+        return [0.; 3];
     }
     let k = (4. * c / mx).min(1.) * (c / 16.).min(1.);
-    let luma = |r: f64, g: f64, b: f64| 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    let l = luma(r, g, b);
-    if turn != 0. {
-        h += turn * k;
+    curves[((hue(p, mx, c) * 256.) as usize).min(STEPS - 1)].map(|v| v * k)
+}
+/// Lo que el rojo y el azul se apartan de la luz.
+fn tint(p: [f64; 3]) -> [f64; 2] {
+    let l = luma(p);
+    [(p[0] - l) / 255., (p[2] - l) / 255.]
+}
+/// Aplica el ajuste a píxeles RGB. `long` es el lado largo de la foto entera.
+///
+/// En un cielo el tono baila de un punto a otro, y con él lo que le toca: salían cuadros y escalones. Aquí sale de un filtro
+/// guiado por el color: una recta por celda desde `tint`. Alisa lo liso y no se sale de los bordes.
+pub fn apply(px: &mut [u8], width: usize, long: usize, mix: &Value) {
+    if width == 0 || px.is_empty() {
+        return;
+    }
+    let curves = curves(mix);
+    let ends: [(f64, f64); 3] = std::array::from_fn(|j| {
+        let all = curves.iter().map(|v| v[j]);
+        all.fold((0., 0.), |(a, b): (f64, f64), v| (a.min(v), b.max(v)))
+    });
+    let cell = cell_of(long);
+    let step = step_of(cell);
+    let (w, h) = (width.div_ceil(cell), (px.len() / 3 / width).div_ceil(cell));
+    // Por celda: el color, sus cuadrados, lo que toca y lo que toca por el color.
+    let sums: Vec<[f64; 14]> = px
+        .par_chunks(width * 3 * cell)
+        .flat_map_iter(|rows| {
+            let mut line = vec![[0.; 14]; w];
+            for row in rows.chunks(width * 3).step_by(step) {
+                for (s, part) in line.iter_mut().zip(row.chunks(cell * 3)) {
+                    for p in part.as_chunks::<3>().0.iter().step_by(step) {
+                        let p = p.map(f64::from);
+                        let ([u, v], t) = (tint(p), share(p, &curves));
+                        for (s, v) in s.iter_mut().zip([u, v, u * u, u * v, v * v]) {
+                            *s += v;
+                        }
+                        for (j, t) in t.iter().enumerate() {
+                            s[5 + j] += t;
+                            s[8 + j] += t * u;
+                            s[11 + j] += t * v;
+                        }
+                    }
+                }
+            }
+            let rows = (rows.len() / (width * 3)).div_ceil(step);
+            line.into_iter().enumerate().map(move |(x, s)| {
+                let n = (rows * cell.min(width - x * cell).div_ceil(step)) as f64;
+                s.map(|s| s / n)
+            })
+        })
+        .collect();
+    let lines: Vec<[f64; 9]> = mean(&sums, w, h)
+        .iter()
+        .map(|m| {
+            let (u, v) = (m[0], m[1]);
+            let (a, b, d) = (m[2] - u * u + FLAT, m[3] - u * v, m[4] - v * v + FLAT);
+            let mut out = [0.; 9];
+            for j in 0..3 {
+                let t = m[5 + j];
+                let (p, q) = (m[8 + j] - t * u, m[11 + j] - t * v);
+                let z = a * d - b * b;
+                let (by_u, by_v) = ((p * d - q * b) / z, (q * a - p * b) / z);
+                out[j * 3..j * 3 + 3].copy_from_slice(&[by_u, by_v, t - by_u * u - by_v * v]);
+            }
+            out
+        })
+        .collect();
+    let lines = mean(&lines, w, h);
+    px.par_chunks_mut(width * 3)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let (a, b, f) = between(y, cell, h);
+            let line: Vec<[f64; 9]> = (0..w)
+                .map(|x| blend(&lines[a * w + x], &lines[b * w + x], f))
+                .collect();
+            for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                let (c, d, t) = between(x, cell, w);
+                let at = blend(&line[c], &line[d], t);
+                let [u, v] = tint(p.map(f64::from));
+                let k = std::array::from_fn(|j| {
+                    let n = at[j * 3] * u + at[j * 3 + 1] * v + at[j * 3 + 2];
+                    n.clamp(ends[j].0, ends[j].1)
+                });
+                *p = shift(*p, k);
+            }
+        });
+}
+fn blend(a: &[f64; 9], b: &[f64; 9], t: f64) -> [f64; 9] {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+/// Gira, satura y aclara un punto.
+fn shift(p: [u8; 3], [turn, sat, light]: [f64; 3]) -> [u8; 3] {
+    let old = p.map(f64::from);
+    let [mut r, mut g, mut b] = old;
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    let (c, l) = (mx - mn, luma(old));
+    if turn != 0. && c >= 2. {
+        let mut h = hue(old, mx, c) + turn;
         if h < 0. {
             h += 6.;
         } else if h >= 6. {
@@ -116,11 +209,10 @@ fn shift(p: [u8; 3], curves: &[[f64; 3]]) -> [u8; 3] {
             _ => (mx, mn, down),
         };
         // Girar el tono no debe cambiar la luz.
-        let d = l - luma(r, g, b);
+        let d = l - luma([r, g, b]);
         (r, g, b) = (r + d, g + d, b + d);
     }
-    let (s, m) = (1. + sat * k, 1. + light * k);
-    [r, g, b].map(|v| ((l + (v - l) * s) * m + 0.5) as u8)
+    [r, g, b].map(|v| ((l + (v - l) * (1. + sat)) * (1. + light) + 0.5) as u8)
 }
 
 #[cfg(test)]
@@ -138,7 +230,7 @@ mod tests {
                     std::array::from_fn(|c| pair[n][c].as_u64().unwrap() as u8)
                 };
                 let mut px = rgb(0);
-                apply(&mut px, 1, &mix);
+                apply(&mut px, 1, 1, &mix);
                 let near = px.iter().zip(rgb(1)).all(|(a, b)| a.abs_diff(b) <= 1);
                 assert!(near, "{mix} {pair}: {px:?}");
             }

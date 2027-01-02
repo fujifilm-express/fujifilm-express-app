@@ -571,7 +571,8 @@ impl Negative {
                 return Ok(plain.clone());
             }
             let mut img = self.expose(look, e, &Layers::default(), false);
-            img.tone(&raw_layers::after(&own, &[]));
+            let long = img.w.max(img.h);
+            img.tone(&raw_layers::after(&own, &[]), long);
             let plain = Arc::new(Plain::new(img)?);
             *last = Some((own, plain.clone()));
             Ok(plain)

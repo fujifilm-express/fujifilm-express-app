@@ -42,6 +42,8 @@ const RAW_LOOK: u8 = 8;
 /// Lo mismo con la claridad y con las sombras y altas luces, que se aplican también al JPEG.
 const CLARITY_LOOK: &str = "2";
 const LIGHT_LOOK: &str = "l2";
+/// Y con el ajuste por color.
+const MIX_LOOK: &str = "m2";
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
         let clarity = if e.contains("\"clarity\"") {
@@ -54,10 +56,14 @@ fn edit_tag(e: Option<&str>) -> String {
         } else {
             ""
         };
+        let mix = if e.contains("\"mix\"") { MIX_LOOK } else { "" };
         if e.contains("\"raw\":true") {
-            format!("-e{}", sha(&format!("{clarity}{light}{RAW_LOOK}{e}"), 10))
+            format!(
+                "-e{}",
+                sha(&format!("{clarity}{light}{mix}{RAW_LOOK}{e}"), 10)
+            )
         } else {
-            format!("-e{}", sha(&format!("{clarity}{light}{e}"), 10))
+            format!("-e{}", sha(&format!("{clarity}{light}{mix}{e}"), 10))
         }
     })
 }

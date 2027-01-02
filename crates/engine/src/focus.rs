@@ -179,7 +179,7 @@ mod tests {
             let source = needed(&e).then(|| img.part((0, 0, w, h)));
             detail::apply(&mut img, &e, base.0.max(base.1));
             apply(&mut img, &e, &Maps::new(), base, &place, crop, source, None);
-            img.tone(&e);
+            img.tone(&e, base.0.max(base.1));
             crate::masks::apply(&mut img, &e, &Maps::new(), base, &place, crop);
             let want = bytes(&case["px"]);
             let worst = img.px.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max();
