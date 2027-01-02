@@ -54,7 +54,7 @@ test('un desenfoque grande, ampliado por franjas, es el mismo que de una vez', (
   for (const kind of ['wide', 'soft4', 'glow']) { // a 1500 de lado, todos se reducen antes
     const soft = softened(px, kind, w, h, 1500), whole = blurred(px, kind, w, h, 1500), k = whole.length / h;
     assert.ok(soft[0].f > 1);
-    for (const r of split(h, 4)) assert.deepEqual(rowsOf(soft, w, r.from, r.to), whole.slice(r.from * k, r.to * k), kind);
+    for (const r of split(h, 4)) assert.deepEqual(rowsOf(soft, w, r.from, r.to, px.subarray(r.from * w * 4, r.to * w * 4)), whole.slice(r.from * k, r.to * k), kind);
   }
 });
 test('por franjas sale exactamente lo mismo que de una vez', async () => {

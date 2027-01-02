@@ -9,6 +9,8 @@ use rayon::prelude::*;
 
 const FINE: f64 = 0.0004;
 const WIDE: f64 = 0.012;
+/// Lo que varía la luz alrededor (al cuadrado, de 0 a 255) para contar como un borde a medias.
+const EDGE: f32 = 400.;
 const GRAINS: f64 = 2000.;
 const RINGS: usize = 2048;
 
@@ -18,7 +20,38 @@ pub(crate) fn luma(p: [f32; 3]) -> f32 {
 
 /// Desenfoque gaussiano. Los grandes se hacen sobre una copia reducida, que da casi lo mismo mucho antes.
 fn blur(src: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
+    let (f, sw, sh) = sizes(w, h, sigma);
+    let small = reduce(src, w, h, f);
+    enlarge(gauss(&small, sw, sh, sigma / f as f64), w, h, f)
+}
+/// El ancho, que respeta los bordes: sale de una recta desde la luz de cada punto. Junto a un borde fuerte es casi la
+/// propia luz, así la claridad no deja halos; en lo demás, la media de alrededor.
+fn within(src: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
+    let (f, sw, sh) = sizes(w, h, sigma);
+    let small = reduce(src, w, h, f);
+    let soft = |v: &[f32]| gauss(v, sw, sh, sigma / f as f64);
+    let square: Vec<f32> = small.iter().map(|v| v * v).collect();
+    let (mean, square) = (soft(&small), soft(&square));
+    let slope = mean.iter().zip(&square).map(|(m, s)| {
+        let varied = (s - m * m).max(0.);
+        varied / (varied + EDGE)
+    });
+    let slope: Vec<f32> = slope.collect();
+    let base: Vec<f32> = mean.iter().zip(&slope).map(|(m, a)| m * (1. - a)).collect();
+    let (a, b) = (
+        enlarge(soft(&slope), w, h, f),
+        enlarge(soft(&base), w, h, f),
+    );
+    let lines = a.iter().zip(&b).zip(src);
+    lines.map(|((a, b), v)| a * v + b).collect()
+}
+/// Cuánto se reduce la foto para un desenfoque, y cómo queda.
+fn sizes(w: usize, h: usize, sigma: f64) -> (usize, usize, usize) {
     let f = ((sigma / 3.).floor() as usize).max(1);
+    (f, w.div_ceil(f), h.div_ceil(f))
+}
+/// Copia `f` veces más pequeña, con la media de cada trozo.
+fn reduce(src: &[f32], w: usize, h: usize, f: usize) -> Vec<f32> {
     let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
     let mut small = vec![0f32; sw * sh];
     small.par_chunks_mut(sw).enumerate().for_each(|(y, row)| {
@@ -33,7 +66,9 @@ fn blur(src: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
             *v = (sum / (rows.len() * cols.len()) as f64) as f32;
         }
     });
-    let s = sigma / f as f64;
+    small
+}
+fn gauss(small: &[f32], sw: usize, sh: usize, s: f64) -> Vec<f32> {
     let r = ((s * 2.5).ceil() as usize).max(1);
     let mut k: Vec<f32> = (0..=r)
         .map(|i| (-((i * i) as f64) / (2. * s * s)).exp() as f32)
@@ -64,9 +99,14 @@ fn blur(src: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
             }
         }
     });
+    out
+}
+/// Lleva a su tamaño una copia reducida.
+fn enlarge(out: Vec<f32>, w: usize, h: usize, f: usize) -> Vec<f32> {
     if f == 1 {
         return out;
     }
+    let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
     let mut big = vec![0f32; w * h];
     let place = |n: usize, size: usize| {
         let v = ((n as f64 + 0.5) / f as f64 - 0.5).clamp(0., size as f64 - 1.);
@@ -141,7 +181,7 @@ impl Blurs {
             self.near = blur(&self.luma, img.w, img.h, long as f64 * FINE);
         }
         if edge.c != 0. && self.far.is_empty() {
-            self.far = blur(&self.luma, img.w, img.h, long as f64 * WIDE);
+            self.far = within(&self.luma, img.w, img.h, long as f64 * WIDE);
         }
     }
     /// Cuánta luz se suma en el punto `i`.

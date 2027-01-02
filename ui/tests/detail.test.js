@@ -17,6 +17,16 @@ test('detalle y efectos dan los píxeles que espera la exportación', () => {
 test('el desenfoque no cambia lo liso ni la media', () => {
   assert.ok(blur(new Float32Array(600).fill(90), 30, 20, 7).every((v) => Math.abs(v - 90) < 0.01));
 });
+// Con una media sin más, este borde se pasaba 24 niveles.
+test('la claridad no deja halos junto a un borde fuerte, pero sí marca lo suave', () => {
+  const w = 300, h = 60, draw = (light) => Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 255 : light((i >> 2) % w)));
+  const run = (light) => { const d = draw(light); applyDetail(d, 4, w, h, 1500, { clarity: 100 }); return (x) => d[(30 * w + x) * 4]; };
+  const edge = run((x) => (x < 150 ? 30 : 200)), soft = run((x) => 120 + 8 * Math.sin(x / 8));
+  for (let x = 151; x < 200; x++) assert.ok(Math.abs(edge(x) - 200) <= 6, `${x}: ${edge(x)}`);
+  for (let x = 100; x < 149; x++) assert.ok(Math.abs(edge(x) - 30) <= 6, `${x}: ${edge(x)}`);
+  const all = Array.from({ length: 200 }, (_, i) => soft(50 + i));
+  assert.ok(Math.max(...all) - Math.min(...all) > 20);
+});
 test('la viñeta y el grano caen en el mismo sitio al ampliar una parte', () => {
   const area = { x: 10, y: 5, w: 90, h: 60 }, e = { vignette: -60, grain: 80 }, whole = new Uint8ClampedArray(90 * 60 * 4).fill(120), part = new Uint8ClampedArray(20 * 10 * 4).fill(120);
   applyEffects(whole, 4, area, area, 200, e);
