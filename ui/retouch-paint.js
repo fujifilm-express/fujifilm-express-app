@@ -7,7 +7,7 @@ import { placeHaze } from './haze.js';
 import { applyMasks, focusKey, focusLayers, focusTones, maskKey } from './masks.js';
 
 export function setupPaint() {
-  let photo = {}, before = {}, work = null, sharp = {};
+  let photo = {}, before = {}, work = null, sharp = {}, lit = {};
   /** La foto con su detalle y sus desenfoques, también los de las capas: solo se rehace si cambian, y mover la luz no la toca. */
   function detailed(e, place, masks, maps, focus) {
     const [base, , , win] = place, layers = focusLayers(e, ...place, masks, maps);
@@ -34,8 +34,21 @@ export function setupPaint() {
       const mark = first && JSON.stringify([key, focus, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
       if (first && before.key === mark) work.set(before.data);
       else {
-        work.set(detailed(edit, place, masks, maps, focus));
-        applyTone(work, 4, edit, { w: place[3].w, h: place[3].h, long: Math.max(place[0].w, place[0].h), only });
+        const size = { w: place[3].w, h: place[3].h, long: Math.max(place[0].w, place[0].h), only }, { mix, ...light } = toneOnly(edit);
+        if (mix) { // al mover un color, la luz ya está puesta y la foto ya está mirada
+          const now = JSON.stringify([key, focus, light, edit.clarity, edit.sharpen, edit.denoise, edit.shadows, edit.highlights]);
+          if (lit.key === now) work.set(lit.data);
+          else {
+            work.set(detailed(edit, place, masks, maps, focus));
+            applyTone(work, 4, light);
+            lit = { key: now, data: lit.data?.length === work.length ? lit.data : new Uint8ClampedArray(work.length), kept: {} };
+            lit.data.set(work);
+          }
+          applyTone(work, 4, { mix }, size, lit.kept);
+        } else {
+          work.set(detailed(edit, place, masks, maps, focus));
+          applyTone(work, 4, light);
+        }
         applyMasks(work, ...place, head, null, maps);
         if (first) before = { key: mark, data: before.data?.length === work.length ? before.data : new Uint8ClampedArray(work.length) };
         if (first) before.data.set(work);
@@ -43,7 +56,7 @@ export function setupPaint() {
       applyMasks(work, ...place, masks.slice(first), tint, maps);
       return hasEffects(edit) ? applyEffects(work, 4, place[3], area ?? place[3], Math.max(place[0].w, place[0].h), edit) : work;
     },
-    clear() { photo = {}; sharp = {}; before = {}; work = null; },
+    clear() { photo = {}; sharp = {}; before = {}; lit = {}; work = null; },
   };
 }
 
