@@ -38,7 +38,7 @@ fn photo_id(stem: &str) -> String {
     sha(stem, 20)
 }
 /// Al cambiar cómo se revela el RAW, `RAW_LOOK` sube y las vistas que salían de él se rehacen.
-const RAW_LOOK: u8 = 7;
+const RAW_LOOK: u8 = 8;
 /// Lo mismo con la claridad, que se aplica también al JPEG.
 const CLARITY_LOOK: &str = "2";
 fn edit_tag(e: Option<&str>) -> String {
