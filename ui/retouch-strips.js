@@ -1,5 +1,5 @@
 // Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
-import { blursFor } from './detail.js';
+import { blursFor, rowsFor } from './detail.js';
 import { focusTones, margin, ownBlurs, rowsUsed, sharedTones } from './masks.js';
 import { cellOf } from './tone-soft.js';
 
@@ -108,6 +108,7 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
       // Cada desenfoque se hace una vez por foto, en pequeño, y luego cada franja amplía su parte.
       const tones = [edit, ...focusTones(edit, masks)];
       if (haze && !photo.haze && tones.some((t) => t.dehaze)) { photo.haze = true; const found = haze(); for (const w of team) w.postMessage({ what: 'haze', haze: found }); }
+      const deal = (what, soft, own) => rows.forEach((r, n) => { const part = soft.map((s) => rowsFor(s, r.from, r.to)); team[n].postMessage({ what, soft: part, w: win.w, from: r.from, to: r.to, own }, part.map((s) => s.out.buffer)); });
       const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
       shown = seen;
       for (const w of team) w.postMessage({ what: 'masks', masks: list, ...(fresh && { maps: { ...maps } }) });
@@ -118,11 +119,11 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
       behind = late;
       if (own.length) {
         const now = photo, from = await now.whole(), done = await Promise.all(own.map(({ name, kind }, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long, mask: name, at: place })));
-        own.forEach((o, i) => { rows.forEach((r, n) => team[n].postMessage({ what: o.at, soft: done[i], w: win.w, from: r.from, to: r.to, own: true })); now.own.set(o.at, o.key); });
+        own.forEach((o, i) => { deal(o.at, done[i], true); now.own.set(o.at, o.key); });
       }
       if (need.length) {
         const own = photo, from = await own.whole(), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long })));
-        need.forEach((kind, i) => { rows.forEach((r, n) => team[n].postMessage({ what: kind, soft: done[i], w: win.w, from: r.from, to: r.to })); own.blurs.add(kind); });
+        need.forEach((kind, i) => { deal(kind, done[i]); own.blurs.add(kind); });
       }
       // Las filas de más solo se acaban si alguna capa las va a mirar.
       const parts = await each((part, r) => ({ what: 'draw', tint: tint ? masks.indexOf(tint) : -1, job: { ...job, only: masks.length ? undefined : [r.y - r.from, r.h], edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
