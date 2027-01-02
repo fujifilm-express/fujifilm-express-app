@@ -1,13 +1,14 @@
-import { $, el, follow, make } from './dom.js';
+import { $, el, make } from './dom.js';
 import { sure } from './ask.js';
 import { locale, tr } from './i18n.js';
-import { applyMasks, needs, placing, readMap, warp } from './masks.js';
-import { autoLight, neutral } from './auto-light.js';
+import { needs, placing, readMap, warp } from './masks.js';
+import { autoLight } from './auto-light.js';
 import { setupBeforeAfter } from './before-after.js';
 import { setupDouble } from './double-view.js';
 import { setupHeal } from './heal-view.js';
 import { setupSpread } from './spread-view.js';
 import { drawHistogram, lost, markLost } from './histogram.js';
+import { setupDropper } from './dropper.js';
 import { iconButton } from './icons.js';
 import { afterRaw, setupRaw } from './raw-view.js';
 import { setupMix } from './mix-view.js';
@@ -18,12 +19,11 @@ import { setupPace, setupPaint } from './retouch-paint.js';
 import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill, setupTyping } from './sliders.js';
-import { around as toneSpan } from './tone-range.js';
 import { hazeOf } from './haze.js';
 import { SIDE } from './level.js';
 import { seenAt } from './focus-point.js';
 import { lumaOf } from './detail.js';
-import { ONCE, SLIDERS, applyTone, cleanEdit, cropPixels, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot, lookOf } from './develop.js';
+import { ONCE, SLIDERS, cleanEdit, cropPixels, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot, lookOf } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false, aimed = null; // dónde enfocó la cámara, en la foto sin retocar
@@ -48,7 +48,7 @@ const reprint = () => { shot++; flat = {}; refresh(); };
 const rest = (e) => (copies === camera ? e : afterRaw(e, chosen));
 /** Lo encontrado en la foto y, si viene del RAF, los tonos de cada capa. */
 const allMaps = () => (copies === camera ? maps : { ...maps, ...chosen });
-const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => camera, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { picking(false); if (cropping || spots.active()) setCropping(false); } });
+const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base, photoNow: () => camera, refresh: () => refresh(), sync: () => sync(), settle: () => settle(), find, leaveCrop: () => { dropper.pick(false); if (cropping || spots.active()) setCropping(false); } });
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current() && !masks.aiming(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 /** La copia `n` de la foto con lo que va antes de la luz: manchas tapadas y doble exposición. */
@@ -119,77 +119,21 @@ const MORE = {
     },
   }),
   Color: () => {
-    const b = iconButton('dropper', tr('Cuentagotas: pulsa algo gris o blanco'), (e) => { e.preventDefault(); masks.rest(); picking(dropping !== 'white' && 'white'); });
+    const b = iconButton('dropper', tr('Cuentagotas: pulsa algo gris o blanco'), (e) => { e.preventDefault(); masks.rest(); dropper.pick(dropper.now() !== 'white' && 'white'); });
     b.id = 'r-pick';
     return b;
   },
   'Por color': () => {
-    const b = iconButton('dropper', tr('Elige un color en la foto. Arrastra a los lados para la saturación, y arriba o abajo para la luz'), (e) => { e.preventDefault(); $('r-by-color').open = true; masks.rest(); picking(dropping !== 'mix' && 'mix'); });
+    const b = iconButton('dropper', tr('Elige un color en la foto. Arrastra a los lados para la saturación, y arriba o abajo para la luz'), (e) => { e.preventDefault(); $('r-by-color').open = true; masks.rest(); dropper.pick(dropper.now() !== 'mix' && 'mix'); });
     b.id = 'r-mix-pick';
     return b;
   },
 };
-let dropping = false;
-/** Con el cuentagotas en la mano, el siguiente clic en la foto elige lo que debe quedar gris. */
-/** `on` es lo que se toma de la foto: `white`, el blanco; `tone`, los tonos de la capa; `mix`, un color, y sigue en la mano. */
-function picking(on) {
-  dropping = on;
-  $('r-pick').setAttribute('aria-pressed', on === 'white'); $('r-tone-pick').setAttribute('aria-pressed', on === 'tone'); $('r-mix-pick').setAttribute('aria-pressed', on === 'mix');
-  $('r-stage').classList.toggle('pick', !!on);
-  if (edit?.raw) refresh();
-}
-$('r-tone-pick').onclick = () => { masks.rest(); picking(dropping !== 'tone' && 'tone'); };
-/** Los píxeles de la foto alrededor de un punto de la pantalla, antes de retocar. */
-function around(e, r, photo = base) {
-  const b = $('r-fit').getBoundingClientRect(), [x, y] = view.toBase((e.clientX - b.left) / b.width * view.w, (e.clientY - b.top) / b.height * view.h);
-  return photo.getContext('2d').getImageData(Math.round(x) - r, Math.round(y) - r, 2 * r + 1, 2 * r + 1).data;
-}
-/** El color medio (0–255) de un punto cuando le toca a lo que se ajusta: con el retoque de la foto y las capas de debajo. */
-function colorAt(e) {
-  const r = 3, d = around(e, r), b = $('r-fit').getBoundingClientRect(), [size, degrees, own, crop] = situated, n = 2 * r + 1;
-  const x = Math.round(crop.x + (e.clientX - b.left) / b.width * crop.w) - r, y = Math.round(crop.y + (e.clientY - b.top) / b.height * crop.h) - r;
-  const layer = masks.current(), left = rest(edit);
-  applyTone(d, 4, layer ? left : { ...left, mix: undefined });
-  if (layer) applyMasks(d, size, degrees, own, { x, y, w: n, h: n }, left.masks.slice(0, edit.masks.indexOf(layer)), null, allMaps());
-  return mean(d);
-}
-const mean = (d) => {
-  const sum = [0, 0, 0];
-  let n = 0;
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { n++; for (let c = 0; c < 3; c++) sum[c] += d[i + c]; }
-  return n ? sum.map((v) => v / n) : null;
-};
-const lightAt = (e) => { const c = colorAt(e); return c && 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-/** Elige el color que se pulsa y, al arrastrar, lo ajusta. */
-function takeColor(down) {
-  const color = colorAt(down), pull = color && mix.take(color);
-  $('r-status').textContent = pull ? '' : tr('Ahí no hay color: prueba en otro sitio.');
-  if (pull) follow((e) => pull(e.clientX - down.clientX, e.clientY - down.clientY), () => settle());
-}
-/** Toma los tonos por donde pasa el puntero, hasta soltar. */
-function takeTones(down) {
-  let dark = 255, light = 0;
-  const take = (e) => {
-    const l = masks.current() && document.elementsFromPoint(e.clientX, e.clientY).includes($('r-fit')) ? lightAt(e) : null;
-    if (l === null) return;
-    dark = Math.min(dark, l); light = Math.max(light, l);
-    masks.tones.put(toneSpan(dark, light));
-  };
-  take(down);
-  follow(take, () => { picking(false); settle(); });
-}
-addEventListener('pointerdown', (e) => {
-  if (!dropping || !$('r-stage').contains(e.target)) return;
-  e.preventDefault(); e.stopPropagation();
-  if (!view || !$('r-fit').contains(e.target)) return;
-  if (dropping === 'tone') { takeTones(e); return; }
-  if (dropping === 'mix') { takeColor(e); return; }
-  const color = mean(around(e, 4, camera.find((c) => c.width === base.width))), found = color && neutral(color);
-  $('r-status').textContent = found ? '' : tr('Prueba en un sitio menos claro y menos oscuro.');
-  if (!found) return;
-  for (const k in found) if (found[k]) edit[k] = found[k]; else delete edit[k];
-  picking(false); sync(); settle();
-}, true);
+const dropper = setupDropper({
+  masks, mix, edit: () => edit, view: () => view, base: () => base, situated: () => situated, camera: () => camera,
+  rest: () => rest(edit), maps: () => allMaps(), refresh, sync: () => sync(), settle: () => settle(),
+});
+
 /** Cada sección, lo que mueve y su botón para dejarla como estaba. Se recuerda cuáles están abiertas. */
 const OPEN = 'retoque-secciones', kept = JSON.parse(localStorage.getItem(OPEN) ?? '{}');
 const SECTIONS = [...document.querySelectorAll('#r-adjust details')].map((box) => {
@@ -220,7 +164,7 @@ function sync() {
   $('r-second-box').hidden = !!masks.current();
   for (const id of ['r-auto', 'r-pick']) $(id).hidden = !!masks.current();
   for (const k of ONCE) $(`r-${k}`).parentElement.hidden = !!masks.current();
-  if (dropping && dropping !== 'mix' && (dropping === 'tone') !== !!masks.current()) picking(false);
+  if (dropper.now() && dropper.now() !== 'mix' && (dropper.now() === 'tone') !== !!masks.current()) dropper.pick(false);
   $('r-adjust').hidden = !!cropping || spots.active(); $('r-frame').hidden = !cropping;
   $('r-stage').classList.toggle('cropping', !!cropping);
   $('r-tune').setAttribute('aria-pressed', !cropping && !spots.active()); $('r-crop-toggle').setAttribute('aria-pressed', !!cropping);
@@ -267,9 +211,9 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Delete' && masks.current()) { e.preventDefault(); masks.drop(); return; }
   }
   if (e.key === 'Escape' && framing.rest()) { e.preventDefault(); return; }
-  if (e.key === 'Escape' && !dropping && masks.rest()) { e.preventDefault(); return; }
-  if (e.key === 'Escape' && !dropping && second.rest()) { e.preventDefault(); return; }
-  if (e.key === 'Escape' && dropping) { e.preventDefault(); picking(false); return; }
+  if (e.key === 'Escape' && !dropper.now() && masks.rest()) { e.preventDefault(); return; }
+  if (e.key === 'Escape' && !dropper.now() && second.rest()) { e.preventDefault(); return; }
+  if (e.key === 'Escape' && dropper.now()) { e.preventDefault(); dropper.pick(false); return; }
   if (ctrl && !e.shiftKey && !e.altKey && /^[cv]$/i.test(e.key) && !e.target.matches('input:not([type=range]),select,textarea') && getSelection().isCollapsed) { e.preventDefault(); if (e.key.toLowerCase() === 'c') copyLook(); else pasteLook(); return; }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (!ctrl || !/^[zy]$/i.test(e.key)) return;
@@ -318,7 +262,7 @@ function draw(full) {
   shape = now;
   const { n, win: crop, scale: z } = zoom.place(camera.map((c) => cut(c)[1]), whole, drop);
   // Los tonos de una capa se toman de la foto sin la luz de las capas, que es donde se miden.
-  negative.want(dropping === 'tone' ? { ...shown, masks: undefined } : shown, whole > 0 && n - drop >= whole);
+  negative.want(dropper.now() === 'tone' ? { ...shown, masks: undefined } : shown, whole > 0 && n - drop >= whole);
   const photo = hid ? camera[n] : ground(n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
   const order = shown.masks ?? [], at = order.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, 'camera', n]) : groundKey(n), tint = hid || trying ? null : list[order.indexOf(masks.tinted())] ?? null, next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
   const key = JSON.stringify([healed, degrees, own, crop]);
@@ -389,12 +333,12 @@ function draw(full) {
 function setCropping(on) {
   cropping = on;
   spots.open(false);
-  if (on) { masks.select(null); zoom.reset(); picking(false); }
+  if (on) { masks.select(null); zoom.reset(); dropper.pick(false); }
   sync();
 }
 
 $('r-crop-toggle').onclick = () => setCropping(true);
-$('r-heal').onclick = () => { masks.select(null); picking(false); setCropping(false); spots.open(true); sync(); };
+$('r-heal').onclick = () => { masks.select(null); dropper.pick(false); setCropping(false); spots.open(true); sync(); };
 $('r-tune').onclick = $('r-crop-done').onclick = () => setCropping(false);
 $('r-clean').onclick = () => { $('r-clean').setAttribute('aria-pressed', $('retouch').classList.toggle('clean')); refresh(); };
 for (const [id, move] of [['r-turn', turned], ['r-flip', flipped]]) $(id).onclick = () => { edit = move(edit); sync(); settle(); };
@@ -432,8 +376,8 @@ $('r-prev').onclick = () => go(-1);
 $('r-next').onclick = () => go(1);
 const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
-$('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else if (!framing.rest()) leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = camera = []; negative.begin(null, false); flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); air = {}; spread.clear(); turn++; };
+$('retouch').oncancel = (e) => { e.preventDefault(); if (dropper.now()) dropper.pick(false); else if (!framing.rest()) leave(); };
+$('retouch').onclose = () => { dropper.pick(false); clearTimeout(idle); base = shape = null; copies = camera = []; negative.begin(null, false); flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); air = {}; spread.clear(); turn++; };
 addEventListener('resize', refresh);
 
 const tell = (t) => { $('r-status').textContent = t; };
