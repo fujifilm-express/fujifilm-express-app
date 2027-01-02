@@ -180,11 +180,27 @@ function curve(v, e) {
   return v + w * 0.15 * v ** 4 + b * 0.13 * (1 - v) ** 4;
 }
 
-export function toneTables(edit) {
-  const e = edit ?? {}, t = (e.temperature ?? 0) / 100, n = (e.tint ?? 0) / 100;
-  let g = [2 ** (0.35 * t), 2 ** (-0.25 * n), 2 ** (-0.35 * t)];
+/** Lo que multiplica a cada color, sin la exposición. */
+function tint(e) {
+  const t = (e.temperature ?? 0) / 100, n = (e.tint ?? 0) / 100, g = [2 ** (0.35 * t), 2 ** (-0.25 * n), 2 ** (-0.35 * t)];
   const luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2]; // cambiar el color no debe cambiar la luz
-  g = g.map((v) => (v / luma) * 2 ** (e.exposure ?? 0));
+  return g.map((v) => v / luma);
+}
+const STEADY = 0.75; // cuánto se conserva el tono de un color al cambiar su luz; del todo, lo muy aclarado tira a salmón
+/** Los colores antes de cambiar su luz, para que `steady` conserve su tono. Nulo si la luz no cambia. */
+export function hueTables(e) {
+  if (!['exposure', 'contrast', 'whites', 'blacks', 'curve'].some((k) => e?.[k])) return null;
+  return tint(e).map((k) => Float32Array.from({ length: 256 }, (_, i) => toGamma(toLinear(i / 255) * k)));
+}
+/** Cada color se aclara por su lado y el que más tiene topa antes: un naranja se iba al amarillo. El mayor y el menor se quedan como salen
+ *  y el de en medio vuelve a su sitio entre los dos. `v` son los tres ya cambiados, y se corrigen ahí; `x`, `y`, `z`, los de antes. */
+export function steady(v, x, y, z) {
+  const h = x >= y ? (x >= z ? 0 : 2) : y >= z ? 1 : 2, l = x < y ? (x < z ? 0 : 2) : y < z ? 1 : 2;
+  const m = 3 - h - l, high = h === 0 ? x : h === 1 ? y : z, low = l === 0 ? x : l === 1 ? y : z, mid = m === 0 ? x : m === 1 ? y : z;
+  if (high > low) v[m] += (v[l] + (v[h] - v[l]) * (mid - low) / (high - low) - v[m]) * STEADY;
+}
+export function toneTables(edit) {
+  const e = edit ?? {}, g = tint(e).map((v) => v * 2 ** (e.exposure ?? 0));
   const bend = e.curve ? curveAt(e.curve) : (v) => v;
   return g.map((k) => Float32Array.from({ length: 256 }, (_, i) => bend(clamp(curve(toGamma(gain(toLinear(i / 255), k)), e), 0, 1) * 255)));
 }
@@ -203,14 +219,18 @@ export function applyTone(data, channels, edit, size = null) {
   return data;
 }
 function applyLight(data, channels, edit) {
-  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100, vib = (edit.vibrance ?? 0) / 100, px = bytes(data);
-  if (sat === 1 && !vib) {
+  const [r, g, b] = toneTables(edit), sat = 1 + (edit.saturation ?? 0) / 100, vib = (edit.vibrance ?? 0) / 100, px = bytes(data), hue = hueTables(edit);
+  if (sat === 1 && !vib && !hue) {
     const [R, G, B] = [r, g, b].map((t) => Uint8Array.from(t, (v) => v + 0.5));
     for (let i = 0; i < px.length; i += channels) { px[i] = R[px[i]]; px[i + 1] = G[px[i + 1]]; px[i + 2] = B[px[i + 2]]; }
     return data;
   }
+  const v = new Float64Array(3);
   for (let i = 0; i < px.length; i += channels) {
-    const x = r[px[i]], y = g[px[i + 1]], z = b[px[i + 2]], k = vib ? sat * lively(vib, x, y, z) : sat, L = (0.2126 * x + 0.7152 * y + 0.0722 * z) * (1 - k) + 0.5;
+    const p = px[i], q = px[i + 1], s = px[i + 2];
+    v[0] = r[p]; v[1] = g[q]; v[2] = b[s];
+    if (hue) steady(v, hue[0][p], hue[1][q], hue[2][s]);
+    const x = v[0], y = v[1], z = v[2], k = vib ? sat * lively(vib, x, y, z) : sat, L = (0.2126 * x + 0.7152 * y + 0.0722 * z) * (1 - k) + 0.5;
     const R = L + x * k, G = L + y * k, B = L + z * k;
     px[i] = R < 0 ? 0 : R > 255 ? 255 : R | 0; px[i + 1] = G < 0 ? 0 : G > 255 ? 255 : G | 0; px[i + 2] = B < 0 ? 0 : B > 255 ? 255 : B | 0;
   }

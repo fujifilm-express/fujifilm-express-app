@@ -304,28 +304,74 @@ fn gain(x: f64, g: f64) -> f64 {
     let (t, m) = ((v - k) / (g - k), (g - k) / (1. - k));
     k + (1. - k) * m * t / (1. + (m - 1.) * t)
 }
-pub(crate) fn tables(e: &Edit) -> [[f32; 256]; 3] {
+/// Lo que multiplica a cada color, sin la exposición.
+fn tint(e: &Edit) -> [f64; 3] {
     let (t, n) = (get(e, "temperature") / 100., get(e, "tint") / 100.);
     let g = [(0.35 * t).exp2(), (-0.25 * n).exp2(), (-0.35 * t).exp2()];
     let luma = 0.2126 * g[0] + 0.7152 * g[1] + 0.0722 * g[2];
+    g.map(|v| v / luma)
+}
+fn to_linear(v: f64) -> f64 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+fn to_gamma(v: f64) -> f64 {
+    if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1. / 2.4) - 0.055
+    }
+}
+/// Cuánto se conserva el tono de un color al cambiar su luz; del todo, lo muy aclarado tira a salmón.
+const STEADY: f32 = 0.75;
+/// La luz y la temperatura de un ajuste, listas para cada punto.
+pub(crate) struct Tone {
+    tables: [[f32; 256]; 3],
+    /// Los colores antes de cambiar su luz, si cambia.
+    hue: Option<[[f32; 256]; 3]>,
+}
+impl Tone {
+    pub(crate) fn new(e: &Edit) -> Self {
+        let changes = ["exposure", "contrast", "whites", "blacks"];
+        let lit = changes.iter().any(|k| get(e, k) != 0.) || e.contains_key("curve");
+        let before = |k| std::array::from_fn(|i| to_gamma(to_linear(i as f64 / 255.) * k) as f32);
+        Self {
+            tables: tables(e),
+            hue: lit.then(|| tint(e).map(before)),
+        }
+    }
+    /// Cada color se aclara por su lado y el que más tiene topa antes: un naranja se iba al amarillo. El mayor y el menor
+    /// se quedan como salen y el de en medio vuelve a su sitio entre los dos.
+    pub(crate) fn at(&self, p: [u8; 3]) -> [f32; 3] {
+        let mut v = std::array::from_fn(|c| self.tables[c][p[c] as usize]);
+        let Some(hue) = &self.hue else { return v };
+        let was: [f32; 3] = std::array::from_fn(|c| hue[c][p[c] as usize]);
+        let (mut h, mut l) = (0, 0);
+        for c in 1..3 {
+            if was[c] > was[h] {
+                h = c;
+            }
+            if was[c] <= was[l] {
+                l = c;
+            }
+        }
+        if was[h] > was[l] {
+            let m = 3 - h - l;
+            let place = (was[m] - was[l]) / (was[h] - was[l]);
+            v[m] += (v[l] + (v[h] - v[l]) * place - v[m]) * STEADY;
+        }
+        v
+    }
+}
+fn tables(e: &Edit) -> [[f32; 256]; 3] {
     let bend = e.get("curve").and_then(tone_curve::Curve::new);
-    g.map(|v| {
-        let k = v / luma * get(e, "exposure").exp2();
+    tint(e).map(|v| {
+        let k = v * get(e, "exposure").exp2();
         std::array::from_fn(|i| {
-            let v = i as f64 / 255.;
-            let lin = gain(
-                if v <= 0.04045 {
-                    v / 12.92
-                } else {
-                    ((v + 0.055) / 1.055).powf(2.4)
-                },
-                k,
-            );
-            let gam = if lin <= 0.0031308 {
-                lin * 12.92
-            } else {
-                1.055 * lin.powf(1. / 2.4) - 0.055
-            };
+            let gam = to_gamma(gain(to_linear(i as f64 / 255.), k));
             let v = curve(gam, e).clamp(0., 1.) * 255.;
             bend.as_ref().map_or(v, |b| b.at(v)) as f32
         })
@@ -368,11 +414,11 @@ impl Rgb {
         if !e.keys().any(|k| is_tone(k)) {
             return;
         }
-        let ([r, g, b], sat) = (tables(e), 1. + get(e, "saturation") as f32 / 100.);
+        let (tone, sat) = (Tone::new(e), 1. + get(e, "saturation") as f32 / 100.);
         let vib = get(e, "vibrance") / 100.;
         self.px.par_chunks_mut(self.w * 3).for_each(|row| {
             for p in row.as_chunks_mut::<3>().0 {
-                let v = [r[p[0] as usize], g[p[1] as usize], b[p[2] as usize]];
+                let v = tone.at(*p);
                 let l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
                 let sat = sat * lively(vib, v.map(f64::from)) as f32;
                 for c in 0..3 {

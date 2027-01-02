@@ -48,43 +48,34 @@ const MIX_LOOK: &str = "m2";
 const AUTO_LOOK: &str = "a3";
 /// Y con el grano.
 const GRAIN_LOOK: &str = "g2";
+/// Y con el tono de los colores al cambiar su luz.
+const HUE_LOOK: &str = "h2";
+/// Qué ajustes llevan cada marca. El orden no puede cambiar: de él salen las de las vistas ya hechas.
+const LOOKS: [(&[&str], &str); 6] = [
+    (&["\"clarity\""], CLARITY_LOOK),
+    (&["\"shadows\"", "\"highlights\""], LIGHT_LOOK),
+    (&["\"mix\""], MIX_LOOK),
+    (&["\"auto\""], AUTO_LOOK),
+    (&["\"grain\""], GRAIN_LOOK),
+    (
+        &[
+            "\"exposure\"",
+            "\"contrast\"",
+            "\"whites\"",
+            "\"blacks\"",
+            "\"curve\"",
+        ],
+        HUE_LOOK,
+    ),
+];
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
-        let clarity = if e.contains("\"clarity\"") {
-            CLARITY_LOOK
-        } else {
-            ""
-        };
-        let light = if e.contains("\"shadows\"") || e.contains("\"highlights\"") {
-            LIGHT_LOOK
-        } else {
-            ""
-        };
-        let mix = if e.contains("\"mix\"") { MIX_LOOK } else { "" };
-        let auto = if e.contains("\"auto\"") {
-            AUTO_LOOK
-        } else {
-            ""
-        };
-        let grain = if e.contains("\"grain\"") {
-            GRAIN_LOOK
-        } else {
-            ""
-        };
+        let has = |keys: &[&str]| keys.iter().any(|k| e.contains(k));
+        let mut mark: String = LOOKS.iter().filter(|l| has(l.0)).map(|l| l.1).collect();
         if e.contains("\"raw\":true") {
-            format!(
-                "-e{}",
-                sha(
-                    &format!("{clarity}{light}{mix}{auto}{grain}{RAW_LOOK}{e}"),
-                    10
-                )
-            )
-        } else {
-            format!(
-                "-e{}",
-                sha(&format!("{clarity}{light}{mix}{auto}{grain}{e}"), 10)
-            )
+            mark += &RAW_LOOK.to_string();
         }
+        format!("-e{}", sha(&format!("{mark}{e}"), 10))
     })
 }
 /// Cambia con el archivo y con su retoque: las vistas previas se piden con ella.
