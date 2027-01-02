@@ -124,6 +124,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "heal.js",
     "heal-view.js",
     "auto-light.js",
+    "level.js",
     "base.css",
     "retouch.css",
     "color-mix.js",
