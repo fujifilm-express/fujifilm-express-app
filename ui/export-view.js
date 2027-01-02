@@ -15,6 +15,9 @@ export function options(kind, pick) {
   return { maxSize: Number(pick('x-size')) || null, quality: Number(pick('x-quality')) };
 }
 
+/** Si no merece la pena seguir: aún no ha salido ninguna y las tres primeras han fallado por lo mismo, que será la carpeta o el disco y no una foto dañada. */
+export const hopeless = (done, reasons) => !done && reasons.length >= 3 && new Set(reasons).size === 1;
+
 /** `chosen` da las fotos; `change` lleva a elegir otras; `frame` les pone marco; `done` se llama al acabar. */
 export function setupExport({ api, state, src, chosen, change, frame, folder, caption, done: after, say }) {
   let photos = [], tall = [], running = null, kind = localStorage.getItem('export-kind') ?? 'net';
@@ -65,21 +68,21 @@ export function setupExport({ api, state, src, chosen, change, frame, folder, ca
     e.preventDefault();
     if (running || !photos.length) return;
     // Todo se fija al empezar: se puede cambiar de pantalla mientras exporta.
-    const list = photos, job = {}, dest = pick('x-dest'), fixed = options(kind, pick), lot = String(Date.now()), errors = [], low = [], inner = [];
+    const list = photos, job = {}, dest = pick('x-dest'), fixed = options(kind, pick), lot = String(Date.now()), errors = [], reasons = [], low = [], inner = [];
     running = job;
     localStorage.setItem('export-dest', dest);
     $('x-folder').hidden = true;
     sync();
-    let done = 0, last;
+    let done = 0, last, given = false;
     for (const p of list) {
       if (running !== job) break;
       $('x-status').textContent = tr`Exportando ${done + errors.length + 1} de ${list.length}…`;
       try { last = await api('/api/export-jpeg', { id: p.id, dest, root: state.root, lot, ...fixed }); done++; if (last.ppi < LOW) low.push(p.name); if (last.embedded) inner.push(p.name); }
-      catch (err) { errors.push(`${p.name}: ${err.message}`); if (!done) break; }
+      catch (err) { errors.push(`${p.name}: ${err.message}`); reasons.push(err.message); if (hopeless(done, reasons)) { given = true; break; } }
     }
     const stopped = running !== job;
     running = null;
-    const all = stopped ? tr`Exportación detenida: ${done} de ${list.length}` : errors.length ? tr`${done} exportadas. ${errors.slice(0, 3).join('; ')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
+    const all = stopped ? tr`Exportación detenida: ${done} de ${list.length}` : given ? tr`Exportación detenida: ${done} de ${list.length}. ${reasons[0]}` : errors.length ? tr`${done} exportadas y ${errors.length} con error. ${errors.slice(0, 3).join('; ') + (errors.length > 3 ? '…' : '')}` : list.length === 1 ? tr`Guardada como ${last.name} (${last.width} × ${last.height})` : tr`${done} fotos exportadas`;
     const some = (names) => names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : '');
     $('x-status').textContent = [all, low.length && tr`Con poca resolución para ese papel: ${some(low)}`, inner.length && tr`RAF sin revelar, más pequeñas: ${some(inner)}`].filter(Boolean).join('. ');
     if (document.body.dataset.tab !== 'export') say(all);

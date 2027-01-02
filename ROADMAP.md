@@ -61,6 +61,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 55 | **Ampliar donde se enfocó** | Con `Z`, la foto se amplía en el punto que enfocó la cámara; al comparar, cada una en el suyo. También en Retocar |
 | 56 | **«Auto» con sol y sombra** | En una foto con mucho contraste levanta las sombras en vez de aclararla entera: la pared al sol ya no se quema |
 | 57 | **Abrir y exportar antes** | Aprender el color de la cámara y guardar el JPEG se reparten entre todos los núcleos, con la misma imagen |
+| 58 | **Cuando algo falla** | Una foto dañada ya no para la tanda al exportar, y los fallos del disco (sin permiso, lleno, desconectado) se cuentan en claro |
 
 ## Linux y Mac, más adelante
 
