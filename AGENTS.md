@@ -64,7 +64,7 @@ Lo que usan varias pantallas se escribe una vez y se importa; `ui/tests/shared.t
 - **`i18n.js`:** `tr`, `locale`, `plural` y `photoCount`.
 - **`filter.js`:** cómo se escribe lo de una foto: fecha, hora, estrellas, formatos y versión.
 
-Un archivo se ocupa de una cosa y exporta un `setup…` que recibe lo que necesita. `app.js` y `mobile.js` solo conectan las pantallas: lo que crezca dentro de ellos sale a su propio archivo.
+Un archivo se ocupa de una cosa y exporta un `setup…` que recibe lo que necesita. `app.js` y `mobile.js` solo conectan las pantallas: lo que crezca dentro de ellos sale a su propio archivo. Las del móvil están en `mobile-*.js`.
 
 ## Piezas del motor
 

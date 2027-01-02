@@ -102,6 +102,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "copy-edit.js",
     "photo-menu.js",
     "rating.js",
+    "dropper.js",
     "dom.js",
     "num.js",
     "net.js",
@@ -192,6 +193,9 @@ const DESKTOP: &[(&str, &[u8])] = files![
 const PHONE: &[(&str, &[u8])] = files![
     "mobile.html",
     "mobile.js",
+    "mobile-pages.js",
+    "mobile-recipes.js",
+    "mobile-viewer.js",
     "ask.js",
     "dom.js",
     "num.js",

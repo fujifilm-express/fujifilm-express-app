@@ -28,3 +28,18 @@ test('cada módulo importa solo lo que usa', () => {
     assert.ok(new RegExp(`(?<![\\w$])${name.replace('$', '\\$')}(?![\\w$])`).test(rest), `${f.name} importa ${name} y no lo usa`);
   }
 });
+
+test('lo que se usa de otro archivo está importado', () => {
+  const home = new Map();
+  for (const f of files) for (const m of f.text.matchAll(/^export (?:async )?(?:const|let|function) ([\w$]+)/gm)) home.set(m[1], f.name);
+  for (const f of files) {
+    const mine = [...f.text.matchAll(/^import \{([^}]*)\}/gm)].map((m) => m[1]).join(), code = f.text.replace(/^import .*$|^\s*(?:\/\/|\/?\*).*$/gm, '');
+    for (const [name, from] of home) {
+      const word = name.replace('$', '\\$'), has = (re) => new RegExp(re).test(code);
+      if (from === f.name || new RegExp(`(?<![\\w$])${word}(?![\\w$])`).test(mine)) continue;
+      if (!has(`(?:(?<![\\w$.'"#-])|(?<=\\.\\.\\.))${word}\\(`)) continue;
+      // Lo que se llama igual puede ser suyo: una variable, un método o algo que recibe.
+      assert.ok(has(`(?:const|let|function) +${word}(?![\\w$])|[,{(\\n] *(?:async )?${word}(?: *[=,:})]|\\([^)]*\\) *\\{)`), `${f.name} usa ${name} y no lo importa de ${from}`);
+    }
+  }
+});
