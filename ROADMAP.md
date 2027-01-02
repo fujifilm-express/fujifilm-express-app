@@ -49,6 +49,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 43 | **Sombras y altas luces en JPEG** | Se calculan como en RAW, según la luz de alrededor: ya no aplanan el contraste ni vuelven grises las sombras o rosados los cielos. También en las capas |
 | 44 | **Por color, sin manchas** | Lo que toca a cada punto se suaviza con el color de alrededor: un cielo o una tela lisa ya no salen con cuadros ni escalones |
 | 45 | **Bordes sin halos** | Cielo, sujeto y objetos se ajustan al borde de la foto por sus colores, no solo por su luz: ya no queda un cerco alrededor de una persona contra el cielo |
+| 46 | **Grano de película** | El grano ya no dibuja cuadros ni cruces al ampliar: es irregular y con la misma fuerza en toda la foto |
 
 ## Linux y Mac, más adelante
 

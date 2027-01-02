@@ -266,6 +266,30 @@ fn speck(x: i32, y: i32) -> f32 {
     let h = h ^ (h >> 16);
     ((h & 0xffff) + (h >> 16)) as f32 / 65535. - 1.
 }
+/// Las dos capas del grano: coseno y seno de su giro, cuánto más finas son que la rejilla y dónde empiezan. Una sola, sin girar, dibujaba cuadros y cruces.
+const LAYERS: [[f64; 5]; 2] = [
+    [0.8253356149, 0.5646424734, 0.8, 3000., 3000.],
+    [0.9393727128, -0.3428978075, 1.35, 7000., 9000.],
+];
+const EACH: f64 = 0.485;
+/// El grano de un punto de la rejilla, de −1 a 1.
+fn grain_at(u: f64, v: f64) -> f32 {
+    let sum: f64 = LAYERS
+        .iter()
+        .map(|[cos, sin, fine, left, top]| {
+            let p = (u * cos - v * sin) * fine + left;
+            let q = (u * sin + v * cos) * fine + top;
+            let (i, j) = (p.floor(), q.floor());
+            let (a, b) = (p - i, q - j);
+            let (c, d) = (1. - a, 1. - b);
+            let at = |x: i32, y: i32| f64::from(speck(i as i32 + x, j as i32 + y));
+            // Entre cuatro puntos, la mezcla sale más floja en el centro que en las esquinas: se iguala.
+            ((at(0, 0) * c + at(1, 0) * a) * d + (at(0, 1) * c + at(1, 1) * a) * b)
+                / ((a * a + c * c) * (b * b + d * d)).sqrt()
+        })
+        .sum();
+    (sum * EACH) as f32
+}
 /// Viñeta y grano, lo último de todo. `from` es dónde empieza el recorte dentro del marco.
 pub(crate) fn effects(img: &mut Rgb, e: &Edit, long: usize, from: (usize, usize)) {
     let (v, g) = (get(e, "vignette") / 100., get(e, "grain") / 100. * 34.);
@@ -286,16 +310,12 @@ pub(crate) fn effects(img: &mut Rgb, e: &Edit, long: usize, from: (usize, usize)
     let away = |n: usize, size: usize| {
         ((n as f64 + 0.5) / size as f64 * 2. - 1.).powi(2) / 2. * RINGS as f64
     };
-    let cell = |n: usize| {
-        let u = (n as f64 + 0.5) * k;
-        (u as i32, u.fract() as f32)
-    };
+    let cell = |n: usize| (n as f64 + 0.5) * k;
     img.px
         .par_chunks_mut(w * 3)
         .enumerate()
         .for_each(|(y, row)| {
-            let (down, (j, b)) = (away(y, h), cell(y + from.1));
-            let grain = |c: i32| speck(c, j) * (1. - b) + speck(c, j + 1) * b;
+            let (down, at) = (away(y, h), cell(y + from.1));
             for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                 let mut q = p.map(f32::from);
                 if v != 0. {
@@ -309,9 +329,7 @@ pub(crate) fn effects(img: &mut Rgb, e: &Edit, long: usize, from: (usize, usize)
                     });
                 }
                 if g != 0. {
-                    let (c, a) = cell(x + from.0);
-                    let (n0, n1) = (grain(c), grain(c + 1));
-                    let d = (n0 + (n1 - n0) * a) * flat[(luma(q) + 0.5) as usize];
+                    let d = grain_at(cell(x + from.0), at) * flat[(luma(q) + 0.5) as usize];
                     q = q.map(|c| c + d);
                 }
                 *p = q.map(|c| (c + 0.5) as u8);

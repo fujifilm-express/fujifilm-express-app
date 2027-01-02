@@ -43,7 +43,16 @@ test('la viñeta y el grano caen en el mismo sitio al ampliar una parte', () => 
   applyEffects(whole, 4, area, area, 200, e);
   applyEffects(part, 4, { x: 40, y: 25, w: 20, h: 10 }, area, 200, e);
   for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) assert.ok(Math.abs(part[(y * 20 + x) * 4] - whole[((y + 20) * 90 + x + 30) * 4]) <= 1);
-  assert.ok(whole[0] < 60 && whole[3] === 120);
+  const mean = (x0, y0) => { let sum = 0; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) sum += whole[((y + y0) * 90 + x + x0) * 4]; return sum / 64; };
+  assert.ok(mean(0, 0) < 70 && Math.abs(mean(41, 26) - 120) < 5 && whole[3] === 120, `${mean(0, 0)} y ${mean(41, 26)}`);
+});
+// Con una sola rejilla recta, el grano era el doble de fuerte en sus esquinas que en medio, y se veían cuadros.
+test('el grano tiene la misma fuerza en todas partes, sin dibujar una cuadrícula', () => {
+  const side = 400, area = { x: 0, y: 0, w: side, h: side }, d = new Uint8ClampedArray(side * side * 4).fill(128), at = Array.from({ length: 64 }, () => 0);
+  applyEffects(d, 4, area, area, 16000, { grain: 100 }); // ocho píxeles por celda
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) at[y % 8 * 8 + x % 8] += (d[(y * side + x) * 4] - 128) ** 2;
+  const force = at.map((v) => Math.sqrt(v / (side / 8) ** 2));
+  assert.ok(Math.max(...force) / Math.min(...force) < 1.25, `${Math.min(...force)} a ${Math.max(...force)}`);
 });
 test('las curvas no invierten tonos ni con blancos y negros al máximo', () => {
   for (const whites of [-100, 100]) for (const blacks of [-100, 100]) for (const contrast of [-100, 0, 100]) for (const t of toneTables({ whites, blacks, contrast })) t.forEach((v, i) => assert.ok(!i || v >= t[i - 1] - 1e-4));

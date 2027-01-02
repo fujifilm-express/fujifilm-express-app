@@ -46,6 +46,8 @@ const LIGHT_LOOK: &str = "l2";
 const MIX_LOOK: &str = "m2";
 /// Y con el borde de lo que la app selecciona sola.
 const AUTO_LOOK: &str = "a2";
+/// Y con el grano.
+const GRAIN_LOOK: &str = "g2";
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
         let clarity = if e.contains("\"clarity\"") {
@@ -64,13 +66,24 @@ fn edit_tag(e: Option<&str>) -> String {
         } else {
             ""
         };
+        let grain = if e.contains("\"grain\"") {
+            GRAIN_LOOK
+        } else {
+            ""
+        };
         if e.contains("\"raw\":true") {
             format!(
                 "-e{}",
-                sha(&format!("{clarity}{light}{mix}{auto}{RAW_LOOK}{e}"), 10)
+                sha(
+                    &format!("{clarity}{light}{mix}{auto}{grain}{RAW_LOOK}{e}"),
+                    10
+                )
             )
         } else {
-            format!("-e{}", sha(&format!("{clarity}{light}{mix}{auto}{e}"), 10))
+            format!(
+                "-e{}",
+                sha(&format!("{clarity}{light}{mix}{auto}{grain}{e}"), 10)
+            )
         }
     })
 }
