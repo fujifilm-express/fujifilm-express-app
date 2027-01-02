@@ -48,6 +48,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 42 | **Luces quemadas más fieles** | En RAW, lo que se quema en un solo color (nubes, platos, una camisa) recupera el suyo antes de reconstruir la foto; lo blanco quemado del todo sigue el color de su borde, no el de la pared de al lado; Claridad ya no deja halos en los bordes |
 | 43 | **Sombras y altas luces en JPEG** | Se calculan como en RAW, según la luz de alrededor: ya no aplanan el contraste ni vuelven grises las sombras o rosados los cielos. También en las capas |
 | 44 | **Por color, sin manchas** | Lo que toca a cada punto se suaviza con el color de alrededor: un cielo o una tela lisa ya no salen con cuadros ni escalones |
+| 45 | **Bordes sin halos** | Cielo, sujeto y objetos se ajustan al borde de la foto por sus colores, no solo por su luz: ya no queda un cerco alrededor de una persona contra el cielo |
 
 ## Linux y Mac, más adelante
 

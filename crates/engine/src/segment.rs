@@ -5,6 +5,7 @@ use crate::{
     error::{Error, Result, err},
     rgb::Rgb,
 };
+use rayon::prelude::*;
 use rten::{Model, NodeId, Value, ValueOrView, ValueView};
 use std::sync::OnceLock;
 
@@ -228,16 +229,7 @@ fn enlarged(small: &[f32], side: usize, w: usize, h: usize) -> Vec<f32> {
 /// El mapa con el borde ajustado al de la foto.
 fn finished(rough: &[f32], img: &Rgb, reach: usize) -> Map {
     let (w, h) = (img.w, img.h);
-    let luma: Vec<f32> = img
-        .px
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|p| {
-            (0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])) / 255.
-        })
-        .collect();
-    let v = snap(rough, &luma, w, h, (w.max(h) / reach).max(1))
+    let v = snap(rough, img, (w.max(h) / reach).max(1))
         .into_iter()
         .map(|v| match (v.clamp(0., 1.) * 255. + 0.5) as u8 {
             0..3 => 0, // lo que casi no entra o entra casi del todo es ruido de la red
@@ -248,18 +240,57 @@ fn finished(rough: &[f32], img: &Rgb, reach: usize) -> Map {
     Map { w, h, v }
 }
 
-/// Ajusta el borde, que la red da borroso, al de la foto: filtro guiado (He, Sun y Tang, 2010).
-fn snap(mask: &[f32], guide: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    let mean = |v: &[f32]| blur(v, w, h, r);
-    let times = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).collect::<Vec<_>>();
-    let (mi, mp) = (mean(guide), mean(mask));
-    let (ii, ip) = (mean(&times(guide, guide)), mean(&times(guide, mask)));
-    let a: Vec<f32> = (0..w * h)
-        .map(|n| (ip[n] - mi[n] * mp[n]) / (ii[n] - mi[n] * mi[n] + 0.001))
+/// Variación de color (al cuadrado, de 0 a 1) que ya cuenta como un borde.
+const FLAT: f32 = 0.001;
+/// Ajusta el borde, que la red da borroso, al de la foto: filtro guiado (He, Sun y Tang, 2010) por sus tres colores.
+/// Solo con la luz, un cielo entre un pelo oscuro y una camisa blanca se quedaba a medias y salía un halo.
+fn snap(mask: &[f32], img: &Rgb, r: usize) -> Vec<f32> {
+    let (w, h, px) = (img.w, img.h, img.px.as_chunks::<3>().0);
+    let mean = |f: &(dyn Fn(usize) -> f32 + Sync)| {
+        let v: Vec<f32> = (0..w * h).into_par_iter().map(f).collect();
+        blur(&v, w, h, r)
+    };
+    let at = |n: usize, c: usize| f32::from(px[n][c]) / 255.;
+    // Las medias: cada color, cada pareja de colores, y el mapa solo y con cada color.
+    let pairs = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)];
+    let all: Vec<Vec<f32>> = (0..13)
+        .into_par_iter()
+        .map(|k| match k {
+            0..3 => mean(&|n| at(n, k)),
+            3..9 => mean(&|n| at(n, pairs[k - 3].0) * at(n, pairs[k - 3].1)),
+            9 => mean(&|n| mask[n]),
+            _ => mean(&|n| mask[n] * at(n, k - 10)),
+        })
         .collect();
-    let b: Vec<f32> = (0..w * h).map(|n| mp[n] - a[n] * mi[n]).collect();
-    let (a, b) = (mean(&a), mean(&b));
-    (0..w * h).map(|n| a[n] * guide[n] + b[n]).collect()
+    // En cada punto, el plano que mejor lleva del color al mapa.
+    let planes: Vec<[f32; 4]> = (0..w * h)
+        .into_par_iter()
+        .map(|n| {
+            let m = [all[0][n], all[1][n], all[2][n]];
+            let [a, b, c, d, e, f] = std::array::from_fn(|k| {
+                let (i, j) = pairs[k];
+                all[3 + k][n] - m[i] * m[j] + if i == j { FLAT } else { 0. }
+            });
+            let t: [f32; 3] = std::array::from_fn(|i| all[10 + i][n] - all[9][n] * m[i]);
+            let (x, y, z) = (d * f - e * e, c * e - b * f, b * e - c * d);
+            let (u, v, o) = (a * f - c * c, b * c - a * e, a * d - b * b);
+            let whole = a * x + b * y + c * z;
+            let k = [
+                (x * t[0] + y * t[1] + z * t[2]) / whole,
+                (y * t[0] + u * t[1] + v * t[2]) / whole,
+                (z * t[0] + v * t[1] + o * t[2]) / whole,
+            ];
+            let rest = all[9][n] - k[0] * m[0] - k[1] * m[1] - k[2] * m[2];
+            [k[0], k[1], k[2], rest]
+        })
+        .collect();
+    let soft: Vec<Vec<f32>> = (0..4)
+        .into_par_iter()
+        .map(|k| mean(&|n| planes[n][k]))
+        .collect();
+    (0..w * h)
+        .map(|n| (0..3).map(|c| soft[c][n] * at(n, c)).sum::<f32>() + soft[3][n])
+        .collect()
 }
 /// Media de los vecinos hasta `r`, primero por filas y luego por columnas.
 fn blur(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
@@ -343,6 +374,31 @@ mod tests {
         assert!(blue(20) < 170, "{}", blue(20));
         assert!(blue(140).abs_diff(30) < 8, "{}", blue(140));
         assert!(crate::develop::clean(&mask("otra")).is_err());
+    }
+    /// Un cielo, con una luz intermedia, junto a algo oscuro y blanco a la vez, como un pelo y una camisa.
+    #[test]
+    fn the_edge_follows_color_and_not_only_light() {
+        let (w, h) = (200usize, 120usize);
+        let away = |n: usize| (n % w).abs_diff(100);
+        let px = (0..w * h).flat_map(|n| match (away(n) >= 30, n / w / 6 % 2) {
+            (true, _) => [20, 110, 170],
+            (_, 0) => [25, 20, 18],
+            _ => [240, 238, 235],
+        });
+        let img = Rgb {
+            w,
+            h,
+            px: px.collect(),
+        };
+        let sharp: Vec<f32> = (0..w * h).map(|n| f32::from(away(n) >= 30)).collect();
+        let got = snap(&blur(&sharp, w, h, 5), &img, 10);
+        // El cerco: lo que le falta al cielo en los diez puntos pegados a la figura. Solo con la luz es 0,3.
+        let near: Vec<f32> = (0..w * h)
+            .filter(|n| (30..40).contains(&away(*n)))
+            .map(|n| 1. - got[n])
+            .collect();
+        let halo = near.iter().sum::<f32>() / near.len() as f32;
+        assert!(halo < 0.15, "{halo}");
     }
     #[test]
     fn a_plain_wall_has_neither() {

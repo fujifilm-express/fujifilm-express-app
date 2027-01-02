@@ -158,8 +158,8 @@ impl Library {
     /// Lo que la app encuentra en una foto. No depende del retoque, así que se guarda con las vistas previas.
     fn found_in(&self, id: &str, jpeg: &[u8], what: &str) -> Result<Map> {
         let (_, stamp) = self.picture(id, true)?;
-        // El número cambia con los modelos.
-        let out = self.cache.join(format!("{id}-{stamp}-{what}1.map"));
+        // El número cambia con los modelos y con cómo se ajusta el borde.
+        let out = self.cache.join(format!("{id}-{stamp}-{what}2.map"));
         if let Some(map) = fs::read(&out).ok().and_then(|d| Map::unpack(&d)) {
             return Ok(map);
         }
