@@ -13,7 +13,7 @@ export function setupPaint() {
     const [base, , , win] = place, layers = focusLayers(e, ...place, masks, maps);
     if (!hasDetail(e) && !layers.length) return photo.data;
     if (!photo.kept.veil && photo.kept.haze && layers.some((l) => l.tone.dehaze)) photo.kept.veil = placeHaze(photo.kept.haze, ...place);
-    const key = [e.clarity, e.sharpen, e.denoise, focus].join();
+    const key = [e.clarity, e.sharpen, e.denoise, e.shadows, e.highlights, focus].join();
     if (sharp.key !== key) {
       const data = sharp.data ?? new Uint8ClampedArray(photo.data.length);
       data.set(photo.data);

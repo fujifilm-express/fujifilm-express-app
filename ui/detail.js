@@ -1,4 +1,4 @@
-// Detalle (claridad, nitidez y ruido) y efectos (viñeta y grano). crates/engine/src/detail.rs hace las mismas cuentas al exportar.
+// Detalle (claridad, nitidez y ruido), sombras, altas luces y efectos (viñeta y grano). crates/engine/src/detail.rs hace las mismas cuentas al exportar.
 // Los tamaños van en partes del lado largo de la foto entera: así la vista previa y el JPEG se parecen a cualquier tamaño.
 import { clamp, smooth } from './num.js';
 
@@ -10,7 +10,8 @@ export const LEVELS = ['soft0', 'soft1', 'soft2', 'soft3', 'soft4'], GLOW = 'glo
 const SIGMA = { fine: FINE, wide: WIDE, soft0: 0.001, soft1: 0.002, soft2: 0.004, soft3: 0.008, soft4: 0.016, glow: 0.03 };
 export const inColor = (kind) => kind === GLOW || LEVELS.includes(kind);
 
-export const hasDetail = (e) => !!(e.clarity || e.sharpen || e.denoise);
+const hasLight = (e) => !!(e.shadows || e.highlights);
+export const hasDetail = (e) => !!(e.clarity || e.sharpen || e.denoise || hasLight(e));
 export const hasEffects = (e) => !!(e.vignette || e.grain);
 
 /** Luz de cada píxel, de 0 a 255. */
@@ -80,7 +81,7 @@ function enlarge({ f, sw, sh, out }, w, from, to) {
 }
 export const blur = (src, w, h, sigma) => enlarge(soften(src, w, h, sigma), w, 0, h);
 /** Los desenfoques que hacen falta para un ajuste, y el de cada uno. Solo dependen de la foto. */
-export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity ? ['wide'] : []), ...LEVELS.slice(0, Math.ceil((e.blur ?? 0) / 100 * LEVELS.length)), ...(e.mist ? [GLOW] : [])];
+export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity || hasLight(e) ? ['wide'] : []), ...LEVELS.slice(0, Math.ceil((e.blur ?? 0) / 100 * LEVELS.length)), ...(e.mist ? [GLOW] : [])];
 /** Un desenfoque aún sin llevar a su tamaño: de la luz de la foto o, los que van en color, de cada uno de sus tres colores. */
 export function softened(px, kind, w, h, long, channels = 4) {
   const sigma = long * SIGMA[kind];
@@ -106,15 +107,32 @@ export function delta(near, far, wide, S, N, C, T) {
   const a = near < 0 ? -near : near, q = near * near / (T * T), m = wide / 127.5 - 1, m2 = m * m; // lo pequeño es ruido; lo grande, un borde
   return S * near * a / (a + 2) - N * near / (1 + q * q) + C * far / (1 + (far < 0 ? -far : far) / 60) * (1 - m2 * m2);
 }
+/** Sombras y altas luces: por cuánto se multiplica un punto según la luz que tiene alrededor, cada cuarto de nivel. Sus tres colores
+ *  cambian igual y el contraste cercano se conserva. Null si no hacen falta. */
+export function lifts(e) {
+  if (!hasLight(e)) return null;
+  const s = (e.shadows ?? 0) / 100, h = (e.highlights ?? 0) / 100, low = s * (s > 0 ? 2.2 : 0.9), high = h * (h > 0 ? 0.9 : 2.2);
+  return Float32Array.from({ length: 1021 }, (_, i) => {
+    const v = i / 1020, k = 1 + low * (1 - v) ** 3, u = v * k; // las altas luces parten de las sombras ya movidas: así no se invierten tonos
+    return k * (1 + high * (1 - u) * u * u);
+  });
+}
+/** Lo que toca a un punto cuyo color más claro es `top`: al subir se para antes de quemarlo, para no cambiar de tono. */
+export function lifted(table, wide, top) {
+  const k = table[wide < 0 ? 0 : wide > 255 ? 1020 : wide * 4 + 0.5 | 0];
+  return k > 1 && top * k > 255 ? Math.max(1, 255 / top) : k;
+}
 /** Aplica el detalle, en el mismo búfer. `long` es el lado largo de la foto entera a esta escala; `kept` guarda los desenfoques de estos píxeles. */
 export function applyDetail(data, channels, w, h, long, e, kept = {}) {
   const px = new Uint8Array(data.buffer, data.byteOffset, data.length), S = (e.sharpen ?? 0) / 100 * 1.6, N = (e.denoise ?? 0) / 100, C = (e.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
   const L = kept.luma ??= lumaOf(px, channels);
   const [A, B] = ['fine', 'wide'].map((k) => (blursFor(e, long).includes(k) ? kept[k] ??= blurred(px, k, w, h, long, channels) : null));
   if (!A && !B) return data;
+  const light = lifts(e);
   for (let n = 0, i = 0; n < L.length; n++, i += channels) {
     const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T);
-    for (let c = i; c < i + 3; c++) { const v = px[c] + d + 0.5; px[c] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
+    const k = light ? lifted(light, B[n], Math.max(px[i], px[i + 1], px[i + 2]) + d) : 1;
+    for (let c = i; c < i + 3; c++) { const v = (px[c] + d) * k + 0.5; px[c] = v < 0 ? 0 : v > 255 ? 255 : v | 0; }
   }
   return data;
 }

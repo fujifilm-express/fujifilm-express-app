@@ -17,7 +17,16 @@ use std::collections::HashMap;
 const LEVELS: [f64; 5] = [0.001, 0.002, 0.004, 0.008, 0.016];
 const GLOW: f64 = 0.03;
 /// Lo que se calcula aquí y no con la luz y el color.
-pub(crate) const KEYS: [&str; 6] = ["blur", "mist", "clarity", "sharpen", "denoise", haze::KEY];
+pub(crate) const KEYS: [&str; 8] = [
+    "blur",
+    "mist",
+    "clarity",
+    "sharpen",
+    "denoise",
+    haze::KEY,
+    "shadows",
+    "highlights",
+];
 /// De eso, lo que aquí también se hace en toda la foto. Lo demás va en `detail.rs`.
 const WHOLE: [&str; 3] = ["blur", "mist", haze::KEY];
 
@@ -90,6 +99,8 @@ pub(crate) fn apply(
                     let n = y * w + x;
                     let d = fine.delta(&edge, n) * k;
                     v = v.map(|c| c + d);
+                    let m = 1. + (fine.lift(&edge, n, v) - 1.) * k;
+                    v = v.map(|c| c * m);
                     let t = top * k;
                     let (j, f) = (t as usize, t.fract());
                     if let Some(a) = j.checked_sub(1).and_then(|j| soft.get(&j)) {

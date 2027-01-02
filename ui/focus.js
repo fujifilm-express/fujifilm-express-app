@@ -1,7 +1,7 @@
 // Desenfoque, neblina, detalle y bruma por zonas, antes de la luz y el color. crates/engine/src/focus.rs hace las mismas cuentas al exportar.
 // El desenfoque sube de nivel con el peso de la capa: en su borde suave desenfoca menos, como una lente, sin doble imagen.
 import { smooth } from './num.js';
-import { GLOW, LEVELS, blursFor, blurred, delta, lumaOf } from './detail.js';
+import { GLOW, LEVELS, blursFor, blurred, delta, lifted, lifts, lumaOf } from './detail.js';
 import { clearHaze } from './haze.js';
 import { softened } from './tone-soft.js';
 
@@ -15,7 +15,7 @@ export function applyFocus(data, channels, source, w, h, long, layers, kept = {}
     const S = (tone.sharpen ?? 0) / 100 * 1.6, N = (tone.denoise ?? 0) / 100, C = (tone.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
     const need = blursFor(tone, long), A = need.includes('fine') ? get('fine') : null, B = need.includes('wide') ? get('wide') : null, L = kept.luma;
     const levels = need.filter((k) => LEVELS.includes(k)).map(get), top = (tone.blur ?? 0) / 100 * LEVELS.length, G = tone.mist ? get(GLOW) : null, M = (tone.mist ?? 0) / 100;
-    const Z = tone.dehaze && kept.veil, any = A || B || levels.length || G;
+    const light = lifts(tone), Z = tone.dehaze && kept.veil, any = A || B || levels.length || G;
     if (!any && !Z) continue;
     const soft = range && softened(px, channels, w, h, long, range);
     if (any) for (let n = 0, i = 0, q = 0; n < w * h; n++, i += channels, q += 3) {
@@ -24,6 +24,7 @@ export function applyFocus(data, channels, source, w, h, long, layers, kept = {}
       let r = px[i], g = px[i + 1], b = px[i + 2];
       if (soft) { k *= soft[n]; if (!k) continue; }
       if (A || B) { const d = delta(A ? L[n] - A[n] : 0, B ? L[n] - B[n] : 0, B ? B[n] : 0, S, N, C, T) * k; r += d; g += d; b += d; }
+      if (light) { const m = 1 + (lifted(light, B[n], Math.max(r, g, b)) - 1) * k; r *= m; g *= m; b *= m; }
       if (top) {
         const t = top * k, j = t | 0, f = t - j, a = j ? levels[j - 1] : null, z = f > 0 ? levels[j] : null;
         if (a) { r = a[q]; g = a[q + 1]; b = a[q + 2]; }

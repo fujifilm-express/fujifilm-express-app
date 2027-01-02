@@ -278,14 +278,9 @@ fn crop_pixels((fw, fh): (usize, usize), e: &Edit) -> (usize, usize, usize, usiz
     )
 }
 
+/// Las sombras y las altas luces van antes, en `detail.rs`.
 fn curve(mut v: f64, e: &Edit) -> f64 {
-    let (s, h, c) = (
-        get(e, "shadows") / 100.,
-        get(e, "highlights") / 100.,
-        get(e, "contrast") / 100.,
-    );
-    v += s * if s > 0. { 2.2 } else { 0.9 } * v * (1. - v).powi(3);
-    v += h * if h > 0. { 0.9 } else { 2.2 } * (1. - v) * v.powi(3);
+    let c = get(e, "contrast") / 100.;
     v += c * if c > 0. { 0.9 } else { 1.2 } * v * (1. - v) * (2. * v - 1.);
     let (w, b) = (get(e, "whites") / 100., get(e, "blacks") / 100.);
     v + w * 0.15 * v.powi(4) + b * 0.13 * (1. - v).powi(4)
