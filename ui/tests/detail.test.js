@@ -71,6 +71,12 @@ test('el automático aclara lo oscuro, no toca lo equilibrado y respeta lo quema
   assert.ok(burnt.exposure < 0 && burnt.highlights < 0 && !burnt.whites);
   for (const e of [dark, fine, burnt]) assert.deepEqual(cleanEdit(e) ?? {}, e);
 });
+test('con sol y sombra a la vez, el automático levanta las sombras en vez de toda la foto', () => {
+  const photo = (share, light) => Uint8ClampedArray.from({ length: 4000 }, (_, i) => (i % 4 === 3 ? 255 : (i >> 2) / 1000 < share ? 20 + (i >> 2) / 10 : light));
+  const split = autoLight(photo(0.8, 244)), flat = autoLight(photo(0.8, 150)), raw = autoLight(photo(0.8, 244), true);
+  assert.ok((split.exposure ?? 0) < flat.exposure / 2 && split.shadows > (flat.shadows ?? 0) + 10, JSON.stringify([split, flat]));
+  assert.ok(raw.shadows < split.shadows && raw.exposure === split.exposure);
+});
 test('el cuentagotas deja gris lo que se pulsa', () => {
   for (const c of [[140, 128, 120], [115, 120, 130], [128, 128, 128]]) {
     const t = toneTables(neutral(c)), out = c.map((v, i) => t[i][v]);

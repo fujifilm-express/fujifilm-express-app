@@ -114,7 +114,7 @@ const MORE = {
       if (!copies.length) return;
       const c = camera.at(-1);
       for (const s of SLIDERS) if (s.group === 'Luz') delete edit[s.key];
-      Object.assign(edit, autoLight(c.getContext('2d').getImageData(0, 0, c.width, c.height).data));
+      Object.assign(edit, autoLight(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, !!edit.raw));
       sync(); settle();
     },
   }),
