@@ -35,6 +35,20 @@ test('se valida, viaja con la luz y el color, y se aplica después de ellos', ()
   const a = applyTone(Uint8Array.from([40, 160, 60]), 3, { exposure: 0.5, mix: { green: [30, -40, 20] } });
   assert.deepEqual([...a], one(applyTone(Uint8Array.from([40, 160, 60]), 3, { exposure: 0.5 }), { green: [30, -40, 20] }));
 });
+// Un cielo casi gris, con el tono bailando un nivel: punto a punto salían manchas de más de 20 niveles.
+test('en lo liso no salen manchas, y en un borde el ajuste no se pasa al otro lado', () => {
+  const w = 200, h = 60, draw = (at) => Uint8Array.from({ length: w * h * 3 }, (_, i) => { const n = i / 3 | 0; return at(n % w, n / w | 0)[i % 3]; });
+  const row = (px, c) => Array.from({ length: 160 }, (_, i) => px[(30 * w + 20 + i) * 3 + c]), span = (v) => Math.max(...v) - Math.min(...v);
+  const mix = { orange: [0, 0, 100], yellow: [0, 0, -100], green: [0, 0, -100], blue: [0, 0, -100] }, size = { w, h, long: 2000 };
+  const sky = draw((x, y) => { const k = (x * 7 + y * 13) % 3; return [188 + k, 186, 176 + 2 * ((x + y) % 2)]; }), loose = sky.slice();
+  applyMix(loose, 3, mix); applyMix(sky, 3, mix, size);
+  assert.ok(span(row(sky, 1)) <= 8 && span(row(loose, 1)) > 20, `${span(row(sky, 1))} ${span(row(loose, 1))}`);
+  const edge = draw((x) => (x < 100 ? [60, 110, 200] : [200, 140, 80])), was = edge.slice();
+  applyMix(edge, 3, { blue: [0, 0, -100] }, size);
+  const at = (px, x) => px[(30 * w + x) * 3 + 1];
+  assert.ok(at(edge, 97) < at(was, 97) * 0.65, `${at(edge, 97)}`);
+  assert.ok(Math.abs(at(edge, 102) - at(was, 102)) <= 6, `${at(edge, 102)}`);
+});
 // El motor en Rust comprueba estos mismos valores.
 test('los colores son los que usa la exportación', () => {
   for (const { mix, colors } of JSON.parse(readFileSync(new URL('fixtures/mix.json', import.meta.url)))) for (const [from, to] of colors) assert.deepEqual(one(from, mix), to);

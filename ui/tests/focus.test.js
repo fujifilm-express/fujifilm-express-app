@@ -8,7 +8,7 @@ import { applyMasks, focusLayers } from '../masks.js';
 
 const run = (px, edit, base, crop) => {
   const d = Uint8ClampedArray.from(px), at = [base, 0, base, crop], long = Math.max(base.w, base.h), masks = edit.masks ?? [];
-  applyDetail(d, 4, crop.w, crop.h, long, edit); applyFocus(d, 4, px, crop.w, crop.h, long, focusLayers(edit, ...at, masks)); applyTone(d, 4, edit);
+  applyDetail(d, 4, crop.w, crop.h, long, edit); applyFocus(d, 4, px, crop.w, crop.h, long, focusLayers(edit, ...at, masks)); applyTone(d, 4, edit, { w: crop.w, h: crop.h, long });
   return applyMasks(d, ...at, masks);
 };
 const opaque = (rgb) => Uint8ClampedArray.from({ length: rgb.length / 3 * 4 }, (_, i) => (i % 4 === 3 ? 255 : rgb[(i >> 2) * 3 + i % 4]));

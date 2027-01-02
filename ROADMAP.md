@@ -47,6 +47,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 41 | **Quitar bruma** | Devuelve el contraste y el color a lo que se pierde a lo lejos, sin apagar lo cercano. En toda la foto o en una capa; en RAW, sobre el sensor |
 | 42 | **Luces quemadas más fieles** | En RAW, lo que se quema en un solo color (nubes, platos, una camisa) recupera el suyo antes de reconstruir la foto; lo blanco quemado del todo sigue el color de su borde, no el de la pared de al lado; Claridad ya no deja halos en los bordes |
 | 43 | **Sombras y altas luces en JPEG** | Se calculan como en RAW, según la luz de alrededor: ya no aplanan el contraste ni vuelven grises las sombras o rosados los cielos. También en las capas |
+| 44 | **Por color, sin manchas** | Lo que toca a cada punto se suaviza con el color de alrededor: un cielo o una tela lisa ya no salen con cuadros ni escalones |
 
 ## Linux y Mac, más adelante
 

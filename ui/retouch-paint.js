@@ -35,7 +35,7 @@ export function setupPaint() {
       if (first && before.key === mark) work.set(before.data);
       else {
         work.set(detailed(edit, place, masks, maps, focus));
-        applyTone(work, 4, edit);
+        applyTone(work, 4, edit, { w: place[3].w, h: place[3].h, long: Math.max(place[0].w, place[0].h) });
         applyMasks(work, ...place, head, null, maps);
         if (first) before = { key: mark, data: before.data?.length === work.length ? before.data : new Uint8ClampedArray(work.length) };
         if (first) before.data.set(work);

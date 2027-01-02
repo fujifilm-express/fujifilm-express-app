@@ -195,11 +195,11 @@ export function lively(vib, x, y, z) {
   return mx > 0 ? 1 + vib * (mn / mx) : 1;
 }
 
-/** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. */
-export function applyTone(data, channels, edit) {
+/** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. `size`, como en `applyMix`. */
+export function applyTone(data, channels, edit, size = null) {
   const { mix, ...tone } = toneOnly(edit);
   if (Object.keys(tone).length) applyLight(data, channels, tone);
-  if (mix) applyMix(bytes(data), channels, mix);
+  if (mix) applyMix(bytes(data), channels, mix, size);
   return data;
 }
 function applyLight(data, channels, edit) {

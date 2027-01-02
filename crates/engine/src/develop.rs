@@ -363,7 +363,8 @@ impl Rgb {
             sum.map(|v| (v + 0.5).clamp(0., 255.) as u8)
         })
     }
-    pub(crate) fn tone(&mut self, e: &Edit) {
+    /// La luz y el color. `long` es el lado largo de la foto entera a esta escala.
+    pub(crate) fn tone(&mut self, e: &Edit, long: usize) {
         if !e.keys().any(|k| is_tone(k)) {
             return;
         }
@@ -385,7 +386,7 @@ impl Rgb {
             }
         });
         if let Some(mix) = e.get("mix") {
-            mix::apply(&mut self.px, self.w, mix);
+            mix::apply(&mut self.px, self.w, long, mix);
         }
     }
 }
@@ -460,7 +461,7 @@ pub fn develop_with(
     let source = focus::needed(e).then(|| img.part((0, 0, img.w, img.h)));
     detail::apply(&mut img, e, long);
     focus::apply(&mut img, e, &maps, base, &place, crop, source, haze);
-    img.tone(e);
+    img.tone(e, long);
     masks::apply(&mut img, e, &maps, base, &place, crop);
     detail::effects(&mut img, e, long, (crop.0, crop.1));
     Ok(img)

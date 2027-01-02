@@ -8,6 +8,20 @@ const SIDE: f64 = 0.0025;
 const NEAR: usize = 2;
 const FLAT: f64 = 0.0025;
 
+/// Lado en píxeles de cada celda, para una foto de `long` píxeles de largo.
+pub(crate) fn cell_of(long: usize) -> usize {
+    (js_round(long as f64 * SIDE) as usize).max(1)
+}
+/// Entre qué celdas cae el punto `i` y cuánto pesa la segunda.
+pub(crate) fn between(i: usize, cell: usize, cells: usize) -> (usize, usize, f64) {
+    let t = (i as f64 + 0.5) / cell as f64 - 0.5;
+    let j = t.floor();
+    (
+        j.max(0.) as usize,
+        ((j + 1.) as usize).min(cells - 1),
+        t - j,
+    )
+}
 /// El peso de cada tono en cada sitio: una recta por celda, `a · luz + b`.
 pub(crate) struct Soft {
     cell: usize,
@@ -16,7 +30,7 @@ pub(crate) struct Soft {
     lines: Vec<[f64; 2]>,
 }
 /// La media de cada celda con sus vecinas.
-fn mean<const N: usize>(v: &[[f64; N]], w: usize, h: usize) -> Vec<[f64; N]> {
+pub(crate) fn mean<const N: usize>(v: &[[f64; N]], w: usize, h: usize) -> Vec<[f64; N]> {
     let side = (2 * NEAR + 1) as f64;
     let pass = |v: &[[f64; N]], down: bool| -> Vec<[f64; N]> {
         (0..v.len())
@@ -47,7 +61,7 @@ impl Soft {
         if matches!(tones, Tones::All) || img.w == 0 || img.h == 0 {
             return None;
         }
-        let cell = (js_round(long as f64 * SIDE) as usize).max(1);
+        let cell = cell_of(long);
         let (w, h) = (img.w.div_ceil(cell), img.h.div_ceil(cell));
         let sums: Vec<[f64; 4]> = img
             .px
@@ -87,16 +101,8 @@ impl Soft {
     }
     /// El peso del punto (`x`, `y`), que tiene la luz `l`.
     pub(crate) fn weight(&self, x: usize, y: usize, l: f64) -> f64 {
-        let between = |i: usize, cells: usize| {
-            let t = (i as f64 + 0.5) / self.cell as f64 - 0.5;
-            let j = t.floor();
-            (
-                j.max(0.) as usize,
-                ((j + 1.) as usize).min(cells - 1),
-                t - j,
-            )
-        };
-        let ((c, d, t), (a, b, f)) = (between(x, self.w), between(y, self.h));
+        let (c, d, t) = between(x, self.cell, self.w);
+        let (a, b, f) = between(y, self.cell, self.h);
         let at = |x: usize, y: usize| self.lines[y * self.w + x];
         let mix =
             |p: [f64; 2], q: [f64; 2], f: f64| [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];

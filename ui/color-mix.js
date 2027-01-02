@@ -1,6 +1,7 @@
 // Ajuste por color: tono, saturación y luz de cada familia. crates/engine/src/mix.rs hace las mismas cuentas al exportar.
 import { clamp } from './num.js';
 import { tr } from './i18n.js';
+import { between, cellOf, mean } from './tone-soft.js';
 /** Cada color, dónde está su centro en la rueda (de 0 a 6) y cómo se enseña. */
 export const COLORS = [
   ['red', 0, tr('Rojos'), '#e0383e'], ['orange', 0.5, tr('Naranjas'), '#e8893a'], ['yellow', 1, tr('Amarillos'), '#e3cf3f'], ['green', 2, tr('Verdes'), '#4fae4a'],
@@ -46,30 +47,85 @@ export function familyOf([r, g, b]) {
   const far = ([, at]) => Math.min(Math.abs(h - at), 6 - Math.abs(h - at));
   return COLORS.reduce((best, x) => (far(x) < far(best) ? x : best))[0];
 }
-/** Aplica el ajuste a píxeles de `channels` bytes, en un Uint8Array. Los grises no cambian y los colores apagados, poco. */
-export function applyMix(px, channels, mix) {
-  const [turn, sat, light] = curves(mix);
+/** Dónde cae un color en la rueda, en sextos, y cuánto le toca del ajuste: los grises, nada, y los colores apagados, poco. */
+const hueOf = (r, g, b, mx, c) => { const h = mx === r ? (g - b) / c : mx === g ? (b - r) / c + 2 : (r - g) / c + 4; return h < 0 ? h + 6 : h; };
+const shareOf = (mx, c) => Math.min(1, 4 * c / mx) * Math.min(1, c / 16);
+/** Gira (`T`), satura (`S`) y aclara (`G`) un punto, en el mismo búfer. */
+function put(px, i, T, S, G) {
+  let r = px[i], g = px[i + 1], b = px[i + 2];
+  const mx = r > g ? (r > b ? r : b) : g > b ? g : b, mn = r < g ? (r < b ? r : b) : g < b ? g : b, c = mx - mn, L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (T && c >= 2) {
+    let h = hueOf(r, g, b, mx, c) + T; if (h < 0) h += 6; else if (h >= 6) h -= 6;
+    const j = h | 0, f = h - j, up = mn + c * f, down = mx - c * f;
+    if (j === 0) { r = mx; g = up; b = mn; } else if (j === 1) { r = down; g = mx; b = mn; } else if (j === 2) { r = mn; g = mx; b = up; }
+    else if (j === 3) { r = mn; g = down; b = mx; } else if (j === 4) { r = up; g = mn; b = mx; } else { r = mx; g = mn; b = down; }
+    const d = L - (0.2126 * r + 0.7152 * g + 0.0722 * b); // girar el tono no debe cambiar la luz
+    r += d; g += d; b += d;
+  }
+  const s = 1 + S, m = 1 + G;
+  r = (L + (r - L) * s) * m + 0.5; g = (L + (g - L) * s) * m + 0.5; b = (L + (b - L) * s) * m + 0.5;
+  px[i] = r < 0 ? 0 : r > 255 ? 255 : r | 0; px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0; px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+}
+/** Aplica el ajuste a píxeles de `channels` bytes, en un Uint8Array. Con `size` (ancho, alto y lado largo de la foto entera), lo que
+ *  toca a cada punto se suaviza con su alrededor; sin él son colores sueltos. */
+export function applyMix(px, channels, mix, size = null) {
+  const on = curves(mix);
+  if (size) return applySoft(px, channels, on, size);
   for (let i = 0; i < px.length; i += channels) {
-    let r = px[i], g = px[i + 1], b = px[i + 2];
-    const mx = r > g ? (r > b ? r : b) : g > b ? g : b, mn = r < g ? (r < b ? r : b) : g < b ? g : b, c = mx - mn;
+    const r = px[i], g = px[i + 1], b = px[i + 2], mx = Math.max(r, g, b), c = mx - Math.min(r, g, b);
     if (c < 2) continue;
-    let h = mx === r ? (g - b) / c : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
-    if (h < 0) h += 6;
-    const n = Math.min(STEPS - 1, h * 256 | 0), T = turn[n], S = sat[n], G = light[n];
+    const n = Math.min(STEPS - 1, hueOf(r, g, b, mx, c) * 256 | 0), k = shareOf(mx, c);
+    if (on[0][n] || on[1][n] || on[2][n]) put(px, i, on[0][n] * k, on[1][n] * k, on[2][n] * k);
+  }
+}
+/** Variación de color (al cuadrado, de 0 a 1) que ya cuenta como un borde. */
+const FLAT = 0.0003;
+/** De una celda grande basta mirar uno de cada dos puntos, a lo ancho y a lo alto. */
+const stepOf = (cell) => (cell < 4 ? 1 : 2);
+/** En un cielo el tono baila de un punto a otro, y con él lo que le toca: salían cuadros y escalones. Aquí sale de un filtro guiado por el
+ *  color: una recta por celda desde lo que el rojo y el azul se apartan de la luz. Alisa lo liso y no se sale de los bordes. */
+function applySoft(px, channels, on, { w, h, long }) {
+  const cell = cellOf(long), step = stepOf(cell), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell), sums = Array.from({ length: 14 }, () => new Float64Array(gw * gh));
+  const [U, V, UU, UV, VV, T0, S0, G0, Tu, Su, Gu, Tv, Sv, Gv] = sums, [turn, sat, light] = on;
+  for (let y = 0; y < h; y += y % cell + step < cell ? step : cell - y % cell) for (let gx = 0, g = (y / cell | 0) * gw; gx < gw; gx++, g++) for (let x = gx * cell, i = (y * w + x) * channels, end = Math.min(w, x + cell); x < end; x += step, i += step * channels) {
+    const r = px[i], e = px[i + 1], b = px[i + 2], L = 0.2126 * r + 0.7152 * e + 0.0722 * b, u = (r - L) / 255, v = (b - L) / 255;
+    U[g] += u; V[g] += v; UU[g] += u * u; UV[g] += u * v; VV[g] += v * v;
+    const mx = r > e ? (r > b ? r : b) : e > b ? e : b, c = mx - (r < e ? (r < b ? r : b) : e < b ? e : b);
+    if (c < 2) continue;
+    const n = Math.min(STEPS - 1, hueOf(r, e, b, mx, c) * 256 | 0), T = turn[n], S = sat[n], G = light[n];
     if (!T && !S && !G) continue;
-    const k = Math.min(1, 4 * c / mx) * Math.min(1, c / 16);
-    const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    if (T) {
-      h += T * k; if (h < 0) h += 6; else if (h >= 6) h -= 6;
-      const j = h | 0, f = h - j, up = mn + c * f, down = mx - c * f;
-      if (j === 0) { r = mx; g = up; b = mn; } else if (j === 1) { r = down; g = mx; b = mn; } else if (j === 2) { r = mn; g = mx; b = up; }
-      else if (j === 3) { r = mn; g = down; b = mx; } else if (j === 4) { r = up; g = mn; b = mx; } else { r = mx; g = mn; b = down; }
-      const d = L - (0.2126 * r + 0.7152 * g + 0.0722 * b); // girar el tono no debe cambiar la luz
-      r += d; g += d; b += d;
+    const k = shareOf(mx, c), ku = k * u, kv = k * v;
+    if (T) { T0[g] += T * k; Tu[g] += T * ku; Tv[g] += T * kv; }
+    if (S) { S0[g] += S * k; Su[g] += S * ku; Sv[g] += S * kv; }
+    if (G) { G0[g] += G * k; Gu[g] += G * ku; Gv[g] += G * kv; }
+  }
+  for (let y = 0, g = 0; y < gh; y++) for (let x = 0; x < gw; x++, g++) { const n = Math.ceil(Math.min(cell, w - x * cell) / step) * Math.ceil(Math.min(cell, h - y * cell) / step); for (const s of sums) s[g] /= n; }
+  const used = [0, 1, 2].map((j) => on[j].some(Boolean)), [mu, mv, uu, uv, vv, ...rest] = sums.map((s, i) => (i < 5 || used[(i - 5) % 3] ? mean(s, gw, gh) : s)), X = between(w, cell, gw), Y = between(h, cell, gh);
+  // Por ajuste, su recta en cada celda y entre qué valores puede quedar.
+  const lines = [0, 1, 2].map((j) => {
+    if (!used[j]) return null;
+    const low = Math.min(0, ...on[j]), high = Math.max(0, ...on[j]), A = new Float64Array(gw * gh), B = new Float64Array(gw * gh), C = new Float64Array(gw * gh);
+    for (let g = 0; g < A.length; g++) {
+      const a = uu[g] - mu[g] * mu[g] + FLAT, b = uv[g] - mu[g] * mv[g], d = vv[g] - mv[g] * mv[g] + FLAT, t = rest[j][g], p = rest[3 + j][g] - t * mu[g], q = rest[6 + j][g] - t * mv[g], z = a * d - b * b;
+      A[g] = (p * d - q * b) / z; B[g] = (q * a - p * b) / z; C[g] = t - A[g] * mu[g] - B[g] * mv[g];
     }
-    const s = 1 + S * k, m = 1 + G * k;
-    r = (L + (r - L) * s) * m + 0.5; g = (L + (g - L) * s) * m + 0.5; b = (L + (b - L) * s) * m + 0.5;
-    px[i] = r < 0 ? 0 : r > 255 ? 255 : r | 0; px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0; px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+    return { low, high, at: [A, B, C].map((s) => mean(s, gw, gh)), row: [0, 1, 2].map(() => new Float64Array(gw)) };
+  });
+  // Lo que toca a cada punto de una fila, ajuste a ajuste. Entre dos celdas las rectas van de una a otra.
+  const now = lines.map(() => new Float64Array(w)), u = new Float64Array(w), v = new Float64Array(w);
+  for (let y = 0; y < h; y++) {
+    const a = Y.a[y] * gw, b = Y.b[y] * gw, f = Y.f[y], from = y * w * channels;
+    for (let x = 0, i = from; x < w; x++, i += channels) { const r = px[i], z = px[i + 2], L = 0.2126 * r + 0.7152 * px[i + 1] + 0.0722 * z; u[x] = (r - L) / 255; v[x] = (z - L) / 255; }
+    lines.forEach((l, j) => {
+      if (!l) return;
+      const out = now[j], { low, high, at, row: [A, B, C] } = l;
+      l.row.forEach((row, k) => { const s = at[k]; for (let x = 0; x < gw; x++) row[x] = s[a + x] + (s[b + x] - s[a + x]) * f; });
+      for (let x = 0; x < w;) {
+        const c = X.a[x], d = X.b[x], p = A[c], dp = A[d] - p, q = B[c], dq = B[d] - q, m = C[c], dm = C[d] - m;
+        for (; x < w && X.a[x] === c && X.b[x] === d; x++) { const t = X.f[x], n = (p + dp * t) * u[x] + (q + dq * t) * v[x] + m + dm * t; out[x] = n < low ? low : n > high ? high : n; }
+      }
+    });
+    for (let x = 0, i = from; x < w; x++, i += channels) put(px, i, now[0][x], now[1][x], now[2][x]);
   }
 }
 /** La barra de un control (0 tono, 1 saturación, 2 luz): a qué color lleva cada posición, con los otros dos como están. */

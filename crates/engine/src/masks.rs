@@ -502,7 +502,7 @@ pub(crate) fn apply(
         // Cada color va por su lado: se calcula la capa entera y luego se mezcla.
         let full = tone.contains_key("mix").then(|| {
             let mut full = img.part((0, 0, img.w, img.h));
-            full.tone(tone);
+            full.tone(tone, base.0.max(base.1));
             full.px
         });
         let soft = Soft::new(img, &range, base.0.max(base.1));

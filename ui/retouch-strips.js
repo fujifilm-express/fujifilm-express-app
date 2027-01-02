@@ -92,7 +92,7 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
     get live() { return live; },
     /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar. */
     async draw({ key, pixels, bent, haze, edit, masks, place, maps = {}, tint, ...job }) {
-      const [base, degrees, frame, win] = place, long = Math.max(base.w, base.h), more = margin(masks, long), rows = split(win.h, team.length, cellOf(long), more), mark = `${key} ${more}`;
+      const [base, degrees, frame, win] = place, long = Math.max(base.w, base.h), more = margin(edit, masks, long), rows = split(win.h, team.length, cellOf(long), more), mark = `${key} ${more}`;
       const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from })))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
       const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
       if (photo.key !== mark) {
