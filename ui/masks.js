@@ -3,7 +3,7 @@
 import { REACH, cellOf, softened } from './tone-soft.js';
 import { clamp, smooth } from './num.js';
 import { tr } from './i18n.js';
-import { applyTone, bytes, cleanTone, lively, toneTables } from './develop.js';
+import { applyTone, bytes, cleanTone, hueTables, lively, steady, toneTables } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_ZONES = 8, MAX_POINTS = 8000;
 const GRID = 1280; // lado largo de la rejilla en la que se pinta el pincel
@@ -374,7 +374,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
   for (const m of masks) {
     const tone = m.tone ?? {}, shown = m === tint;
     if (!used(m, maps) || (Object.keys(tone).every((k) => FOCUS.includes(k)) && !shown)) continue;
-    const v = weigh(m, base, degrees, frame, crop, maps), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1;
+    const v = weigh(m, base, degrees, frame, crop, maps), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1, hue = hueTables(tone), now = new Float64Array(3);
     const range = m.range && softened(px, 4, crop.w, crop.h, Math.max(base.w, base.h), table(m.range));
     if (tone.mix) { // cada color va por su lado: se calcula la capa entera y luego se mezcla
       const full = bytes(applyTone(px.slice(), 4, tone, { w: crop.w, h: crop.h, long: Math.max(base.w, base.h) }));
@@ -387,7 +387,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
       }
       continue;
     }
-    if (sat === 1 && !vib && !shown) {
+    if (sat === 1 && !vib && !shown && !hue) {
       // Lo que suma cada tono con la máscara entera: así solo queda multiplicar por el peso.
       const [R, G, B] = [r, g, b].map((t) => t.map((x, i) => x - i));
       for (let n = 0, i = 0; n < v.length; n++, i += 4) {
@@ -404,7 +404,9 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
       if (w <= 0) continue;
       const p = px[i], q = px[i + 1], s = px[i + 2];
       if (range) { w *= range[n]; if (!w && !shown) continue; }
-      let R = r[p], G = g[q], B = b[s];
+      now[0] = r[p]; now[1] = g[q]; now[2] = b[s];
+      if (hue) steady(now, hue[0][p], hue[1][q], hue[2][s]);
+      let R = now[0], G = now[1], B = now[2];
       if (sat !== 1 || vib) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = vib ? sat * lively(vib, R, G, B) : sat; R = L + (R - L) * k; G = L + (G - L) * k; B = L + (B - L) * k; }
       R = p + ((R < 0 ? 0 : R > 255 ? 255 : R) - p) * w; G = q + ((G < 0 ? 0 : G > 255 ? 255 : G) - q) * w; B = s + ((B < 0 ? 0 : B > 255 ? 255 : B) - s) * w;
       if (shown) { const k = w * 0.55; R += (235 - R) * k; G += (30 - G) * k; B += (45 - B) * k; }

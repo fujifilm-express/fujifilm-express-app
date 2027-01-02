@@ -340,7 +340,7 @@ fn styles_are_saved_applied_to_many_photos_and_undone() {
     let kept = json!({ "exposure": 0.5, "masks": [sky] });
     assert_eq!(
         all(),
-        json!([{ "id": id, "name": "Playa suave", "edit": kept, "mark": "-e6925f2faca" }])
+        json!([{ "id": id, "name": "Playa suave", "edit": kept, "mark": "-eb8d259004a" }])
     );
 
     post(

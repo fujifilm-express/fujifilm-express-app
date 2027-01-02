@@ -52,6 +52,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 46 | **Grano de película** | El grano ya no dibuja cuadros ni cruces al ampliar: es irregular y con la misma fuerza en toda la foto |
 | 47 | **Fondo desenfocado limpio** | Al desenfocar lo que rodea a una persona, su pelo o su ropa ya no se derraman sobre el fondo |
 | 48 | **Pincel más suelto** | Al pintar una capa solo se recalcula lo que toca el pincel, y el fondo desenfocado se ajusta antes al soltar |
+| 49 | **Colores que no se van** | Al subir la exposición, el contraste o la curva, un atardecer sigue naranja y un cielo azul no se va al violeta |
 
 ## Linux y Mac, más adelante
 

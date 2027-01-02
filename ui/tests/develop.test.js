@@ -73,3 +73,11 @@ test('un estilo con menos fuerza se queda a medio camino, también sus capas', (
   assert.deepEqual([fade(look, 1), fade({ exposure: 1 }, 0)], [cleanEdit(look), {}]);
   assert.deepEqual(look.curve[0], [0, 40], 'el estilo guardado no cambia');
 });
+// Cada color topaba por su lado: el naranja de un atardecer se iba al amarillo y el azul del cielo, al violeta.
+test('al cambiar la luz, los colores conservan su tono', () => {
+  const place = ([r, g, b]) => (g - Math.min(r, g, b)) / (Math.max(r, g, b) - Math.min(r, g, b)), orange = [250, 190, 120], sky = [10, 90, 140];
+  const of = (px, edit) => [...applyTone(Uint8ClampedArray.from(px), 3, edit)];
+  for (const [px, edit] of [[orange, { exposure: 1 }], [orange, { contrast: 80 }], [sky, { contrast: 80 }], [sky, { curve: [[0, 0], [70, 45], [185, 215], [255, 255]] }]]) assert.ok(Math.abs(place(of(px, edit)) - place(px)) < 0.09, `${px} ${JSON.stringify(edit)}: ${of(px, edit)}`);
+  for (const v of [0, 90, 255]) { const [r, g, b] = of([v, v, v], { exposure: 0.7, contrast: 30 }); assert.ok(r === g && g === b, 'un gris sigue gris'); }
+  assert.deepEqual(of(orange, { temperature: 20 }), of(orange, { temperature: 20, exposure: 0 }));
+});
