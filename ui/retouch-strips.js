@@ -93,7 +93,7 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
     /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar. */
     async draw({ key, pixels, bent, haze, edit, masks, place, maps = {}, tint, ...job }) {
       const [base, degrees, frame, win] = place, long = Math.max(base.w, base.h), more = margin(edit, masks, long), rows = split(win.h, team.length, cellOf(long), more), mark = `${key} ${more}`;
-      const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from })))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
+      const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from }, r)))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
       const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
       if (photo.key !== mark) {
         if (bent) sendSource(bent, rows.map((r) => rowsUsed(base, degrees, frame, { ...win, y: win.y + r.from, h: r.to - r.from })), base.w * 4);
@@ -112,7 +112,8 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
       }
       const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
       shown = seen;
-      const parts = await each((part) => ({ what: 'draw', masks: list, tint: tint ? masks.indexOf(tint) : -1, ...(fresh && { maps: { ...maps } }), job: { ...job, edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
+      // Las filas de más solo se acaban si alguna capa las va a mirar.
+      const parts = await each((part, r) => ({ what: 'draw', masks: list, tint: tint ? masks.indexOf(tint) : -1, ...(fresh && { maps: { ...maps } }), job: { ...job, only: masks.length ? undefined : [r.y - r.from, r.h], edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
       return join(rows, parts, win.w);
     },
     clear() { photo = {}; source = {}; for (const w of team) w.postMessage({ what: 'clear' }); },

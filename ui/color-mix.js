@@ -67,7 +67,7 @@ function put(px, i, T, S, G) {
   px[i] = r < 0 ? 0 : r > 255 ? 255 : r | 0; px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0; px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
 }
 /** Aplica el ajuste a píxeles de `channels` bytes, en un Uint8Array. Con `size` (ancho, alto y lado largo de la foto entera), lo que
- *  toca a cada punto se suaviza con su alrededor; sin él son colores sueltos. */
+ *  toca a cada punto se suaviza con su alrededor; sin él son colores sueltos. `only` ([primera, cuántas]) deja sin tocar las demás filas. */
 export function applyMix(px, channels, mix, size = null) {
   const on = curves(mix);
   if (size) return applySoft(px, channels, on, size);
@@ -84,7 +84,7 @@ const FLAT = 0.0003;
 const stepOf = (cell) => (cell < 4 ? 1 : 2);
 /** En un cielo el tono baila de un punto a otro, y con él lo que le toca: salían cuadros y escalones. Aquí sale de un filtro guiado por el
  *  color: una recta por celda desde lo que el rojo y el azul se apartan de la luz. Alisa lo liso y no se sale de los bordes. */
-function applySoft(px, channels, on, { w, h, long }) {
+function applySoft(px, channels, on, { w, h, long, only = [0, h] }) {
   const cell = cellOf(long), step = stepOf(cell), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell), sums = Array.from({ length: 14 }, () => new Float64Array(gw * gh));
   const [U, V, UU, UV, VV, T0, S0, G0, Tu, Su, Gu, Tv, Sv, Gv] = sums, [turn, sat, light] = on;
   for (let y = 0; y < h; y += y % cell + step < cell ? step : cell - y % cell) for (let gx = 0, g = (y / cell | 0) * gw; gx < gw; gx++, g++) for (let x = gx * cell, i = (y * w + x) * channels, end = Math.min(w, x + cell); x < end; x += step, i += step * channels) {
@@ -99,8 +99,13 @@ function applySoft(px, channels, on, { w, h, long }) {
     if (S) { S0[g] += S * k; Su[g] += S * ku; Sv[g] += S * kv; }
     if (G) { G0[g] += G * k; Gu[g] += G * ku; Gv[g] += G * kv; }
   }
-  for (let y = 0, g = 0; y < gh; y++) for (let x = 0; x < gw; x++, g++) { const n = Math.ceil(Math.min(cell, w - x * cell) / step) * Math.ceil(Math.min(cell, h - y * cell) / step); for (const s of sums) s[g] /= n; }
-  const used = [0, 1, 2].map((j) => on[j].some(Boolean)), [mu, mv, uu, uv, vv, ...rest] = sums.map((s, i) => (i < 5 || used[(i - 5) % 3] ? mean(s, gw, gh) : s)), X = between(w, cell, gw), Y = between(h, cell, gh);
+  const used = [0, 1, 2].map((j) => on[j].some(Boolean)), points = new Float64Array(gw * gh);
+  for (let y = 0, g = 0; y < gh; y++) for (let x = 0; x < gw; x++, g++) points[g] = Math.ceil(Math.min(cell, w - x * cell) / step) * Math.ceil(Math.min(cell, h - y * cell) / step);
+  const [mu, mv, uu, uv, vv, ...rest] = sums.map((s, i) => {
+    if (i >= 5 && !used[(i - 5) % 3]) return s;
+    for (let g = 0; g < s.length; g++) s[g] /= points[g];
+    return mean(s, gw, gh);
+  }), X = between(w, cell, gw), Y = between(h, cell, gh);
   // Por ajuste, su recta en cada celda y entre qué valores puede quedar.
   const lines = [0, 1, 2].map((j) => {
     if (!used[j]) return null;
@@ -111,21 +116,27 @@ function applySoft(px, channels, on, { w, h, long }) {
     }
     return { low, high, at: [A, B, C].map((s) => mean(s, gw, gh)), row: [0, 1, 2].map(() => new Float64Array(gw)) };
   });
-  // Lo que toca a cada punto de una fila, ajuste a ajuste. Entre dos celdas las rectas van de una a otra.
-  const now = lines.map(() => new Float64Array(w)), u = new Float64Array(w), v = new Float64Array(w);
-  for (let y = 0; y < h; y++) {
+  // Lo que toca a cada punto de una fila, ajuste a ajuste. Entre dos celdas las rectas van de una a otra; donde no hay nada que ajustar son cero.
+  const runs = [], last = only[0] + only[1];
+  for (let x = 0; x < w;) { const from = x, c = X.a[x], d = X.b[x]; while (x < w && X.a[x] === c && X.b[x] === d) x++; runs.push([from, x, c, d]); }
+  const any = new Uint8Array(runs.length), now = lines.map(() => new Float64Array(w)), u = new Float64Array(w), v = new Float64Array(w);
+  for (let y = only[0]; y < last; y++) {
     const a = Y.a[y] * gw, b = Y.b[y] * gw, f = Y.f[y], from = y * w * channels;
     for (let x = 0, i = from; x < w; x++, i += channels) { const r = px[i], z = px[i + 2], L = 0.2126 * r + 0.7152 * px[i + 1] + 0.0722 * z; u[x] = (r - L) / 255; v[x] = (z - L) / 255; }
+    any.fill(0);
     lines.forEach((l, j) => {
       if (!l) return;
       const out = now[j], { low, high, at, row: [A, B, C] } = l;
       l.row.forEach((row, k) => { const s = at[k]; for (let x = 0; x < gw; x++) row[x] = s[a + x] + (s[b + x] - s[a + x]) * f; });
-      for (let x = 0; x < w;) {
-        const c = X.a[x], d = X.b[x], p = A[c], dp = A[d] - p, q = B[c], dq = B[d] - q, m = C[c], dm = C[d] - m;
-        for (; x < w && X.a[x] === c && X.b[x] === d; x++) { const t = X.f[x], n = (p + dp * t) * u[x] + (q + dq * t) * v[x] + m + dm * t; out[x] = n < low ? low : n > high ? high : n; }
+      for (let i = 0; i < runs.length; i++) {
+        const [from, to, c, d] = runs[i];
+        if (!A[c] && !A[d] && !B[c] && !B[d] && !C[c] && !C[d]) { out.fill(0, from, to); continue; }
+        any[i] = 1;
+        const p = A[c], dp = A[d] - p, q = B[c], dq = B[d] - q, m = C[c], dm = C[d] - m;
+        for (let x = from; x < to; x++) { const t = X.f[x], n = (p + dp * t) * u[x] + (q + dq * t) * v[x] + m + dm * t; out[x] = n < low ? low : n > high ? high : n; }
       }
     });
-    for (let x = 0, i = from; x < w; x++, i += channels) put(px, i, now[0][x], now[1][x], now[2][x]);
+    for (let n = 0; n < runs.length; n++) if (any[n]) for (let [x, to] = runs[n], i = from + x * channels; x < to; x++, i += channels) put(px, i, now[0][x], now[1][x], now[2][x]);
   }
 }
 /** La barra de un control (0 tono, 1 saturación, 2 luz): a qué color lleva cada posición, con los otros dos como están. */

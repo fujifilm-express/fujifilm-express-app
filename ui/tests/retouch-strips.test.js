@@ -77,6 +77,7 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   delete edit.sharpen; degrees = 3; await check('girada', 2);
   for (const d of [0, 2, -7, 90]) { degrees = d; turn++; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('foto nueva ya girada', null); degrees += 4; await check('la misma, girando', null); }
   degrees = 3; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('con perspectiva', null); edit.denoise = 20; edit.clarity = -30; await check('con perspectiva y detalle', 0);
+  const layers = edit.masks; edit.masks = []; await check('sin capas', null); edit.masks = layers;
   strips.clear(); turn++; maps = { sky: { ...sky(), v: sky().v.reverse() } }; await check('otra foto', 0);
   maps = {}; await check('sin cielo', 0);
   edit.masks.shift(); await check('una menos', 0);
