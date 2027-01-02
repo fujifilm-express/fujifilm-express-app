@@ -24,8 +24,8 @@ export function setupPaint() {
     return sharp.data;
   }
   return {
-    /** `pixels` da los de la foto ya encuadrada, que `key` identifica. `at` es la máscara elegida, o null; `area`, el encuadre final; `kept`, los desenfoques del detalle y la bruma (`haze`) si ya están hechos; si no, `haze` la mide. Lo devuelto solo vale hasta la próxima vez. */
-    draw({ key, pixels, kept = {}, edit, masks, at, place, area, tint = null, maps = {}, haze = null }) {
+    /** `pixels` da los de la foto ya encuadrada, que `key` identifica. `at` es la máscara elegida, o null; `area`, el encuadre final; `only`, las filas que importan ([primera, cuántas]), si no son todas; `kept`, los desenfoques del detalle y la bruma (`haze`) si ya están hechos; si no, `haze` la mide. Lo devuelto solo vale hasta la próxima vez. */
+    draw({ key, pixels, kept = {}, edit, masks, at, place, area, tint = null, maps = {}, haze = null, only }) {
       if (photo.key !== key) { photo = { key, data: pixels(), kept }; sharp = {}; }
       if (haze && photo.kept.haze === undefined && focusTones(edit, masks).some((t) => t.dehaze)) photo.kept.haze = haze();
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
@@ -35,7 +35,7 @@ export function setupPaint() {
       if (first && before.key === mark) work.set(before.data);
       else {
         work.set(detailed(edit, place, masks, maps, focus));
-        applyTone(work, 4, edit, { w: place[3].w, h: place[3].h, long: Math.max(place[0].w, place[0].h) });
+        applyTone(work, 4, edit, { w: place[3].w, h: place[3].h, long: Math.max(place[0].w, place[0].h), only });
         applyMasks(work, ...place, head, null, maps);
         if (first) before = { key: mark, data: before.data?.length === work.length ? before.data : new Uint8ClampedArray(work.length) };
         if (first) before.data.set(work);
