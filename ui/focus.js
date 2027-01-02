@@ -6,15 +6,21 @@ import { clearHaze } from './haze.js';
 import { softened } from './tone-soft.js';
 
 /** Aplica cada capa en el mismo búfer. `source` es la foto sin tocar, de la que salen los desenfoques que `kept` guarda; también lleva la bruma medida (`veil`).
- *  Cada capa trae su ajuste (`tone`), sus pesos (`v`; sin ellos, toda la foto), su intensidad y a qué tonos afecta. */
+ *  Cada capa trae su ajuste (`tone`), sus pesos (`v`; sin ellos, toda la foto), su intensidad y a qué tonos afecta. Si la app ha encontrado
+ *  lo que cubre, `own` dice cuál es y con qué forma: se desenfoca sin mezclarlo con lo de fuera. */
 export function applyFocus(data, channels, source, w, h, long, layers, kept = {}) {
   const px = new Uint8Array(data.buffer, data.byteOffset, data.length);
   kept.luma ??= lumaOf(source, channels);
   const get = (kind) => (kept[kind] ??= blurred(source, kind, w, h, long, channels));
-  for (const { tone, v, part = 1, range } of layers) {
+  // Sin `key`, ya viene hecho del reparto en franjas, que lo cambia cuando hace falta.
+  const inside = ({ name, key }, kind, v) => {
+    const at = `${kind}@${name}`, had = kept[at];
+    return (had && (had.key ?? key) === key ? had : (kept[at] = { key, out: blurred(source, kind, w, h, long, channels, v) })).out;
+  };
+  for (const { tone, v, part = 1, range, own } of layers) {
     const S = (tone.sharpen ?? 0) / 100 * 1.6, N = (tone.denoise ?? 0) / 100, C = (tone.clarity ?? 0) / 100 * 0.7, T = 3 + 9 * N;
     const need = blursFor(tone, long), A = need.includes('fine') ? get('fine') : null, B = need.includes('wide') ? get('wide') : null, L = kept.luma;
-    const levels = need.filter((k) => LEVELS.includes(k)).map(get), top = (tone.blur ?? 0) / 100 * LEVELS.length, G = tone.mist ? get(GLOW) : null, M = (tone.mist ?? 0) / 100;
+    const levels = need.filter((k) => LEVELS.includes(k)).map((k) => (own ? inside(own, k, v) : get(k))), top = (tone.blur ?? 0) / 100 * LEVELS.length, G = tone.mist ? get(GLOW) : null, M = (tone.mist ?? 0) / 100;
     const light = lifts(tone), Z = tone.dehaze && kept.veil, any = A || B || levels.length || G;
     if (!any && !Z) continue;
     const soft = range && softened(px, channels, w, h, long, range);

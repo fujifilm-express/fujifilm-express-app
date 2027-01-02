@@ -59,7 +59,27 @@ pub(crate) fn apply(
     let long = base.0.max(base.1);
     let (mut soft, mut fine) = (HashMap::new(), detail::Blurs::default());
     let mut run = |tone: &Edit, layer: Option<&Value>| {
-        for n in wanted(tone) {
+        let mask = layer.map(|m| Mask::new(m, base.0 as f64, base.1 as f64, maps));
+        let w = img.w;
+        // Lo que la app ha encontrado tiene un borde claro: se desenfoca sin mezclarlo con lo de fuera.
+        let found = mask
+            .as_ref()
+            .filter(|_| layer.is_some_and(|m| m["what"].is_string()) && get(tone, "blur") > 0.);
+        let inside: Option<Vec<Vec<u8>>> = found.map(|m| {
+            let own: Vec<f32> = (0..w * img.h)
+                .into_par_iter()
+                .map(|n| {
+                    let (bx, by) =
+                        place.base((n % w + crop.0) as f64 + 0.5, (n / w + crop.1) as f64 + 0.5);
+                    m.weight(bx, by) as f32
+                })
+                .collect();
+            wanted(tone)
+                .filter(|n| *n < LEVELS.len())
+                .map(|n| detail::blurred_inside(&source, long as f64 * level(n), &own))
+                .collect()
+        });
+        for n in wanted(tone).filter(|n| inside.is_none() || *n == LEVELS.len()) {
             soft.entry(n)
                 .or_insert_with(|| detail::blurred(&source, long as f64 * level(n)));
         }
@@ -72,11 +92,13 @@ pub(crate) fn apply(
             .as_ref()
             .map(|z| (z, haze::part(tone)))
             .filter(|z| z.1 > 0.);
-        let mask = layer.map(|m| Mask::new(m, base.0 as f64, base.1 as f64, maps));
+        let level_of = |n: usize| match &inside {
+            Some(own) => own.get(n),
+            None => soft.get(&n),
+        };
         let part = layer.and_then(|m| m["amount"].as_f64()).unwrap_or(1.);
         let range = layer.map_or(Tones::All, |m| Tones::new(&m["range"]));
         let near = Soft::new(img, &range, long);
-        let w = img.w;
         img.px
             .par_chunks_mut(w * 3)
             .enumerate()
@@ -103,10 +125,10 @@ pub(crate) fn apply(
                     v = v.map(|c| c * m);
                     let t = top * k;
                     let (j, f) = (t as usize, t.fract());
-                    if let Some(a) = j.checked_sub(1).and_then(|j| soft.get(&j)) {
+                    if let Some(a) = j.checked_sub(1).and_then(level_of) {
                         v = at(a, n * 3);
                     }
-                    if let (true, Some(z)) = (f > 0., soft.get(&j).filter(|_| j < LEVELS.len())) {
+                    if let (true, Some(z)) = (f > 0., level_of(j).filter(|_| j < LEVELS.len())) {
                         let z = at(z, n * 3);
                         v = std::array::from_fn(|c| v[c] + (z[c] - v[c]) * f);
                     }
@@ -176,11 +198,21 @@ mod tests {
             let mut img = Rgb { w, h, px };
             let e = crate::develop::clean(&case["edit"]).unwrap().unwrap();
             let place = Place::new(base, 0., base, (0., 0.), false);
+            let mut maps = Maps::new();
+            if let Some(what) = case["map"]["what"].as_str() {
+                let n = |k: &str| case["map"][k].as_u64().unwrap() as usize;
+                let map = crate::segment::Map {
+                    w: n("w"),
+                    h: n("h"),
+                    v: bytes(&case["map"]["v"]),
+                };
+                maps.insert(what.into(), map);
+            }
             let source = needed(&e).then(|| img.part((0, 0, w, h)));
             detail::apply(&mut img, &e, base.0.max(base.1));
-            apply(&mut img, &e, &Maps::new(), base, &place, crop, source, None);
+            apply(&mut img, &e, &maps, base, &place, crop, source, None);
             img.tone(&e, base.0.max(base.1));
-            crate::masks::apply(&mut img, &e, &Maps::new(), base, &place, crop);
+            crate::masks::apply(&mut img, &e, &maps, base, &place, crop);
             let want = bytes(&case["px"]);
             let worst = img.px.iter().zip(&want).map(|(a, b)| a.abs_diff(*b)).max();
             assert!(worst <= Some(2), "{}: {worst:?}", case["edit"]);

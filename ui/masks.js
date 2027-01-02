@@ -235,7 +235,7 @@ let room = 48e6; // puntos guardados como mucho: unos 190 MB
 export const shareRoom = (n) => { room = 48e6 / n; };
 const weights = new Map(); // clave → pesos en la vista, de lo más antiguo a lo más reciente
 let held = 0;
-function weigh(m, base, degrees, frame, crop, maps) {
+export function weigh(m, base, degrees, frame, crop, maps) {
   const key = maskKey(m, base, degrees, frame, crop, maps), old = weights.get(key);
   if (old) { weights.delete(key); weights.set(key, old); return old; }
   const v = new Float32Array(crop.w * crop.h);
@@ -310,9 +310,14 @@ const used = (m, maps) => !m.off && !(m.what && !maps[m.what]); // sin cielo o s
 const wholeTone = (edit) => (ALL.some((k) => edit[k]) ? [Object.fromEntries(ALL.map((k) => [k, edit[k]]))] : []);
 /** Los ajustes que desenfocan, afinan o quitan bruma, de la foto y de sus capas: van antes que la luz y el color (`applyFocus`). */
 export const focusTones = (edit, masks) => [...wholeTone(edit), ...masks.filter((m) => !m.off && focused(m.tone)).map((m) => m.tone)];
+/** Las capas que se desenfocan sin mezclarse con lo de fuera: las de algo que la app ha encontrado, con el borde claro. Su sitio en la lista y su forma. */
+const inside = (m, maps) => !!m.what && used(m, maps) && !!m.tone?.blur;
+export const ownBlurs = (place, masks, maps) => masks.flatMap((m, name) => (inside(m, maps) ? [{ name, key: maskKey(m, ...place, maps), tone: { blur: m.tone.blur } }] : []));
+/** Los mismos ajustes que `focusTones`, sin los desenfoques de esas capas: lo que se puede hacer una vez para toda la foto. */
+export const sharedTones = (edit, masks, maps) => focusTones(edit, masks.map((m) => (inside(m, maps) ? { ...m, tone: { ...m.tone, blur: 0 } } : m)));
 export function focusLayers(edit, base, degrees, frame, crop, masks, maps = {}) {
-  const list = masks.filter((m) => used(m, maps) && focused(m.tone));
-  return [...wholeTone(edit).map((tone) => ({ tone })), ...list.map((m) => ({ tone: m.tone, v: weigh(m, base, degrees, frame, crop, maps), part: m.amount ?? 1, range: table(m.range) }))];
+  const list = masks.filter((m) => used(m, maps) && focused(m.tone)), own = ownBlurs([base, degrees, frame, crop], masks, maps);
+  return [...wholeTone(edit).map((tone) => ({ tone })), ...list.map((m) => ({ tone: m.tone, v: weigh(m, base, degrees, frame, crop, maps), part: m.amount ?? 1, range: table(m.range), own: own.find((o) => masks[o.name] === m) }))];
 }
 /** Lo que decide el resultado de `focusLayers`, para saber si hay que repetirlo. */
 export const focusKey = (edit, place, masks, maps) => JSON.stringify([ALL.map((k) => edit[k]), masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);

@@ -82,26 +82,36 @@ function enlarge({ f, sw, sh, out }, w, from, to) {
 export const blur = (src, w, h, sigma) => enlarge(soften(src, w, h, sigma), w, 0, h);
 /** Los desenfoques que hacen falta para un ajuste, y el de cada uno. Solo dependen de la foto. */
 export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FINE >= 0.25 ? ['fine'] : []), ...(e.clarity || hasLight(e) ? ['wide'] : []), ...LEVELS.slice(0, Math.ceil((e.blur ?? 0) / 100 * LEVELS.length)), ...(e.mist ? [GLOW] : [])];
-/** Un desenfoque aún sin llevar a su tamaño: de la luz de la foto o, los que van en color, de cada uno de sus tres colores. */
-export function softened(px, kind, w, h, long, channels = 4) {
+/** Lo que cuenta un punto de fuera de la capa: casi nada, pero donde todo es de fuera queda el desenfoque de siempre. */
+const OUTSIDE = 0.002;
+/** Un desenfoque aún sin llevar a su tamaño: de la luz de la foto o, los que van en color, de cada uno de sus tres colores. Con `own`, los
+ *  pesos de una capa, solo mezcla lo que es de ella: el fondo no coge el color de la persona que tiene delante. */
+export function softened(px, kind, w, h, long, channels = 4, own = null) {
   const sigma = long * SIGMA[kind];
   if (kind === 'wide') return within(lumaOf(px, channels), w, h, sigma);
   if (!inColor(kind)) return [soften(lumaOf(px, channels), w, h, sigma)];
   const one = new Float32Array(w * h);
-  return [0, 1, 2].map((c) => {
+  if (!own) return [0, 1, 2].map((c) => {
     for (let n = 0, i = c; n < one.length; n++, i += channels) one[n] = px[i];
     return soften(one, w, h, sigma);
   });
+  const part = own.map((k) => k * k + OUTSIDE);
+  return [0, 1, 2, 3].map((c) => {
+    if (c === 3) return soften(part, w, h, sigma);
+    for (let n = 0, i = c; n < one.length; n++, i += channels) one[n] = px[i] * part[n];
+    return soften(one, w, h, sigma);
+  });
 }
-/** Las filas de `from` a `to` de un desenfoque, a su tamaño. Los de color dan tres valores por punto; el ancho necesita la foto en esas filas. */
+/** Las filas de `from` a `to` de un desenfoque, a su tamaño. Los de color dan tres valores por punto, divididos por el cuarto si son de una capa; el ancho necesita la foto en esas filas. */
 export function rowsOf(soft, w, from, to, px, channels = 4) {
   if (soft.length === 1) return enlarge(soft[0], w, from, to);
   if (soft.length === 2) { const L = lumaOf(px, channels), [a, b] = soft.map((s) => enlarge(s, w, from, to)); return L.map((v, i) => a[i] * v + b[i]); }
   const out = new Uint8ClampedArray(w * (to - from) * 3);
-  soft.forEach((s, c) => { const one = enlarge(s, w, from, to); for (let n = 0, i = c; n < one.length; n++, i += 3) out[i] = one[n]; });
+  const total = soft[3] && enlarge(soft[3], w, from, to);
+  soft.slice(0, 3).forEach((s, c) => { const one = enlarge(s, w, from, to); for (let n = 0, i = c; n < one.length; n++, i += 3) out[i] = total ? one[n] / total[n] : one[n]; });
   return out;
 }
-export const blurred = (px, kind, w, h, long, channels = 4) => rowsOf(softened(px, kind, w, h, long, channels), w, 0, h, px, channels);
+export const blurred = (px, kind, w, h, long, channels = 4, own = null) => rowsOf(softened(px, kind, w, h, long, channels, own), w, 0, h, px, channels);
 /** Lo que suman nitidez, ruido y claridad en un punto: `near` y `far`, lo que se aparta de su desenfoque fino y del ancho (`wide`). */
 export function delta(near, far, wide, S, N, C, T) {
   const a = near < 0 ? -near : near, q = near * near / (T * T), m = wide / 127.5 - 1, m2 = m * m; // lo pequeño es ruido; lo grande, un borde

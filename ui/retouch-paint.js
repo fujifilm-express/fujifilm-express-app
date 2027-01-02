@@ -30,7 +30,7 @@ export function setupPaint() {
       if (haze && photo.kept.haze === undefined && focusTones(edit, masks).some((t) => t.dehaze)) photo.kept.haze = haze();
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
       const first = at === null ? 0 : Math.min(at, masks.length), head = masks.slice(0, first);
-      const focus = focusKey(edit, place, masks, maps);
+      const focus = `${focusKey(edit, place, masks, maps)} ${photo.kept.turn ?? 0}`; // `turn`: cuántas veces se han rehecho los desenfoques de una capa
       const mark = first && JSON.stringify([key, focus, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
       if (first && before.key === mark) work.set(before.data);
       else {

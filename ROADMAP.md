@@ -50,6 +50,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 44 | **Por color, sin manchas** | Lo que toca a cada punto se suaviza con el color de alrededor: un cielo o una tela lisa ya no salen con cuadros ni escalones |
 | 45 | **Bordes sin halos** | Cielo, sujeto y objetos se ajustan al borde de la foto por sus colores, no solo por su luz: ya no queda un cerco alrededor de una persona contra el cielo |
 | 46 | **Grano de película** | El grano ya no dibuja cuadros ni cruces al ampliar: es irregular y con la misma fuerza en toda la foto |
+| 47 | **Fondo desenfocado limpio** | Al desenfocar lo que rodea a una persona, su pelo o su ropa ya no se derraman sobre el fondo |
 
 ## Linux y Mac, más adelante
 
