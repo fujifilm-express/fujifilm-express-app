@@ -101,6 +101,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "caption.js",
     "copy-edit.js",
     "photo-menu.js",
+    "rating.js",
     "dom.js",
     "num.js",
     "net.js",
