@@ -1,7 +1,7 @@
 //! Máscaras del retoque: misma matemática que `ui/masks.js`, que dibuja la vista previa.
 //! Los puntos van de 0 a 1 sobre la foto sin girar ni recortar; los radios, en partes de su lado largo.
 use crate::{
-    develop::{Edit, Place, Tone, clean_tone, get, lively},
+    develop::{Edit, Place, Tone, clean_tone, get, lively, vivid},
     error::{Error, Result, err},
     focus,
     maths::{js_round, limited, smooth},
@@ -531,7 +531,7 @@ pub(crate) fn apply(
                     }
                     let new = t.at(*p).map(f64::from);
                     let l = luma(new);
-                    let sat = sat * lively(vib, new);
+                    let sat = vivid(sat * lively(vib, new), new, l);
                     for c in 0..3 {
                         let v = (l + (new[c] - l) * sat).clamp(0., 255.);
                         p[c] = (old[c] + (v - old[c]) * k + 0.5) as u8;

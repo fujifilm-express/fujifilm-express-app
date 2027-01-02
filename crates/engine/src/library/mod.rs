@@ -54,8 +54,10 @@ const HUE_LOOK: &str = "h2";
 const VIVID_LOOK: &str = "v2";
 /// Y con el ruido, que sobre el JPEG ya no deja motas.
 const NOISE_LOOK: &str = "n2";
+/// Y con la saturación, que ya no cambia los tonos.
+const RICH_LOOK: &str = "s2";
 /// Qué ajustes llevan cada marca. El orden no puede cambiar: de él salen las de las vistas ya hechas.
-const LOOKS: [(&[&str], &str); 8] = [
+const LOOKS: [(&[&str], &str); 9] = [
     (&["\"clarity\""], CLARITY_LOOK),
     (&["\"shadows\"", "\"highlights\""], LIGHT_LOOK),
     (&["\"mix\""], MIX_LOOK),
@@ -73,6 +75,7 @@ const LOOKS: [(&[&str], &str); 8] = [
     ),
     (&["\"vibrance\""], VIVID_LOOK),
     (&["\"denoise\""], NOISE_LOOK),
+    (&["\"saturation\"", "\"vibrance\""], RICH_LOOK),
 ];
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, turnCrop, snapshot, fade, untouched } from '../develop.js';
+import { applyMasks } from '../masks.js';
 import { applyDetail, lifts } from '../detail.js';
 
 const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
@@ -86,4 +87,18 @@ test('la viveza da menos color a la piel que a lo demás', () => {
   const skin = [200, 150, 120], blue = [120, 150, 200];
   assert.ok(more(skin, { vibrance: 80 }) - 1 < (more(blue, { vibrance: 80 }) - 1) * 0.5, `${more(skin, { vibrance: 80 })} ${more(blue, { vibrance: 80 })}`);
   assert.ok(Math.abs(more(skin, { vibrance: -60 }) - more(blue, { vibrance: -60 })) < 0.02, 'al bajar, igual');
+});
+// Lo que no cabía en la pantalla se cortaba canal a canal: un cielo turquesa se volvía azul puro.
+test('saturar no cambia de tono lo que ya tiene mucho color', () => {
+  const hue = ([r, g, b]) => Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180 / Math.PI;
+  for (const px of [[5, 105, 150], [250, 170, 70], [240, 215, 90], [30, 140, 60]]) {
+    const out = [...applyTone(Uint8ClampedArray.from(px), 3, { saturation: 50 })];
+    assert.ok(Math.abs(hue(out) - hue(px)) < 4, `${px} → ${out}`);
+    assert.ok(Math.max(...out) - Math.min(...out) > Math.max(...px) - Math.min(...px), `${px} gana color: ${out}`);
+  }
+});
+test('una capa satura igual que la foto entera', () => {
+  const px = Uint8ClampedArray.from([5, 105, 150, 255, 250, 170, 70, 255, 200, 150, 120, 255, 90, 90, 90, 255]), size = { w: 4, h: 1 }, tone = { saturation: 50, vibrance: 40 };
+  const layer = applyMasks(px.slice(), size, 0, size, { x: 0, y: 0, ...size }, [{ type: 'radial', x: 0.5, y: 0.5, rx: 50, ry: 50, angle: 0, feather: 0, tone }]);
+  assert.deepEqual([...layer], [...applyTone(px.slice(), 4, tone)]);
 });

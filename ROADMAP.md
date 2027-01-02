@@ -55,6 +55,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 49 | **Colores que no se van** | Al subir la exposición, el contraste o la curva, un atardecer sigue naranja y un cielo azul no se va al violeta |
 | 50 | **Viveza que respeta la piel** | Al subirla, el cielo y las plantas ganan color y las caras apenas se enrojecen |
 | 51 | **Ruido sin motas en el JPEG** | Al quitar ruido ya no quedan puntos sueltos, y los bordes se conservan |
+| 52 | **Saturación que conserva los tonos** | Al subirla, un cielo turquesa no se vuelve azul ni un atardecer, amarillo |
 
 ## Linux y Mac, más adelante
 

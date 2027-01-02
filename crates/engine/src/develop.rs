@@ -299,6 +299,22 @@ pub(crate) fn lively(vib: f64, v: [f64; 3]) -> f64 {
     };
     1. + vib * mn / mx * (1. - 0.6 * smooth(t / 0.25) * smooth((1. - t) / 0.35))
 }
+/// Cuánto se satura de verdad un color de luz `l` al que se le pide `k`: al acercarse a lo que cabe en la pantalla frena,
+/// para no cambiar de tono.
+pub(crate) fn vivid(k: f64, v: [f64; 3], l: f64) -> f64 {
+    let (mx, mn) = (v[0].max(v[1]).max(v[2]), v[0].min(v[1]).min(v[2]));
+    if k <= 1. || mx - mn < 0.001 {
+        return k;
+    }
+    // Lo que queda hasta el borde.
+    let r = ((255. - mx) / (mx - l)).min(mn / (l - mn));
+    let a = k - 1.;
+    if r <= 0. {
+        1. + a * 0.25
+    } else {
+        1. + a * (0.25 + 0.75 * r / (a * a + r * r).sqrt())
+    }
+}
 fn gain(x: f64, g: f64) -> f64 {
     if g <= 1. {
         return x * g;
@@ -420,13 +436,14 @@ impl Rgb {
         if !e.keys().any(|k| is_tone(k)) {
             return;
         }
-        let (tone, sat) = (Tone::new(e), 1. + get(e, "saturation") as f32 / 100.);
+        let (tone, sat) = (Tone::new(e), 1. + get(e, "saturation") / 100.);
         let vib = get(e, "vibrance") / 100.;
         self.px.par_chunks_mut(self.w * 3).for_each(|row| {
             for p in row.as_chunks_mut::<3>().0 {
                 let v = tone.at(*p);
                 let l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
-                let sat = sat * lively(vib, v.map(f64::from)) as f32;
+                let full = v.map(f64::from);
+                let sat = vivid(sat * lively(vib, full), full, f64::from(l)) as f32;
                 for c in 0..3 {
                     p[c] = ((if sat == 1. {
                         v[c]
