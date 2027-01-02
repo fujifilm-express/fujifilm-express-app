@@ -36,3 +36,9 @@ test('la neblina aclara junto a las luces y deja lo oscuro casi igual', () => {
   const out = run(px, { mist: 100 }, size, all), at = (x) => out[(30 * 400 + x) * 4];
   assert.ok(at(50) <= 255 && at(104) > at(140) + 10 && at(140) >= at(390)); assert.ok(at(390) - 20 <= 3, `${at(390)}`);
 });
+test('quitar ruido en una capa se lleva las motas, y solo de su zona', () => {
+  const size = { w: 300, h: 100 }, all = { x: 0, y: 0, ...size }, px = new Uint8ClampedArray(300 * 100 * 4).map((_, i) => (i % 4 === 3 ? 255 : 90)), spot = (x) => (50 * 300 + x) * 4;
+  for (const x of [20, 280]) px.fill(125, spot(x), spot(x) + 3);
+  const masks = [{ type: 'linear', x0: 0.6, y0: 0.5, x1: 0.4, y1: 0.5, tone: { denoise: 90 } }], out = run(px, { masks }, { w: 2400, h: 800 }, { ...all, x: 1050, y: 350 });
+  const both = [out[spot(20)], out[spot(280)]].sort((a, b) => a - b); assert.ok(both[0] < 118 && both[1] > both[0], `${both}`);
+});

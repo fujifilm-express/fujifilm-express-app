@@ -203,12 +203,33 @@ fn lifts(e: &Edit) -> Option<Vec<f32>> {
     };
     (s != 0. || h != 0.).then(|| (0..=1020).map(at).collect())
 }
+/// Cuánto detalle hay en los ocho puntos de alrededor de cada uno, sin contar el propio: un borde sigue en los de al lado
+/// y una mota no.
+fn beside(luma: &[f32], near: &[f32], w: usize, h: usize) -> Vec<f32> {
+    let d: Vec<f32> = luma
+        .iter()
+        .zip(near)
+        .map(|(l, n)| (l - n) * (l - n))
+        .collect();
+    let mut out = vec![0.; d.len()];
+    out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        let line = |y: usize| &d[y * w..][..w];
+        let (up, here, down) = (line(y.saturating_sub(1)), line(y), line((y + 1).min(h - 1)));
+        for (x, o) in row.iter_mut().enumerate() {
+            let (l, r) = (x.saturating_sub(1), (x + 1).min(w - 1));
+            let corners = up[l] + up[r] + down[l] + down[r];
+            *o = (corners + 2. * (up[x] + down[x] + here[l] + here[r])) / 12.;
+        }
+    });
+    out
+}
 /// La luz de la foto y sus dos desenfoques, que se hacen una vez y solo si hacen falta.
 #[derive(Default)]
 pub(crate) struct Blurs {
     luma: Vec<f32>,
     near: Vec<f32>,
     far: Vec<f32>,
+    beside: Vec<f32>,
 }
 impl Blurs {
     pub(crate) fn prepare(&mut self, img: &Rgb, edge: &Edge, long: usize) {
@@ -218,6 +239,9 @@ impl Blurs {
         }
         if edge.fine && self.near.is_empty() {
             self.near = blur(&self.luma, img.w, img.h, long as f64 * FINE);
+        }
+        if edge.fine && edge.n != 0. && self.beside.is_empty() {
+            self.beside = beside(&self.luma, &self.near, img.w, img.h);
         }
         if edge.wide() && self.far.is_empty() {
             self.far = within(&self.luma, img.w, img.h, long as f64 * WIDE);
@@ -239,7 +263,7 @@ impl Blurs {
         let mut d = 0.;
         if e.fine {
             let (v, t) = (self.luma[i] - self.near[i], 3. + 9. * e.n);
-            let q = v * v / (t * t);
+            let q = self.beside.get(i).map_or(0., |b| b / (t * t));
             // Lo pequeño es ruido; lo grande, un borde.
             d = e.s * v * v.abs() / (v.abs() + 2.) - e.n * v / (1. + q * q);
         }

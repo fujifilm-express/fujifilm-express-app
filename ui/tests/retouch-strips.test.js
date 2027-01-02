@@ -73,6 +73,7 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   edit.masks[1].range = 'darks'; await check('otros tonos', 1);
   edit.clarity = 40; edit.sharpen = 60; await check('detalle', null); delete edit.clarity; await check('otro detalle', 0);
   edit.masks[1].tone.blur = 90; edit.masks[2].tone.clarity = 60; edit.mist = 40; await check('desenfoque por capas', 1); edit.masks[1].tone.blur = 50; await check('menos desenfoque', 1); edit.masks[1].tone.mix = { green: [30, 20, 10] }; await check('color en una capa', 1); edit.mix = { blue: [20, 40, -80], orange: [0, -30, 60] }; await check('color en toda la foto', null);
+  edit.denoise = 70; await check('ruido', null); edit.masks[2].tone.denoise = 90; await check('ruido en una capa', 2); delete edit.denoise; delete edit.masks[2].tone.denoise;
   edit.masks[0].tone.blur = 100; await check('cielo desenfocado', 0); edit.masks[0].strokes[0].p.push(0.7, 0.2); await check('se corrige su borde', 0); edit.masks[0].invert = true; await check('lo demás desenfocado', 0);
   const place = [size, degrees, frame, win], go = (rough) => strips.draw({ key: `${turn} ${degrees} ${frame.kx}`, pixels: () => pixels(win.w, win.h), edit, masks: edit.masks, at: 0, area: win, place, tint, maps, rough });
   edit.masks[0].strokes[0].p.push(0.3, 0.8); await go(true); assert.ok(strips.behind, 'mientras se pinta, el desenfoque espera');
