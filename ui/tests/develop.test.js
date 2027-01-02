@@ -81,3 +81,9 @@ test('al cambiar la luz, los colores conservan su tono', () => {
   for (const v of [0, 90, 255]) { const [r, g, b] = of([v, v, v], { exposure: 0.7, contrast: 30 }); assert.ok(r === g && g === b, 'un gris sigue gris'); }
   assert.deepEqual(of(orange, { temperature: 20 }), of(orange, { temperature: 20, exposure: 0 }));
 });
+test('la viveza da menos color a la piel que a lo demás', () => {
+  const spread = (px) => Math.max(...px) - Math.min(...px), more = (px, edit) => spread([...applyTone(Uint8ClampedArray.from(px), 3, edit)]) / spread(px);
+  const skin = [200, 150, 120], blue = [120, 150, 200];
+  assert.ok(more(skin, { vibrance: 80 }) - 1 < (more(blue, { vibrance: 80 }) - 1) * 0.5, `${more(skin, { vibrance: 80 })} ${more(blue, { vibrance: 80 })}`);
+  assert.ok(Math.abs(more(skin, { vibrance: -60 }) - more(blue, { vibrance: -60 })) < 0.02, 'al bajar, igual');
+});

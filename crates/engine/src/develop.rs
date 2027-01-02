@@ -3,7 +3,7 @@ use crate::{
     detail, double,
     error::{Error, Result},
     exif, focus, haze, heal, masks,
-    maths::js_round,
+    maths::{js_round, smooth},
     mix, raw_layers,
     rgb::Rgb,
     segment, tone_curve,
@@ -285,13 +285,19 @@ fn curve(mut v: f64, e: &Edit) -> f64 {
     let (w, b) = (get(e, "whites") / 100., get(e, "blacks") / 100.);
     v + w * 0.15 * v.powi(4) + b * 0.13 * (1. - v).powi(4)
 }
-/// Viveza: satura más lo apagado y respeta lo que ya tiene color.
+/// Viveza: satura más lo apagado y respeta lo que ya tiene color. Al subir, la piel cambia menos: su tono está a mitad
+/// de camino entre el rojo y el amarillo.
 pub(crate) fn lively(vib: f64, v: [f64; 3]) -> f64 {
     let (mx, mn) = (v[0].max(v[1]).max(v[2]), v[0].min(v[1]).min(v[2]));
     if vib == 0. || mx <= 0. {
         return 1.;
     }
-    1. + vib * mn / mx
+    let t = if vib > 0. && v[0] == mx && v[2] == mn && mx > mn {
+        (v[1] - mn) / (mx - mn)
+    } else {
+        0.
+    };
+    1. + vib * mn / mx * (1. - 0.6 * smooth(t / 0.25) * smooth((1. - t) / 0.35))
 }
 fn gain(x: f64, g: f64) -> f64 {
     if g <= 1. {

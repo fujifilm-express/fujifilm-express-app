@@ -50,8 +50,10 @@ const AUTO_LOOK: &str = "a3";
 const GRAIN_LOOK: &str = "g2";
 /// Y con el tono de los colores al cambiar su luz.
 const HUE_LOOK: &str = "h2";
+/// Y con la viveza.
+const VIVID_LOOK: &str = "v2";
 /// Qué ajustes llevan cada marca. El orden no puede cambiar: de él salen las de las vistas ya hechas.
-const LOOKS: [(&[&str], &str); 6] = [
+const LOOKS: [(&[&str], &str); 7] = [
     (&["\"clarity\""], CLARITY_LOOK),
     (&["\"shadows\"", "\"highlights\""], LIGHT_LOOK),
     (&["\"mix\""], MIX_LOOK),
@@ -67,6 +69,7 @@ const LOOKS: [(&[&str], &str); 6] = [
         ],
         HUE_LOOK,
     ),
+    (&["\"vibrance\""], VIVID_LOOK),
 ];
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
