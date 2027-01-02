@@ -15,6 +15,7 @@ pub mod error;
 pub mod exif;
 mod focus;
 mod fringe;
+mod haze;
 mod heal;
 pub mod importer;
 pub mod layout;

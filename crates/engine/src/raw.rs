@@ -5,6 +5,7 @@ use crate::{
     develop::{self, Edit, get},
     error::{Error, Result, err},
     fringe::Fringe,
+    haze::{self, Haze},
     lens,
     masks::Maps,
     maths::{js_round, smooth},
@@ -90,6 +91,17 @@ impl Linear {
         });
         Self { w, h, px }
     }
+    /// Sin su bruma.
+    fn without(&self, haze: (&Haze, f64)) -> Self {
+        let (w, h) = (self.w, self.h);
+        let px = self.px.par_iter().enumerate();
+        let px = px.map(|(i, p)| clear(haze, *p, (i % w, w), (i / w, h)));
+        Self {
+            w,
+            h,
+            px: px.collect(),
+        }
+    }
     /// La gira como dice la orientación de la foto.
     fn oriented(self, o: u8) -> Self {
         if !(2..=8).contains(&o) {
@@ -122,6 +134,16 @@ impl Linear {
 }
 
 /// Luz de un punto en el color del sensor.
+/// La luz del sensor, más o menos como se ve: la bruma se mide así.
+fn seen(v: f32) -> f64 {
+    f64::from(v.max(0.)).sqrt()
+}
+/// Un punto sin su bruma. `x` e `y`, con el tamaño de la foto.
+fn clear((haze, part): (&Haze, f64), p: Px, (x, w): (usize, usize), (y, h): (usize, usize)) -> Px {
+    let at = |v: usize, n: usize| (v as f64 + 0.5) / n as f64;
+    haze.clear_at(at(x, w), at(y, h), p.map(seen), part)
+        .map(|v| (v.max(0.) * v.max(0.)) as f32)
+}
 pub(crate) fn luma(p: Px) -> f32 {
     0.25 * p[0] + 0.5 * p[1] + 0.25 * p[2]
 }
@@ -388,7 +410,9 @@ pub struct Negative {
     small: Linear,
     /// Cuánto se ha reducido respecto a la entera.
     scale: f32,
-    /// El ruido que tiene, que se mide una vez y solo si hace falta.
+    /// Su bruma, si tiene. Como el ruido, se mide una vez y solo si hace falta.
+    haze: OnceLock<Option<Haze>>,
+    /// El ruido que tiene.
     noise: OnceLock<Noise>,
     /// La última con otra nitidez u otro ruido: al mover la luz no cambia.
     fine: Mutex<Option<(Fine, Arc<Linear>)>>,
@@ -463,6 +487,7 @@ impl Negative {
             small,
             scale: 1.,
             noise: OnceLock::new(),
+            haze: OnceLock::new(),
             fine: Mutex::default(),
             plain: Mutex::default(),
             whole: OnceLock::new(),
@@ -513,6 +538,7 @@ impl Negative {
             small: self.small.oriented(o),
             scale: self.scale,
             noise: OnceLock::new(),
+            haze: OnceLock::new(),
             fine: Mutex::default(),
             plain: Mutex::default(),
             whole: OnceLock::new(),
@@ -564,14 +590,30 @@ impl Negative {
         *last = Some((fine, img.clone()));
         img
     }
+    /// La bruma que hay que quitar, si el retoque lo pide.
+    fn haze(&self, e: &Edit) -> Option<(&Haze, f64)> {
+        let part = haze::part(e);
+        if part <= 0. {
+            return None;
+        }
+        let haze = self.haze.get_or_init(|| {
+            let small = self.small.within(haze::SIDE);
+            let cells: Vec<_> = small.px.iter().map(|p| p.map(seen)).collect();
+            Haze::new(&cells, small.w, small.h)
+        });
+        haze.as_ref().map(|haze| (haze, part))
+    }
     fn expose(&self, look: &Look, e: &Edit, layers: &Layers, zoned: bool) -> Rgb {
         let gains = gains(e);
-        let light = Zone::new(&self.small, look, e, zoned);
+        let haze = self.haze(e);
+        let small = haze.map(|haze| self.small.without(haze));
+        let light = Zone::new(small.as_ref().unwrap_or(&self.small), look, e, zoned);
         let fine = Fine::new(e).map(|f| self.refined(f));
         let img = fine.as_deref().unwrap_or(&self.img);
         let (w, h) = (img.w, img.h);
         Rgb::build(w, h, |x, y| {
             let p = img.px[y * w + x];
+            let p = haze.map_or(p, |haze| clear(haze, p, (x, w), (y, h)));
             let p: Px = std::array::from_fn(|c| p[c] * gains[c]);
             let zone = light.at((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32, p);
             let change = Zone::change(zone, light.high, light.low);

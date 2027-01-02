@@ -2,7 +2,7 @@
 use crate::{
     detail, double,
     error::{Error, Result},
-    exif, focus, heal, masks,
+    exif, focus, haze, heal, masks,
     maths::js_round,
     mix, raw_layers,
     rgb::Rgb,
@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use serde_json::{Map, Value, json};
 
 pub type Edit = Map<String, Value>;
-const SLIDERS: [(&str, f64, f64, f64); 20] = [
+const SLIDERS: [(&str, f64, f64, f64); 21] = [
     ("exposure", -2., 2., 0.05),
     ("contrast", -100., 100., 1.),
     ("highlights", -100., 100., 1.),
@@ -26,6 +26,7 @@ const SLIDERS: [(&str, f64, f64, f64); 20] = [
     ("clarity", -100., 100., 1.),
     ("sharpen", 0., 100., 1.),
     ("denoise", 0., 100., 1.),
+    ("dehaze", 0., 100., 1.),
     ("blur", 0., 100., 1.),
     ("mist", 0., 100., 1.),
     ("vignette", -100., 100., 1.),
@@ -118,9 +119,11 @@ fn sliders(input: &Value, keep: impl Fn(&str) -> bool) -> Result<Edit> {
     }
     Ok(out)
 }
-/// El ajuste de una capa, validado. La viñeta y el grano son de toda la foto.
+/// El ajuste de una capa, validado. La bruma, la viñeta y el grano son de toda la foto.
 pub(crate) fn clean_tone(input: &Value) -> Result<Edit> {
-    let mut out = sliders(input, |k| is_tone(k) && !matches!(k, "vignette" | "grain"))?;
+    let mut out = sliders(input, |k| {
+        is_tone(k) && !matches!(k, "dehaze" | "vignette" | "grain")
+    })?;
     if let Some(mix) = mix::clean(input.get("mix"))? {
         out.insert("mix".into(), mix);
     }
@@ -441,6 +444,7 @@ pub fn develop_with(
         let over = Rgb::from_jpeg(second)?.oriented(exif::orientation(second));
         double::apply(&mut img, over, d)?;
     }
+    haze::apply(&mut img, e);
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
     let (bend, flip) = (
         bend(e, base.0.max(base.1) as f64),

@@ -120,6 +120,7 @@ const DESKTOP: &[(&str, &[u8])] = files![
     "detail.js",
     "double.js",
     "double-view.js",
+    "haze.js",
     "heal.js",
     "heal-view.js",
     "auto-light.js",
