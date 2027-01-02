@@ -1,6 +1,6 @@
 //! El detalle fino del RAF, en lineal y antes de darle color: quita las motas y los flecos de color, y recupera la
 //! nitidez que se pierde en la lente y en el sensor, sin subir el ruido.
-use crate::raw::luma;
+use crate::raw_look::luma;
 use rayon::prelude::*;
 
 type Px = [f32; 3];

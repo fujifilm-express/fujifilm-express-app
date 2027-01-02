@@ -27,6 +27,7 @@ mod mend;
 mod mix;
 pub mod mobile;
 pub mod paths;
+mod preset_codes;
 pub mod presets;
 #[cfg(not(windows))]
 mod ptp;
@@ -34,6 +35,7 @@ pub mod raw;
 mod raw_detail;
 mod raw_fine;
 mod raw_layers;
+mod raw_look;
 pub mod recipe;
 pub mod rgb;
 pub mod segment;

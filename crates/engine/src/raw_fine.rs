@@ -2,7 +2,7 @@
 //! a lo más grueso, y en cada una se mide cuánto ruido hay: lo que no destaca sobre él se quita y lo demás se afila.
 use crate::{
     develop::{Edit, get},
-    raw::luma,
+    raw_look::luma,
 };
 use rayon::prelude::*;
 use std::ops::Range;
