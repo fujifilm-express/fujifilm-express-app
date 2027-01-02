@@ -44,6 +44,8 @@ const CLARITY_LOOK: &str = "2";
 const LIGHT_LOOK: &str = "l2";
 /// Y con el ajuste por color.
 const MIX_LOOK: &str = "m2";
+/// Y con el borde de lo que la app selecciona sola.
+const AUTO_LOOK: &str = "a2";
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
         let clarity = if e.contains("\"clarity\"") {
@@ -57,13 +59,18 @@ fn edit_tag(e: Option<&str>) -> String {
             ""
         };
         let mix = if e.contains("\"mix\"") { MIX_LOOK } else { "" };
+        let auto = if e.contains("\"auto\"") {
+            AUTO_LOOK
+        } else {
+            ""
+        };
         if e.contains("\"raw\":true") {
             format!(
                 "-e{}",
-                sha(&format!("{clarity}{light}{mix}{RAW_LOOK}{e}"), 10)
+                sha(&format!("{clarity}{light}{mix}{auto}{RAW_LOOK}{e}"), 10)
             )
         } else {
-            format!("-e{}", sha(&format!("{clarity}{light}{mix}{e}"), 10))
+            format!("-e{}", sha(&format!("{clarity}{light}{mix}{auto}{e}"), 10))
         }
     })
 }
