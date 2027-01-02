@@ -9,6 +9,7 @@ use crate::{
     lens,
     masks::Maps,
     maths::{js_round, smooth},
+    mend::mend,
     raw_detail,
     raw_fine::{self, Fine, Noise},
     raw_layers::{self, Layers, Plain},
@@ -391,15 +392,17 @@ fn develop(
     raw: &RawImage,
     white: Px,
     fringe: Option<&Fringe>,
-) -> craft_raw::Result<(Rgb32f, Option<Vec<u8>>, Option<f32>)> {
+) -> craft_raw::Result<(Rgb32f, Option<f32>)> {
     let mut sensor = raw.normalized()?;
     if let Some(fringe) = fringe {
         fringe.correct(&mut sensor, white, CLIP);
     }
+    let mended = mend(&mut sensor, white, CLIP);
     let Some((img, noise)) = xtrans::rebuild(&sensor, white, CLIP) else {
         drop(sensor);
-        let (img, mask) = raw.develop_balanced_masked(Method::Ahd, white, CLIP)?;
-        return Ok((img, mask, None));
+        let (mut img, mask) = raw.develop_balanced_masked(Method::Ahd, white, CLIP)?;
+        burnt::rebuild(&mut img, white, CLIP, mask.as_deref(), false);
+        return Ok((img, None));
     };
     let mask = if raw.opcodes.list3.is_empty() {
         let crop = raw.develop_crop(sensor.width, sensor.height);
@@ -408,7 +411,9 @@ fn develop(
         None
     };
     drop(sensor);
-    Ok((raw.finish_demosaiced(img), mask, Some(noise)))
+    let mut img = raw.finish_demosaiced(img);
+    burnt::rebuild(&mut img, white, CLIP, mask.as_deref(), mended);
+    Ok((img, Some(noise)))
 }
 
 /// El RAF ya leído, a un tamaño.
@@ -440,7 +445,7 @@ impl Negative {
                 .ok()
                 .flatten()
                 .map(|(mut img, mask)| {
-                    burnt::rebuild(&mut img, white, CLIP, Some(&mask));
+                    burnt::rebuild(&mut img, white, CLIP, Some(&mask), false);
                     img
                 })
         } else {
@@ -449,12 +454,7 @@ impl Negative {
         let full = quick.is_none();
         let (mut dev, noise) = match quick {
             Some(img) => (img, None),
-            None => {
-                let (mut img, burnt, noise) =
-                    develop(&raw, white, Fringe::of(raf, &raw).as_ref()).map_err(bad)?;
-                burnt::rebuild(&mut img, white, CLIP, burnt.as_deref());
-                (img, noise)
-            }
+            None => develop(&raw, white, Fringe::of(raf, &raw).as_ref()).map_err(bad)?,
         };
         let whole = raw.width.max(raw.height);
         drop(raw);

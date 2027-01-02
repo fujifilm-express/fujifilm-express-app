@@ -7,7 +7,7 @@ use craft_develop::raster::Rgb32f;
 use craft_develop::sensor::highlight;
 use rayon::prelude::*;
 
-use crate::maths::smooth;
+use crate::{maths::smooth, mend};
 
 /// Cuánto pesa lo de alrededor frente a lo de la propia casilla.
 const NEAR: f32 = 20.;
@@ -20,8 +20,14 @@ const CELL: usize = 8;
 const MOST: f32 = 8.;
 
 /// Reconstruye lo quemado. `clip` es el nivel en el que el sensor deja de medir y `mask`, si la
-/// hay, los colores que dependen de un punto quemado.
-pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>) {
+/// hay, los colores que dependen de un punto quemado. Con `mended`, lo quemado en un solo color ya
+/// trae su luz (`mend.rs`) y se respeta hasta donde es de fiar.
+pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>, mended: bool) {
+    let singles = mended.then(|| singles(img, white, clip, mask));
+    if mended {
+        let data = img.data.par_iter_mut();
+        data.for_each(|p| *p = p.map(|v| v.min(1.)));
+    }
     let lost: Vec<u8> = img.data.par_iter().map(|p| lost(*p, clip)).collect();
     match mask {
         Some(mask) => highlight::reconstruct_masked(img, white, clip, [1.; 3], mask),
@@ -30,6 +36,29 @@ pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>) {
     if lost.par_iter().any(|l| *l == ALL) {
         fill(img, white, clip, &lost);
     }
+    for (i, own, sure) in singles.into_iter().flatten() {
+        let p = &mut img.data[i];
+        (0..3).for_each(|c| p[c] += (own[c] - p[c]) * sure);
+    }
+}
+/// Los puntos quemados en un solo color, con lo que traen y cuánto es de fiar.
+fn singles(img: &Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>) -> Vec<(usize, Px, f32)> {
+    let mask = mask.filter(|m| m.len() == img.data.len());
+    let over = |i: usize, p: Px, c: usize| {
+        p[c] >= clip || mask.is_some_and(|m| m[i] & (highlight::CLIPPED_R << c) != 0)
+    };
+    let all = img.data.par_iter().enumerate();
+    all.filter_map(|(i, p)| {
+        let mut burnt = (0..3).filter(|c| over(i, *p, *c));
+        let c = burnt.next()?;
+        if burnt.next().is_some() {
+            return None;
+        }
+        let light = std::array::from_fn(|c| p[c] * white[c]);
+        let sure = mend::sure(light, c, white, clip);
+        (sure > 0.).then_some((i, *p, sure))
+    })
+    .collect()
 }
 
 /// A un punto no le falta ningún color.
@@ -233,7 +262,7 @@ mod tests {
             let light = 12. * (-(x * x + y * y) / 2400.).exp() + 0.1;
             *p = std::array::from_fn(|c| (light * color[c] / WHITE[c]).min(1.));
         }
-        rebuild(&mut img, WHITE, 0.98, None);
+        rebuild(&mut img, WHITE, 0.98, None, false);
         let back = |p: &Px| std::array::from_fn(|c| p[c] * WHITE[c]);
         img.data.iter().map(back).collect()
     }
@@ -264,7 +293,7 @@ mod tests {
             let light = 1.9 * (-(r - 60.).max(0.) / 100.).exp() + 30. * (-(r / 32.).powi(2)).exp();
             *p = std::array::from_fn(|c| (light * color[c] / WHITE[c]).min(1.));
         }
-        rebuild(&mut img, WHITE, 0.98, None);
+        rebuild(&mut img, WHITE, 0.98, None, false);
         let row = |x: usize| -> Px { std::array::from_fn(|c| img.data[240 * w + x][c] * WHITE[c]) };
         // Del cielo al sol, la luz nunca baja.
         let mut most = 0f32;
@@ -286,7 +315,7 @@ mod tests {
         let mut img = Rgb32f::new(40, 40);
         img.data.fill([0.3, 0.5, 0.2]);
         let before = img.data.clone();
-        rebuild(&mut img, WHITE, 0.98, None);
+        rebuild(&mut img, WHITE, 0.98, None, false);
         assert_eq!(img.data, before);
     }
 }

@@ -23,6 +23,7 @@ mod lens;
 pub mod library;
 mod masks;
 mod maths;
+mod mend;
 mod mix;
 pub mod mobile;
 pub mod paths;
