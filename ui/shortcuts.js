@@ -18,7 +18,7 @@ export const SCREENS = {
     [[SHIFT, DRAG], tr('Mover solo una')], [[CTRL, 'Z'], tr('Deshacer')],
   ],
   retouch: [
-    [['Z', '/', CLICK], tr('Ampliar')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [[DRAG], tr('Al recortar, por fuera del recorte: girar la foto')], [['N'], tr('Nivelar: trazar una línea sobre el horizonte')], [['X'], tr('Al recortar, tumbado o de pie')], [['Y'], tr('Antes y después')], [['F'], tr('Solo la foto')],
+    [['Z', '/', CLICK], tr('Ampliar donde enfocó la cámara o en el clic')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [[DRAG], tr('Al recortar, por fuera del recorte: girar la foto')], [['N'], tr('Nivelar: trazar una línea sobre el horizonte')], [['X'], tr('Al recortar, tumbado o de pie')], [['Y'], tr('Antes y después')], [['F'], tr('Solo la foto')],
     [['J'], tr('Señalar lo quemado y lo negro')], [['O'], tr('Ver la zona de la capa')], [[SHIFT, WHEEL], tr('Más grande o más pequeño el pincel')], [['Alt'], tr('Con el pincel, borrar')], [[SHIFT, CLICK], tr('Con el pincel, línea recta desde el último trazo')],
     [[CLICK], tr('En el número de un ajuste, escribirlo')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
     [[CTRL, 'C', 'V'], tr('Copiar y pegar el retoque')], [[CTRL, CLICK], tr('En la tira, marcar fotos para aplicarles el retoque')],

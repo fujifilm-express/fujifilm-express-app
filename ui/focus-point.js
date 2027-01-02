@@ -40,13 +40,13 @@ function pointIn(img, { at, box }) {
   const best = sharpest(lumaOf(ctx.getImageData(0, 0, w, h).data, 4), w, h);
   return best ? [(x + best[0] * w) / W, (y + best[1] * h) / H] : at;
 }
-/** Lo pide una vez por foto. Lo que vuelve de un editor puede venir recortado: ahí el punto no vale. Si no se sabe, nulo, y se amplía el centro. */
+/** El punto de una foto cargada en `img`, que lleva el retoque `edit`, y lo que mide la de la cámara. Lo pide una vez por foto. Lo que vuelve de un editor puede venir recortado: ahí el punto no vale. Si no se sabe, nulo, y se amplía el centro. */
 export function setupFocusPoint(api) {
   const known = new Map();
-  return async (p, img) => {
+  return async (p, img, edit = p.edit) => {
     if (p.kind === 'edited') return null;
     if (!known.has(p.id)) known.set(p.id, api(`/api/focus?photo=${encodeURIComponent(p.id)}`).catch(() => { known.delete(p.id); return null; }));
-    const found = await known.get(p.id), seen = found?.at ? seenAt(found, p.edit) : null;
-    return seen && pointIn(img, seen);
+    const found = await known.get(p.id), seen = found?.at ? seenAt(found, edit) : null, at = seen && pointIn(img, seen);
+    return at && { at, w: found.w, h: found.h };
   };
 }

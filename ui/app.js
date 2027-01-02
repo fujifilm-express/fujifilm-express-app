@@ -225,7 +225,7 @@ function drawLoupe() {
   const p = state.shown[state.current];
   if (!p) return $('loupe').close();
   const r = recipeOf(p);
-  zoom.show({ small: src(p, 'thumb'), large: src(p, 'large'), full: src(p, 'full'), focus: (img) => focusOf(p, img) }); $('big').alt = p.name;
+  zoom.show({ small: src(p, 'thumb'), large: src(p, 'large'), full: src(p, 'full'), focus: async (img) => (await focusOf(p, img))?.at }); $('big').alt = p.name;
   // Se preparan las que vienen, más hacia donde se va pasando.
   ahead = (zoom.on ? [1, -1] : [1, 2, 3, -1]).map((n) => state.shown[state.current + n * way]).filter(Boolean).map((x) => Object.assign(new Image(), { src: src(x, zoom.on ? 'full' : 'large') }));
   if ($('loupe').dataset.id !== p.id) { $('loupe').dataset.id = p.id; $('l-message').textContent = ''; }
@@ -345,7 +345,7 @@ async function undoRating() {
   await saved;
 }
 const compare = setupCompare({
-  src, stars, focus: focusOf, undo: () => undoRating(), keep: (p) => keepThis(p),
+  src, stars, focus: async (p, img) => (await focusOf(p, img))?.at, undo: () => undoRating(), keep: (p) => keepThis(p),
   rate(p, rating) { rated.push([{ id: p.id, rating: p.rating }]); compare.say(''); apply([[p, rating]]); },
   closed(p) { if (together) return parted(p); state.current = state.shown.indexOf(p); drawLoupe(); },
 });
@@ -405,6 +405,7 @@ const retouch = (p, { list, moved, kept, step = false, all = false }) => openRet
   step,
   id: p.id, name: p.name, raf: p.formats.includes('RAF'), url: src(p, 'base'), look: [src(p, 'large'), src(p, 'thumb')], current: p.edit, blank: untouched(p.formats),
   save: async (edit) => { await api('/api/edit', { id: p.id, edit }); state.pasted = null; await load(); await kept?.(); },
+  focus: (img) => focusOf(p, img, {}),
   find: async (what) => {
     const r = await fetch(`/select?id=${encodeURIComponent(p.id)}&what=${what}`);
     if (!r.ok) throw new Error(localized(await r.json()).error);

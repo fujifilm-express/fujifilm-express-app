@@ -943,6 +943,7 @@ export const TEXTS = {
   'Deshacer la puntuación': 'Undo the rating',
   'Elegir foto': 'Choose a photo',
   'Ampliar donde enfocó la cámara': 'Zoom in where the camera focused',
+  'Ampliar donde enfocó la cámara o en el clic': 'Zoom in where the camera focused, or at the click',
   'Ampliar ahí': 'Zoom in there',
   'Ampliar cada una donde enfocó la cámara': 'Zoom in on each where the camera focused',
   'Ampliar todas ahí': 'Zoom in on all there',

@@ -30,7 +30,8 @@ test('se pide una vez por foto, y nunca a una editada fuera', async () => {
   assert.equal(await focus({ id: 'a', kind: 'edited' }), null);
   assert.equal(asked, 0);
   assert.equal(await focus({ id: 'a' }), null, 'si falla, se amplía el centro');
-  near(await focus({ id: 'a' }), [0.25, 0.4]);
-  near(await focus({ id: 'a', edit: { flip: true } }), [0.75, 0.4]);
+  near((await focus({ id: 'a' })).at, [0.25, 0.4]);
+  near((await focus({ id: 'a', edit: { flip: true } })).at, [0.75, 0.4]);
+  near((await focus({ id: 'a', edit: { flip: true } }, null, {})).at, [0.25, 0.4]); // la foto sin su retoque
   assert.equal(asked, 2);
 });

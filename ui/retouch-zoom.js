@@ -10,8 +10,8 @@ export function windowOf(crop, room, scale, at) {
   return { x: crop.x + x, y: crop.y + y, w, h, at: [(x + w / 2) / crop.w, (y + h / 2) / crop.h] };
 }
 
-/** `box` es la foto dentro de `stage`; `free` dice si se puede ampliar y `picks`, si un clic en la foto debe hacerlo. */
-export function setupRetouchZoom({ stage, box, button, percent, refresh, free, picks }) {
+/** `box` es la foto dentro de `stage`; `free` dice si se puede ampliar; `picks`, si un clic en la foto debe hacerlo, y `aim`, dónde enfocó la cámara, para ampliar ahí sin puntero. */
+export function setupRetouchZoom({ stage, box, button, percent, refresh, free, picks, aim = () => null }) {
   let k = 1, at = [0.5, 0.5], last = null, space = false;
   const room = () => { const r = stage.getBoundingClientRect(); return { w: r.width, h: r.height }; };
   const fit = (crop) => { const r = room(); return Math.max(0.01, Math.min((r.w - 40) / crop.w, (r.h - 40) / crop.h)); };
@@ -29,7 +29,11 @@ export function setupRetouchZoom({ stage, box, button, percent, refresh, free, p
     k = next;
     refresh();
   }
-  const toggle = (e) => { if (last) set(k > 1 ? 1 : full(), e); }; // sin foto cargada no hay nada que ampliar
+  const toggle = (e) => {
+    if (!last) return; // sin foto cargada no hay nada que ampliar
+    if (k === 1 && !e) at = aim() ?? at;
+    set(k > 1 ? 1 : full(), e);
+  };
   button.onclick = () => toggle();
   stage.addEventListener('wheel', (e) => { e.preventDefault(); set(k * Math.exp(-e.deltaY * (e.deltaMode ? 0.06 : 0.0018)), e); }, { passive: false });
   // Antes que las máscaras: con espacio o el botón central se mueve la foto aunque haya un pincel.

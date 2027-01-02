@@ -21,11 +21,12 @@ import { fill, setupTyping } from './sliders.js';
 import { around as toneSpan } from './tone-range.js';
 import { hazeOf } from './haze.js';
 import { SIDE } from './level.js';
+import { seenAt } from './focus-point.js';
 import { lumaOf } from './detail.js';
 import { ONCE, SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
-let docked = false;
+let docked = false, aimed = null; // dónde enfocó la cámara, en la foto sin retocar
 let start = {}, asked = false, situated, flat = {}, air = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, chosen = {}, past = [], next = [], settled, placed, flying = false, again = false;
 /** La foto partiendo del RAF: llega con su luz ya puesta y ocupa el sitio de la de la cámara. */
 const negative = setupRaw({
@@ -57,7 +58,7 @@ function hazeIn(photo, key) {
   if (air.key !== key) air = { key, haze: hazeOf(pixelsOf(photo, key), 4, photo.width, photo.height) };
   return air.haze;
 }
-const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
+const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current(), aim: () => aimed && seenAt(aimed, edit)?.at });
 const versus = setupBeforeAfter({ box: $('r-fit'), button: $('r-before'), free: () => !cropping && !before && copies.length > 0, whole: (on) => { before = on; refresh(); }, refresh: () => refresh() });
 const framing = setupCrop({
   edit: () => edit, frame: () => copies[0] && frameSize(copies[0].width, copies[0].height, edit), active: () => !!cropping && !$('r-crop').hidden, // sin el marco a la vista, aún no
@@ -488,7 +489,7 @@ export function useLooks(looks) {
 export const useLibrary = (library) => second.use(library);
 
 /** `step`: es un paso de la app, bajo su cabecera, y no una pantalla de la que volver. */
-export async function openRetouch({ id, name, url, look = [], current, blank = {}, save, raf = false, find: ask, go: around, step: inside = false }) {
+export async function openRetouch({ id, name, url, look = [], current, blank = {}, save, raf = false, focus, find: ask, go: around, step: inside = false }) {
   const mine = ++turn;
   onSave = save; onFind = ask; onGo = around; maps = {};
   start = blank; asked = !!current?.raw;
@@ -496,7 +497,7 @@ export async function openRetouch({ id, name, url, look = [], current, blank = {
   edit = structuredClone(saved);
   settled = JSON.stringify(edit); past = []; next = [];
   view = null; second.begin(id, around?.near);
-  base = shape = null; copies = camera = []; clearTimeout(idle);
+  base = shape = aimed = null; copies = camera = []; clearTimeout(idle);
   hasRaw = raf; negative.begin(id, raf, around?.ahead);
   for (const [id, d] of [['r-prev', -1], ['r-next', 1]]) $(id).disabled = !around?.can(d);
   $('r-title').textContent = name;
@@ -524,5 +525,6 @@ export async function openRetouch({ id, name, url, look = [], current, blank = {
   whole = Math.max(0, sides.findIndex((v) => v <= WHOLE));
   base = copies[whole];
   refresh();
+  focus?.(img).then((at) => { if (mine === turn) aimed = at; });
   await findAll();
 }
