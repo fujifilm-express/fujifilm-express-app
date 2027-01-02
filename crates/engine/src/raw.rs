@@ -216,18 +216,15 @@ impl Look {
     fn learn(raw: &[Px], jpeg: &[Px]) -> Self {
         let curve = Curve::learn(raw, jpeg);
         // Lo visto en la foto, y lo mismo con más y menos luz para los colores que no salen en ella.
-        let mut seen: Vec<Seen> = raw
-            .iter()
-            .zip(jpeg)
-            .map(|(r, j)| (corners(*r), *j))
-            .collect();
+        let both = || raw.par_iter().zip(jpeg);
+        let mut seen: Vec<Seen> = both().map(|(r, j)| (corners(*r), *j)).collect();
         let real = seen.len();
-        for (r, j) in raw.iter().zip(jpeg).step_by(7) {
-            for stops in [-3f32, -2., -1., 1., 2., 3., 4.] {
+        seen.par_extend(both().step_by(7).flat_map_iter(|(r, j)| {
+            [-3f32, -2., -1., 1., 2., 3., 4.].into_iter().map(|stops| {
                 let k = stops.exp2();
-                seen.push((corners(r.map(|v| v * k)), curve.moved(luma(*r), k, *j)));
-            }
-        }
+                (corners(r.map(|v| v * k)), curve.moved(luma(*r), k, *j))
+            })
+        }));
         // Se parte de la curva de la foto en los grises y se corrige por vueltas, extendiendo cada corrección a lo de al lado.
         let mut table: Vec<Px> = (0..N * N * N)
             .map(|i| {
@@ -284,26 +281,30 @@ impl Look {
 }
 /// Reparte las correcciones por la tabla: manda lo visto y el resto sigue a sus vecinos.
 fn settle(sum: &[[f32; 4]], spread: f32) -> Vec<Px> {
-    let mut now = vec![[0f32; 3]; sum.len()];
+    // Por filas y en un solo núcleo: son pocas casillas, y repartirlas costaba más que la cuenta.
+    let (mut now, mut next) = (vec![[0f32; 4]; sum.len()], vec![[0f32; 4]; sum.len()]);
     for _ in 0..40 {
-        now = (0..sum.len())
-            .into_par_iter()
-            .with_min_len(2000)
-            .map(|i| {
-                let at = [i / N / N, i / N % N, i % N];
-                let mut near = [0f32; 3];
-                for (axis, step) in [N * N, N, 1].into_iter().enumerate() {
-                    let less = if at[axis] > 0 { i - step } else { i };
-                    let more = if at[axis] < N - 1 { i + step } else { i };
-                    for c in 0..3 {
-                        near[c] += (now[less][c] + now[more][c]) / 6.;
-                    }
-                }
-                std::array::from_fn(|c| (sum[i][c] + spread * near[c]) / (sum[i][3] + spread))
-            })
-            .collect();
+        for (row, out) in next.as_chunks_mut::<N>().0.iter_mut().enumerate() {
+            let (a, b, start) = (row / N, row % N, row * N);
+            let line = |a: usize, b: usize| &now[(a * N + b) * N..][..N];
+            let here = line(a, b);
+            let across = (line(a.saturating_sub(1), b), line((a + 1).min(N - 1), b));
+            let along = (line(a, b.saturating_sub(1)), line(a, (b + 1).min(N - 1)));
+            for (i, (o, s)) in out.iter_mut().zip(&sum[start..]).enumerate() {
+                let beside = (here[i.saturating_sub(1)], here[(i + 1).min(N - 1)]);
+                let all = s[3] + spread;
+                // De cuatro en cuatro, aunque el último no se use: así lo hace el procesador de una vez.
+                *o = std::array::from_fn(|c| {
+                    let near = (across.0[i][c] + across.1[i][c]) / 6.
+                        + (along.0[i][c] + along.1[i][c]) / 6.
+                        + (beside.0[c] + beside.1[c]) / 6.;
+                    (s[c] + spread * near) / all
+                });
+            }
+        }
+        std::mem::swap(&mut now, &mut next);
     }
-    now
+    now.into_iter().map(|[r, g, b, _]| [r, g, b]).collect()
 }
 
 /// La curva de la cámara en luz: cuánta sale en el JPEG, en lineal, para la que llega al sensor.
