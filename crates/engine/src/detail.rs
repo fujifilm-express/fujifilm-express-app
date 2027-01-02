@@ -1,4 +1,4 @@
-//! Detalle (claridad, nitidez y ruido) y efectos (viñeta y grano): mismas cuentas que `ui/detail.js`, que dibuja la vista previa.
+//! Detalle (claridad, nitidez y ruido), sombras, altas luces y efectos (viñeta y grano): mismas cuentas que `ui/detail.js`, que dibuja la vista previa.
 //! Los tamaños van en partes del lado largo de la foto entera, para que el JPEG se parezca a lo que se vio.
 use crate::{
     develop::{Edit, get},
@@ -148,6 +148,7 @@ pub(crate) struct Edge {
     n: f32,
     c: f32,
     fine: bool,
+    light: Option<Vec<f32>>,
 }
 impl Edge {
     pub(crate) fn new(e: &Edit, long: usize) -> Self {
@@ -158,11 +159,32 @@ impl Edge {
             n,
             c: part("clarity") * 0.7,
             fine: (s != 0. || n != 0.) && long as f64 * FINE >= 0.25,
+            light: lifts(e),
         }
     }
     fn any(&self) -> bool {
-        self.fine || self.c != 0.
+        self.fine || self.wide()
     }
+    fn wide(&self) -> bool {
+        self.c != 0. || self.light.is_some()
+    }
+}
+/// Sombras y altas luces: por cuánto se multiplica un punto según la luz que tiene alrededor, cada cuarto de nivel. Sus
+/// tres colores cambian igual y el contraste cercano se conserva.
+fn lifts(e: &Edit) -> Option<Vec<f32>> {
+    let (s, h) = (get(e, "shadows") / 100., get(e, "highlights") / 100.);
+    let (low, high) = (
+        s * if s > 0. { 2.2 } else { 0.9 },
+        h * if h > 0. { 0.9 } else { 2.2 },
+    );
+    let at = |i: u32| {
+        let v = f64::from(i) / 1020.;
+        let k = 1. + low * (1. - v).powi(3);
+        // Las altas luces parten de las sombras ya movidas: así no se invierten tonos.
+        let u = v * k;
+        (k * (1. + high * (1. - u) * u * u)) as f32
+    };
+    (s != 0. || h != 0.).then(|| (0..=1020).map(at).collect())
 }
 /// La luz de la foto y sus dos desenfoques, que se hacen una vez y solo si hacen falta.
 #[derive(Default)]
@@ -180,8 +202,19 @@ impl Blurs {
         if edge.fine && self.near.is_empty() {
             self.near = blur(&self.luma, img.w, img.h, long as f64 * FINE);
         }
-        if edge.c != 0. && self.far.is_empty() {
+        if edge.wide() && self.far.is_empty() {
             self.far = within(&self.luma, img.w, img.h, long as f64 * WIDE);
+        }
+    }
+    /// Por cuánto se multiplica el punto `i`, de color `p`: al subir se para antes de quemarlo, para no cambiar de tono.
+    pub(crate) fn lift(&self, e: &Edge, i: usize, p: [f32; 3]) -> f32 {
+        let Some(light) = &e.light else { return 1. };
+        let k = light[((self.far[i] * 4. + 0.5).max(0.) as usize).min(1020)];
+        let top = p[0].max(p[1]).max(p[2]);
+        if k > 1. && top * k > 255. {
+            (255. / top).max(1.)
+        } else {
+            k
         }
     }
     /// Cuánta luz se suma en el punto `i`.
@@ -211,7 +244,9 @@ pub(crate) fn apply(img: &mut Rgb, e: &Edit, long: usize) {
     let px = img.px.as_chunks_mut::<3>().0;
     px.par_iter_mut().enumerate().for_each(|(i, p)| {
         let d = blurs.delta(&edge, i);
-        *p = p.map(|v| (f32::from(v) + d + 0.5) as u8);
+        let v = p.map(|v| f32::from(v) + d);
+        let k = blurs.lift(&edge, i, v);
+        *p = v.map(|v| (v * k + 0.5) as u8);
     });
 }
 

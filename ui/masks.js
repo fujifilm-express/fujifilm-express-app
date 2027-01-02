@@ -303,7 +303,7 @@ export function framed(v, { g, gw, gh, k }, base, degrees, frame, crop, inv = fa
   return v;
 }
 const RED = [235, 30, 45];
-const FOCUS = ['blur', 'mist', 'clarity', 'sharpen', 'denoise', 'dehaze'], ALL = ['blur', 'mist', 'dehaze']; // de eso, lo que aquí también es de toda la foto
+const FOCUS = ['blur', 'mist', 'clarity', 'sharpen', 'denoise', 'dehaze', 'shadows', 'highlights'], ALL = ['blur', 'mist', 'dehaze']; // de eso, lo que aquí también es de toda la foto
 const focused = (tone) => FOCUS.some((k) => tone?.[k]);
 const table = (range) => range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
 const used = (m, maps) => !m.off && !(m.what && !maps[m.what]); // sin cielo o sujeto que ajustar, invertida cubriría toda la foto

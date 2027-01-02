@@ -27,6 +27,17 @@ test('la claridad no deja halos junto a un borde fuerte, pero sí marca lo suave
   const all = Array.from({ length: 200 }, (_, i) => soft(50 + i));
   assert.ok(Math.max(...all) - Math.min(...all) > 20);
 });
+// Con una curva sin más, el dibujo de la zona clara se quedaba en la mitad y el rojo y el azul se acercaban al verde.
+test('las sombras y las altas luces conservan el dibujo cercano y el color', () => {
+  const w = 300, h = 60, run = (rgb, e) => { const d = Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => { const x = (i >> 2) % w; return i % 4 === 3 ? 255 : rgb[i % 4] * (1 + 0.08 * Math.sin(x / 2)); }); applyDetail(d, 4, w, h, 1500, e); return d; };
+  for (const [rgb, e] of [[[210, 180, 150], { highlights: -100 }], [[60, 45, 30], { shadows: 100 }]]) {
+    const was = run(rgb, {}), now = run(rgb, e), span = (d) => { const row = Array.from({ length: 200 }, (_, i) => d[(30 * w + 50 + i) * 4]); return Math.max(...row) / Math.min(...row); };
+    const at = (30 * w + 150) * 4;
+    assert.ok(Math.abs(now[at] - was[at]) > 15);
+    assert.ok(span(now) > 1 + (span(was) - 1) * 0.85, `${span(was)} → ${span(now)}`);
+    assert.ok(Math.abs(now[at] / now[at + 2] - was[at] / was[at + 2]) < 0.06);
+  }
+});
 test('la viñeta y el grano caen en el mismo sitio al ampliar una parte', () => {
   const area = { x: 10, y: 5, w: 90, h: 60 }, e = { vignette: -60, grain: 80 }, whole = new Uint8ClampedArray(90 * 60 * 4).fill(120), part = new Uint8ClampedArray(20 * 10 * 4).fill(120);
   applyEffects(whole, 4, area, area, 200, e);
@@ -35,7 +46,7 @@ test('la viñeta y el grano caen en el mismo sitio al ampliar una parte', () => 
   assert.ok(whole[0] < 60 && whole[3] === 120);
 });
 test('las curvas no invierten tonos ni con blancos y negros al máximo', () => {
-  for (const whites of [-100, 100]) for (const blacks of [-100, 100]) for (const contrast of [-100, 0, 100]) for (const highlights of [-100, 100]) for (const t of toneTables({ whites, blacks, contrast, highlights, shadows: -highlights })) t.forEach((v, i) => assert.ok(!i || v >= t[i - 1] - 1e-4));
+  for (const whites of [-100, 100]) for (const blacks of [-100, 100]) for (const contrast of [-100, 0, 100]) for (const t of toneTables({ whites, blacks, contrast })) t.forEach((v, i) => assert.ok(!i || v >= t[i - 1] - 1e-4));
 });
 test('las capas llevan todo menos la viñeta y el grano; los estilos, todo', () => {
   const all = { whites: 10, vibrance: 20, clarity: 30, sharpen: 40, denoise: 50, blur: 60, mist: 30, vignette: -60, grain: 70, mix: { blue: [10, 0, 0] }, curve: [[0, 20], [255, 255]] }, { vignette, grain, ...own } = all;

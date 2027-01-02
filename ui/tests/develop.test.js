@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SLIDERS, cleanEdit, toneTables, applyTone, dragCrop, dragSide, turnCrop, snapshot, fade, untouched } from '../develop.js';
+import { applyDetail, lifts } from '../detail.js';
 
 const ramp = () => Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.floor(i / 3));
 
@@ -16,14 +17,16 @@ test('una foto con RAF empieza en RAW, tenga o no JPEG', () => {
 });
 test('las curvas nunca invierten tonos, ni con todo al extremo', () => {
   const ends = (k) => { const s = SLIDERS.find((x) => x.key === k); return [s.min, 0, s.max]; };
-  for (const exposure of ends('exposure')) for (const contrast of ends('contrast')) for (const highlights of ends('highlights')) for (const shadows of ends('shadows')) for (const temperature of ends('temperature'))
-    for (const t of toneTables({ exposure, contrast, highlights, shadows, temperature })) for (let i = 1; i < 256; i++) assert.ok(t[i] >= t[i - 1] - 1e-3, JSON.stringify({ exposure, contrast, highlights, shadows, temperature, i }));
+  for (const exposure of ends('exposure')) for (const contrast of ends('contrast')) for (const temperature of ends('temperature'))
+    for (const t of toneTables({ exposure, contrast, temperature })) for (let i = 1; i < 256; i++) assert.ok(t[i] >= t[i - 1] - 1e-3, JSON.stringify({ exposure, contrast, temperature, i }));
+  for (const highlights of ends('highlights')) for (const shadows of ends('shadows')) lifts({ highlights, shadows })?.forEach((k, i, t) => assert.ok(!i || k * i >= t[i - 1] * (i - 1) - 1e-3, JSON.stringify({ highlights, shadows, i })));
 });
 test('cada control actúa en su sentido', () => {
   const mid = (e, c = 1) => toneTables(e)[c][128];
   assert.ok(mid({ exposure: 1 }) > 150 && mid({ exposure: -1 }) < 110);
-  assert.ok(toneTables({ shadows: 100 })[0][60] > 75 && Math.abs(toneTables({ shadows: 100 })[0][230] - 230) < 3);
-  assert.ok(toneTables({ highlights: -100 })[0][200] < 180 && Math.abs(toneTables({ highlights: -100 })[0][30] - 30) < 3);
+  const flat = (v, e) => applyDetail(new Uint8ClampedArray(40 * 30 * 4).fill(v), 4, 40, 30, 1000, e)[2000];
+  assert.ok(flat(60, { shadows: 100 }) > 75 && Math.abs(flat(230, { shadows: 100 }) - 230) < 3);
+  assert.ok(flat(200, { highlights: -100 }) < 180 && Math.abs(flat(30, { highlights: -100 }) - 30) < 3);
   assert.ok(mid({ temperature: 50 }, 0) > 128 && mid({ temperature: 50 }, 2) < 128);
   const grey = applyTone(Uint8Array.from([200, 100, 50]), 3, { saturation: -100 });
   assert.ok(grey[0] === grey[1] && grey[1] === grey[2]);

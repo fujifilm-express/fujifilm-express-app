@@ -172,11 +172,9 @@ function gain(x, g) {
   const t = (v - k) / (g - k), m = (g - k) / (1 - k);
   return k + ((1 - k) * m * t) / (1 + (m - 1) * t);
 }
-/** Curvas siempre crecientes: no pueden invertir tonos ni con los controles al máximo. */
+/** Las sombras y las altas luces van antes, en `detail.js`. Curvas siempre crecientes: no pueden invertir tonos ni con los controles al máximo. */
 function curve(v, e) {
-  const s = (e.shadows ?? 0) / 100, h = (e.highlights ?? 0) / 100, c = (e.contrast ?? 0) / 100;
-  v += s * (s > 0 ? 2.2 : 0.9) * v * (1 - v) ** 3;
-  v += h * (h > 0 ? 0.9 : 2.2) * (1 - v) * v ** 3;
+  const c = (e.contrast ?? 0) / 100;
   v += c * (c > 0 ? 0.9 : 1.2) * v * (1 - v) * (2 * v - 1);
   const w = (e.whites ?? 0) / 100, b = (e.blacks ?? 0) / 100;
   return v + w * 0.15 * v ** 4 + b * 0.13 * (1 - v) ** 4;
