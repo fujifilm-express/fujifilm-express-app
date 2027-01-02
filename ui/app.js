@@ -9,7 +9,7 @@ import { askWindow } from './window-bar.js';
 import { setupShortcuts } from './shortcuts.js';
 import { split } from './split.js';
 import { setupCardSize } from './card-size.js';
-import { locale, localized, photoCount, plural, setupLanguage, tr } from './i18n.js';
+import { locale, localized, plural, setupLanguage, tr } from './i18n.js';
 import { setupIcons, setupMenus } from './icons.js';
 import { setupUpdate } from './update-view.js';
 import { buildRecipe } from './options.js';
@@ -37,7 +37,8 @@ import { setupLayouts } from './layouts-view.js';
 import { setupBackup } from './backup-view.js';
 import { setupZoom } from './loupe-zoom.js';
 import { setupFocusPoint } from './focus-point.js';
-import { setupCompare, MOST } from './compare-view.js';
+import { MOST } from './compare-view.js';
+import { setupRating } from './rating.js';
 import { setupLayoutExport } from './layout-export.js';
 import { setupExport } from './export-view.js';
 import { setupCaption } from './caption.js';
@@ -240,7 +241,7 @@ function drawLoupe() {
   $('l-stars').replaceChildren(...[1, 2, 3, 4, 5, -1].map((n) => {
     const b = el('button', (n > 0 ? p.rating >= n : p.rating === -1) ? 'on' : '', n > 0 ? '★' : '✕');
     b.setAttribute('aria-label', n > 0 ? tr`${n} estrellas` : tr('Descartar'));
-    b.onclick = () => rate(p.rating === n ? 0 : n);
+    b.onclick = () => marks.rate(p.rating === n ? 0 : n);
     return b;
   }));
   drawVersions(p);
@@ -262,108 +263,11 @@ function drawLoupe() {
   drawSettings($('l-settings'), r?.settings);
 }
 
-const edits = setupCopyEdit({ api, state, load, say, looks: () => looks, picked: () => picked(), steps: () => rated.length });
+const edits = setupCopyEdit({ api, state, load, say, looks: () => looks, picked: () => picked(), steps: () => marks.steps() });
 const focusOf = setupFocusPoint(api);
 const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
-const tell = (text) => { $('l-message').textContent = text; compare.say(text); if (!$('loupe').open && !compare.isOpen) say(text); };
-const rated = []; // lo puntuado, para deshacerlo; cada paso puede ser de varias fotos
-let saving = Promise.resolve(); // en orden, aunque se puntúe más rápido de lo que se guarda
-/** Puntúa `changes`, [foto, puntuación]. Se enseña al momento y la que no se pueda guardar vuelve atrás, con un aviso. */
-function apply(changes) {
-  const show = (rows) => {
-    for (const [p, now] of rows) {
-      Object.assign(p, now);
-      gallery.renew(p);
-    }
-    summary();
-    if ($('loupe').open) drawLoupe();
-    compare.draw();
-  };
-  const before = new Map(changes.map(([p]) => [p, { rating: p.rating, pending: p.pending }]));
-  show(changes.map(([p, rating]) => [p, { rating, pending: p.formats.includes('RAF') }]));
-  for (const [p, rating] of changes) {
-    saving = saving.then(() => api('/api/rate', { id: p.id, rating })).catch((e) => {
-      show([[p, before.get(p)]]);
-      tell(tr`${p.name} se queda como estaba: ${e.message}`);
-    });
-  }
-  return saving;
-}
-function rate(rating) {
-  const p = state.shown[state.current];
-  rated.push([{ id: p.id, rating: p.rating }]);
-  if (rating && $('l-next').checked && state.shown[state.current + 1]) state.current++;
-  return apply([[p, rating]]);
-}
-let together = null; // las elegidas en la Biblioteca, mientras se comparan
-/** Al dejar de compararlas siguen elegidas las que no se han descartado. */
-function parted(p) {
-  for (const x of together) if (x.rating < 0) state.selected.delete(x.id);
-  together = null;
-  render();
-  gallery.cardOf(p)?.querySelector('.open').focus();
-}
-/** Descarta el resto de la serie o de las comparadas, menos lo que ya tenga estrellas, y pasa a la foto siguiente a la serie. */
-function keepThis(p = state.shown[state.current]) {
-  const series = together ?? state.series.get(p.id);
-  if (!series) return;
-  const changes = series.filter((x) => x !== p && x.rating === 0).map((x) => [x, -1]);
-  if (p.rating < 0) changes.unshift([p, 0]);
-  if (changes.length) rated.push([p, ...changes.map(([x]) => x).filter((x) => x !== p)].map((x) => ({ id: x.id, rating: x.rating })));
-  const n = changes.filter(([, r]) => r < 0).length, stay = series.filter((x) => x !== p && x.rating > 0).length;
-  const text = `${p.name}: ${plural(n, tr('descartada'), tr('descartadas'))}${stay ? tr`, ${stay} con estrellas ${stay === 1 ? tr('se queda') : tr('se quedan')}` : ''}`;
-  if (together) {
-    if (compare.isOpen) compare.close();
-    const saved = apply(changes);
-    parted(p);
-    say(text);
-    return saved;
-  }
-  const after = Math.max(...series.map((x) => state.shown.indexOf(x))) + 1;
-  if (compare.isOpen) compare.close();
-  state.current = state.shown[after] ? after : state.shown.indexOf(p);
-  const saved = apply(changes);
-  drawLoupe();
-  $('l-message').textContent = text;
-  return saved;
-}
-/** Puntúa todas las elegidas en la Biblioteca. */
-function rateMany(rating) {
-  const photos = picked(), changes = photos.filter((p) => p.rating !== rating).map((p) => [p, rating]);
-  if (changes.length) rated.push(changes.map(([p]) => ({ id: p.id, rating: p.rating })));
-  const saved = apply(changes), n = photos.length;
-  render(); // los filtros pueden ocultar las que acaban de cambiar
-  say(`${photoCount(n)}: ${rating < 0 ? (n === 1 ? tr('descartada') : tr('descartadas')) : stars(rating) || tr('sin puntuar')}`);
-  return saved;
-}
-async function undoRating() {
-  const back = (rated.pop() ?? []).map(({ id, rating }) => [state.photos.find((x) => x.id === id), rating]).filter(([p]) => p);
-  if (!back.length) return;
-  const [p, rating] = back[0], i = state.shown.indexOf(p);
-  if (i >= 0) state.current = i;
-  const saved = apply(back);
-  if (!$('loupe').open && !compare.isOpen) render();
-  tell(tr`Deshecho: ${back.length > 1 ? `${back.length} ${tr('fotos')}` : `${p.name}, ${stars(rating) || tr('sin puntuar')}`}`);
-  await saved;
-}
-/** Lo último de la Biblioteca: haber pegado un retoque o haber puntuado. */
-const undoLast = () => (edits.isLast() ? edits.undo(tell) : undoRating());
-const compare = setupCompare({
-  src, stars, focus: async (p, img) => (await focusOf(p, img))?.at, undo: () => undoRating(), keep: (p) => keepThis(p),
-  rate(p, rating) { rated.push([{ id: p.id, rating: p.rating }]); compare.say(''); apply([[p, rating]]); },
-  closed(p) { if (together) return parted(p); state.current = state.shown.indexOf(p); drawLoupe(); },
-});
-const compareThis = () => { const p = state.shown[state.current], s = state.series.get(p.id); if (s) { zoom.off(); compare.open(s, p); } };
-function compareSelected() {
-  const hidden = picked().filter((p) => !state.shown.includes(p)), photos = [...state.shown.filter((p) => state.selected.has(p.id)), ...hidden]; // en el orden en que se ven
-  if (photos.length < 2 || photos.length > MOST) return;
-  together = photos;
-  compare.open(photos, photos[0]);
-}
-$('sel-compare').title = tr('Verlas juntas, de 2 a 6 (C)');
-$('sel-compare').onclick = compareSelected;
-$('l-compare').onclick = () => { $('l-compare').blur(); compareThis(); };
-$('l-keep').onclick = () => { $('l-keep').blur(); keepThis(); };
+const marks = setupRating({ api, state, src, gallery, zoom, focusOf, picked: () => picked(), summary, render, drawLoupe, say, edits });
+const { compare, keepThis, compareThis, compareSelected, undoLast } = marks;
 $('series').setAttribute('aria-pressed', String(localStorage.getItem('series') !== 'no'));
 $('series').onclick = () => {
   const on = $('series').getAttribute('aria-pressed') !== 'true';
@@ -372,8 +276,6 @@ $('series').onclick = () => {
   state.unfolded.clear();
   render();
 };
-$('l-next').checked = localStorage.getItem('next') === 'yes';
-$('l-next').onchange = () => { localStorage.setItem('next', $('l-next').checked ? 'yes' : ''); $('l-next').blur(); };
 
 $('open').onsubmit = guard(async (e) => { e.preventDefault(); await openFolder($('path').value); });
 $('export').onclick = guard(async () => {
@@ -474,7 +376,7 @@ setupPhotoMenu({ grid: $('grid'), pick(id) {
   gallery.drawPicked();
   drawSelection();
 } });
-$('sel-rate').onchange = () => { const v = $('sel-rate').value; $('sel-rate').value = ''; $('sel-rate').blur(); if (v) rateMany(Number(v)); };
+$('sel-rate').onchange = () => { const v = $('sel-rate').value; $('sel-rate').value = ''; $('sel-rate').blur(); if (v) marks.rateMany(Number(v)); };
 
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }).then((r) => { fresh = false; return r; }) });
@@ -600,7 +502,7 @@ document.onkeydown = (e) => {
   if (inLibrary && key === 'c' && !e.ctrlKey && !e.metaKey && state.selected.size) { e.preventDefault(); return compareSelected(); }
   if (inLibrary && key === 'a' && (e.ctrlKey || e.metaKey) && state.shown.length) { e.preventDefault(); for (const p of state.shown) state.selected.add(p.id); gallery.drawPicked(); return drawSelection(); }
   if (inLibrary && !e.ctrlKey && !e.metaKey && state.selected.size) {
-    if (/^[0-5x]$/.test(key)) { e.preventDefault(); return rateMany(key === 'x' ? -1 : Number(key)); }
+    if (/^[0-5x]$/.test(key)) { e.preventDefault(); return marks.rateMany(key === 'x' ? -1 : Number(key)); }
     if (key === 'escape' && !document.querySelector(':popover-open')) { e.preventDefault(); return $('sel-clear').click(); }
   }
   if (inLibrary && (key === '+' || key === '-') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); return cardSize.step(key === '+' ? 1 : -1); }
@@ -615,8 +517,8 @@ document.onkeydown = (e) => {
   }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) step(move);
-  else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));
-  else if (e.key.toLowerCase() === 'x') rate(-1);
+  else if (/^[0-5]$/.test(e.key)) marks.rate(Number(e.key));
+  else if (e.key.toLowerCase() === 'x') marks.rate(-1);
   else if (e.key.toLowerCase() === 'q') keepThis();
   else if (e.key.toLowerCase() === 'c') compareThis();
   else if (e.key.toLowerCase() === 'z') zoom.toggle();
