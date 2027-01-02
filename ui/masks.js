@@ -95,30 +95,52 @@ function cover(s, gw, gh, ax, ay, size) {
   }
   return c;
 }
-/** Añade un trazo a la rejilla, tocando solo su zona. Con menos fuerza, cada pasada suma sobre la anterior. */
-function lay(g, s, c) {
-  const flow = s.flow ?? 1;
-  for (let y = c.y0; y <= c.y1; y++) for (let i = y * c.gw + c.x0, end = y * c.gw + c.x1; i <= end; i++) {
+/** Añade un trazo a la rejilla, tocando solo su zona, o la parte que cae en `box`. Con menos fuerza, cada pasada suma sobre la anterior. */
+function lay(g, s, c, box = c) {
+  const flow = s.flow ?? 1, x0 = Math.max(c.x0, box.x0), x1 = Math.min(c.x1, box.x1);
+  for (let y = Math.max(c.y0, box.y0), last = Math.min(c.y1, box.y1); y <= last; y++) for (let i = y * c.gw + x0, end = y * c.gw + x1; i <= end; i++) {
     const v = c.v[i];
     if (v) g[i] = s.erase ? g[i] * (1 - v * flow) : flow < 1 ? g[i] + (1 - g[i]) * v * flow : g[i] > v ? g[i] : v;
   }
 }
+const join = (a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+/** La zona de la rejilla que cubre un trazo desde su punto `from`. */
+function reach(s, from, gw, gh, ax, ay, size) {
+  const r = s.r * size;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let n = 2 * Math.max(0, from - 1); n < s.p.length; n += 2) { const x = s.p[n] * ax * size, y = s.p[n + 1] * ay * size; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return { x0: Math.max(0, Math.floor(x0 - r)), y0: Math.max(0, Math.floor(y0 - r)), x1: Math.min(gw - 1, Math.ceil(x1 + r)), y1: Math.min(gh - 1, Math.ceil(y1 + r)) };
+}
+const STEPS = 500; // cambios que recuerda una rejilla; después se empieza otra cuenta
 const grids = new WeakMap(); // máscara → rejilla con los trazos ya terminados
-/** Rejilla de una máscara de pincel o automática: lo encontrado y, encima, los trazos. */
+/** Rejilla de una máscara de pincel o automática: lo encontrado y, encima, los trazos. Al seguir un trazo solo se rehace lo que toca: `steps` son
+ *  las zonas que han cambiado desde `kept.start`, una por vez. */
 function gridOf(m, w, h, map) {
   const long = Math.max(w, h), ax = w / long, ay = h / long, size = map ? Math.max(map.w, map.h) : GRID;
   const gw = map?.w ?? Math.max(1, Math.round(ax * GRID)), gh = map?.h ?? Math.max(1, Math.round(ay * GRID)), n = Math.max(0, m.strokes.length - 1);
   let k = grids.get(m);
-  if (!k || k.map !== map || k.gw !== gw || k.gh !== gh || k.laid.length > n || k.laid.some((s, i) => s !== m.strokes[i])) {
-    k = { map, gw, gh, laid: [], done: new Float32Array(gw * gh), g: new Float32Array(gw * gh) };
+  const last = m.strokes[n], how = last && `${last.erase} ${last.flow}`, ended = k?.last && k.last !== last && m.strokes[k.laid.length] === k.last;
+  if (!k || k.map !== map || (k.last !== last && k.last && !ended) || k.gw !== gw || k.gh !== gh || k.laid.length > n || k.laid.some((s, i) => s !== m.strokes[i])) {
+    k = { map, gw, gh, laid: [], done: new Float32Array(gw * gh), g: new Float32Array(gw * gh), last: null, how: '', points: 0, steps: [], start: 0 };
     if (map) for (let i = 0; i < k.done.length; i++) k.done[i] = map.v[i] / 255;
     grids.set(m, k);
   }
-  while (k.laid.length < n) { const s = m.strokes[k.laid.length]; lay(k.done, s, cover(s, gw, gh, ax, ay, size)); covers.delete(s); k.laid.push(s); }
-  k.g.set(k.done);
-  const last = m.strokes[n];
-  if (last) lay(k.g, last, cover(last, gw, gh, ax, ay, size));
-  return { g: k.g, gw, gh, k: size / long };
+  const all = { x0: 0, y0: 0, x1: gw - 1, y1: gh - 1 };
+  let box = k.steps.length || k.start ? null : all;
+  while (k.laid.length < n) { const s = m.strokes[k.laid.length], c = cover(s, gw, gh, ax, ay, size); lay(k.done, s, c); box = box ? join(box, c) : c; covers.delete(s); k.laid.push(s); }
+  if (last) {
+    const same = k.last === last, count = last.p.length / 2;
+    if (same && k.how !== how) box = all;
+    if (!same || k.points !== count) { const own = reach(last, same ? k.points : 0, gw, gh, ax, ay, size); box = box ? join(box, own) : own; }
+    Object.assign(k, { last, how, points: count });
+  }
+  if (box) {
+    for (let y = box.y0; y <= box.y1; y++) k.g.set(k.done.subarray(y * gw + box.x0, y * gw + box.x1 + 1), y * gw + box.x0);
+    if (last) lay(k.g, last, cover(last, gw, gh, ax, ay, size), box);
+    if (k.steps.length === STEPS) { k.start += STEPS; k.steps = []; }
+    k.steps.push(box);
+  }
+  return { g: k.g, gw, gh, k: size / long, kept: k };
 }
 
 /** Lo que manda el motor: ancho y alto, en dos bytes cada uno, y cuánto entra cada punto, de 0 a 255. */
@@ -235,11 +257,33 @@ let room = 48e6; // puntos guardados como mucho: unos 190 MB
 export const shareRoom = (n) => { room = 48e6 / n; };
 const weights = new Map(); // clave → pesos en la vista, de lo más antiguo a lo más reciente
 let held = 0;
+const views = new WeakMap(); // máscara con trazos → sus últimos pesos, para poner al día solo lo pintado
+const lent = new WeakSet(); // los que también usa otra máscara igual: no se pueden cambiar
+const sight = (m, ...at) => JSON.stringify([!!m.invert, at]);
+/** Los pesos de la última vez, puestos al día donde ha pasado el pincel. Nulo si hay que empezar de nuevo. */
+function renewed(m, base, degrees, frame, crop, map) {
+  const own = views.get(m);
+  if (!own || lent.has(own.v) || frame.kx || frame.ky || own.at !== sight(m, base, degrees, frame, crop)) return null;
+  const grid = gridOf(m, base.w, base.h, map), { kept, k, gw, gh } = grid;
+  if (own.kept !== kept || own.turn < kept.start) return null;
+  const news = kept.steps.slice(own.turn - kept.start);
+  own.turn = kept.start + kept.steps.length;
+  if (!news.length) return own;
+  // Un punto de la vista mira las dos casillas de cada lado. Los de fuera de la foto repiten su borde.
+  const b = news.reduce(join), x0 = b.x0 < 2 ? -base.w : (b.x0 - 1) / k, y0 = b.y0 < 2 ? -base.h : (b.y0 - 1) / k, x1 = b.x1 > gw - 3 ? 2 * base.w : (b.x1 + 2) / k, y1 = b.y1 > gh - 3 ? 2 * base.h : (b.y1 + 2) / k;
+  const { toView } = placing(base, degrees, frame, crop), at = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map((p) => toView(...p)), xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
+  framed(own.v, grid, base, degrees, frame, crop, !!m.invert, { x0: Math.max(0, Math.floor(Math.min(...xs)) - 1), y0: Math.max(0, Math.floor(Math.min(...ys)) - 1), x1: Math.min(crop.w, Math.ceil(Math.max(...xs)) + 1), y1: Math.min(crop.h, Math.ceil(Math.max(...ys)) + 1) });
+  return own;
+}
 export function weigh(m, base, degrees, frame, crop, maps) {
   const key = maskKey(m, base, degrees, frame, crop, maps), old = weights.get(key);
-  if (old) { weights.delete(key); weights.set(key, old); return old; }
+  if (old) { weights.delete(key); weights.set(key, old); if (views.get(m)?.v !== old) lent.add(old); return old; }
+  const more = !m.zones?.length && m.strokes && renewed(m, base, degrees, frame, crop, maps[m.what]);
+  if (more) { const was = weights.get(more.key); if (was) { weights.delete(more.key); held -= was.length; } more.key = key; weights.set(key, more.v); held += more.v.length; return more.v; }
   const v = new Float32Array(crop.w * crop.h);
   if (m.zones?.length) mix(v, m, [base, degrees, frame, crop, maps]); else place(v, m, base, degrees, frame, crop, maps[m.what]);
+  const own = views.get(m);
+  if (own?.v === v) own.key = key;
   weights.set(key, v); held += v.length;
   for (const [old, w] of weights) { if (held <= room || old === key) break; weights.delete(old); held -= w.length; }
   return v;
@@ -261,7 +305,7 @@ function mix(v, m, at) {
 function place(v, m, base, degrees, frame, crop, map) {
   if (m.type === 'tones') { v.fill(m.invert ? 0 : 1); return; }
   const grid = m.strokes && gridOf(m, base.w, base.h, map), inv = !!m.invert;
-  if (grid) { framed(v, grid, base, degrees, frame, crop, inv); return; }
+  if (grid) { framed(v, grid, base, degrees, frame, crop, inv); views.set(m, { v, at: sight(m, base, degrees, frame, crop), kept: grid.kept, turn: grid.kept.start + grid.kept.steps.length }); return; }
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
   // Lineal: posición a lo largo del degradado. Radial: ejes de la elipse. Las dos salen de A a F.
   const round = m.type === 'radial', soft = round ? Math.max(m.feather, 0.001) : 1;
@@ -286,12 +330,13 @@ function place(v, m, base, degrees, frame, crop, map) {
     }
   }
 }
-/** Una rejilla de la foto entera, de `gw` × `gh` y `k` casillas por punto, llevada a la vista. */
-export function framed(v, { g, gw, gh, k }, base, degrees, frame, crop, inv = false) {
+/** Una rejilla de la foto entera, de `gw` × `gh` y `k` casillas por punto, llevada a la vista, o a la parte `to` de ella. */
+export function framed(v, { g, gw, gh, k }, base, degrees, frame, crop, inv = false, to = { x0: 0, y0: 0, x1: crop.w, y1: crop.h }) {
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
-  for (let y = 0, i = 0; y < crop.h; y++) {
+  for (let y = to.y0; y < to.y1; y++) {
+    let i = y * crop.w + to.x0;
     const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy, oy = cos * dy, row = 1 + ky * dy;
-    for (let x = 0; x < crop.w; x++, i++) {
+    for (let x = to.x0; x < to.x1; x++, i++) {
       const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx);
       let u = ((cos * dx + ox) * n + mx) * k - 0.5, t = ((oy - sin * dx) * n * side + my) * k - 0.5;
       u = u < 0 ? 0 : u > gw - 1 ? gw - 1 : u; t = t < 0 ? 0 : t > gh - 1 ? gh - 1 : t;

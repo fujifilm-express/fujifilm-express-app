@@ -66,12 +66,17 @@ function gauss(small, sw, sh, s) {
   }
   return out;
 }
+/** De un desenfoque en pequeño, lo que hace falta para las filas de `from` a `to`: es lo único que se manda a cada franja. */
+export function rowsFor({ out, ...s }, from, to) {
+  const top = Math.max(0, Math.floor((from + 0.5) / s.f - 0.5)), end = Math.min(s.sh, Math.floor((to - 0.5) / s.f - 0.5) + 2);
+  return { ...s, top, out: out.slice(top * s.sw, end * s.sw) };
+}
 /** Lo lleva a su tamaño: las filas de `from` a `to`. */
-function enlarge({ f, sw, sh, out }, w, from, to) {
-  if (f === 1) return out.slice(from * w, to * w);
+function enlarge({ f, sw, sh, top = 0, out }, w, from, to) {
+  if (f === 1) return out.slice((from - top) * w, (to - top) * w);
   const big = new Float32Array(w * (to - from));
   for (let y = from, o = 0; y < to; y++, o += w) {
-    const v = clamp((y + 0.5) / f - 0.5, 0, sh - 1), j = Math.floor(v), b = v - j, p = j * sw, q = Math.min(j + 1, sh - 1) * sw;
+    const v = clamp((y + 0.5) / f - 0.5, 0, sh - 1), j = Math.floor(v), b = v - j, p = (j - top) * sw, q = (Math.min(j + 1, sh - 1) - top) * sw;
     for (let x = 0; x < w; x++) {
       const u = clamp((x + 0.5) / f - 0.5, 0, sw - 1), i = Math.floor(u), a = u - i, i1 = Math.min(i + 1, sw - 1);
       big[o + x] = (out[p + i] * (1 - a) + out[p + i1] * a) * (1 - b) + (out[q + i] * (1 - a) + out[q + i1] * a) * b;

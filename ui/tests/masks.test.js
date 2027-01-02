@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanEdit, geometryOnly, portable, restyle, toneOnly } from '../develop.js';
-import { MAX_MASKS, MAX_ZONES, applyMasks, needs, placing, readMap, spot, spotName, toneWeight, weigher } from '../masks.js';
+import { MAX_MASKS, MAX_ZONES, applyMasks, focusLayers, needs, placing, readMap, spot, spotName, toneWeight, weigher } from '../masks.js';
 
 const linear = { type: 'linear', x0: 0.5, y0: 0.2, x1: 0.5, y1: 0.8, tone: { exposure: 1 } };
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ${b}`);
@@ -132,4 +132,23 @@ test('un objeto señalado se guarda como un punto o un recuadro de la foto', () 
   const m = { type: 'auto', what: 'object-2500-5000', strokes: [], tone: { exposure: 1 } };
   assert.deepEqual(cleanEdit({ masks: [m] }), { masks: [m] });
   assert.throws(() => cleanEdit({ masks: [{ ...m, what: 'object-x' }] }));
+});
+// Al seguir un trazo solo se rehace lo que toca: tiene que dar lo mismo que empezar de cero.
+test('pintar poco a poco da lo mismo que calcularlo todo', () => {
+  const base = { w: 300, h: 200 }, map = { w: 150, h: 100, v: Uint8Array.from({ length: 15000 }, (_, i) => (i * 7) % 256) }, maps = { subject: map };
+  const line = (x, y, more) => ({ r: 0.06, soft: 0.5, p: [x, y], ...more });
+  for (const [degrees, frame] of [[0, base], [90, { w: 200, h: 300 }], [7, { ...base, flip: true }]]) for (const first of [{ type: 'auto', what: 'subject' }, { type: 'brush' }]) {
+    const m = { ...first, strokes: [line(0.1, 0.1)], tone: { blur: 50 } }, twin = { ...m, strokes: [...m.strokes] }, crop = { x: 5, y: 5, w: 180, h: 180 };
+    const same = (what, list = [m]) => {
+      const now = focusLayers({}, base, degrees, frame, crop, list, maps), fresh = focusLayers({}, { ...base }, degrees, frame, { ...crop }, structuredClone(list), { subject: { ...map } });
+      now.forEach((l, i) => assert.deepEqual(l.v, fresh[i].v, `${degrees} ${first.type} ${what}`));
+    };
+    same('al empezar');
+    for (let i = 1; i < 8; i++) { m.strokes[0].p.push(i / 8, 0.1 + i / 10); same('sigue'); }
+    m.strokes.push(line(1, 1, { erase: true, flow: 0.5 })); same('borra junto al borde');
+    m.strokes[1].p.push(0.2, 0.9); same('sigue borrando', [m, twin]);
+    m.strokes[1].p.push(0.1, 0.1); same('con otra capa igual', [twin, m]);
+    m.invert = true; same('invertida'); m.strokes.pop(); same('al deshacer'); m.strokes.pop(); same('sin trazos');
+    m.strokes.push(line(0.5, 0.5)); same('otra vez'); crop.x = 20; same('otro encuadre');
+  }
 });
