@@ -43,7 +43,7 @@ const RAW_LOOK: u8 = 8;
 const CLARITY_LOOK: &str = "2";
 const LIGHT_LOOK: &str = "l2";
 /// Y con el ajuste por color.
-const MIX_LOOK: &str = "m2";
+const MIX_LOOK: &str = "m3";
 /// Y con el borde y el desenfoque de lo que la app selecciona sola.
 const AUTO_LOOK: &str = "a3";
 /// Y con el grano.

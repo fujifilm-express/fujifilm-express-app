@@ -165,7 +165,7 @@ const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
 /** Aclara en lineal; al subir, comprime las luces hacia el blanco en vez de cortarlas. */
-function gain(x, g) {
+export function gain(x, g) {
   if (g <= 1) return x * g;
   const k = 1 - 0.5 * (1 - 1 / g), v = x * g;
   if (v <= k) return v;

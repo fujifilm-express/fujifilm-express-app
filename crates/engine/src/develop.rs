@@ -315,7 +315,7 @@ pub(crate) fn vivid(k: f64, v: [f64; 3], l: f64) -> f64 {
         1. + a * (0.25 + 0.75 * r / (a * a + r * r).sqrt())
     }
 }
-fn gain(x: f64, g: f64) -> f64 {
+pub(crate) fn gain(x: f64, g: f64) -> f64 {
     if g <= 1. {
         return x * g;
     }

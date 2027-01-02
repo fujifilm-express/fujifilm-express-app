@@ -1,6 +1,6 @@
 //! Ajuste por color: mismas cuentas que `ui/color-mix.js`, que dibuja la vista previa.
 use crate::{
-    develop::Edit,
+    develop::{Edit, gain, vivid},
     error::{Error, Result},
     maths::js_round,
     soft::{between, cell_of, mean},
@@ -185,7 +185,7 @@ pub fn apply(px: &mut [u8], width: usize, long: usize, mix: &Value) {
 fn blend(a: &[f64; 9], b: &[f64; 9], t: f64) -> [f64; 9] {
     std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
-/// Gira, satura y aclara un punto.
+/// Gira, satura y aclara un punto. Lo que ya es muy vivo o muy claro cambia menos: así no se quema ni cambia de tono.
 fn shift(p: [u8; 3], [turn, sat, light]: [f64; 3]) -> [u8; 3] {
     let old = p.map(f64::from);
     let [mut r, mut g, mut b] = old;
@@ -212,7 +212,17 @@ fn shift(p: [u8; 3], [turn, sat, light]: [f64; 3]) -> [u8; 3] {
         let d = l - luma([r, g, b]);
         (r, g, b) = (r + d, g + d, b + d);
     }
-    [r, g, b].map(|v| ((l + (v - l) * (1. + sat)) * (1. + light) + 0.5) as u8)
+    let sat = vivid(1. + sat, [r, g, b], l);
+    let mut more = 1. + light;
+    if light > 0. {
+        let top = l + (r.max(g).max(b) - l) * sat;
+        more = if top >= 255. {
+            1.
+        } else {
+            255. * gain(top / 255., more) / top
+        };
+    }
+    [r, g, b].map(|v| ((l + (v - l) * sat) * more + 0.5) as u8)
 }
 
 #[cfg(test)]
