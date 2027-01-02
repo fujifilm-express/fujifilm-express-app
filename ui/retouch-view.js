@@ -23,7 +23,7 @@ import { hazeOf } from './haze.js';
 import { SIDE } from './level.js';
 import { seenAt } from './focus-point.js';
 import { lumaOf } from './detail.js';
-import { ONCE, SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
+import { ONCE, SLIDERS, applyTone, cleanEdit, cropPixels, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot, lookOf } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false, aimed = null; // dónde enfocó la cámara, en la foto sin retocar
@@ -198,6 +198,9 @@ const SECTIONS = [...document.querySelectorAll('#r-adjust details')].map((box) =
   const button = iconButton('undo', tr`Restablecer ${summary.textContent}`, (e) => { e.preventDefault(); for (const k of keys) delete own()[k]; sync(); settle(); });
   const extra = Object.assign(el('span', 'extra')), more = MORE[name]?.();
   extra.append(button, ...(more ? [more] : []));
+  // Cerrada, dice lo que lleva dentro: así se encuentra un ajuste sin abrirlas todas.
+  const inside = SLIDERS.filter((s) => s.group === name).map((s) => s.label).join(', ');
+  if (inside) summary.append(el('span', 'inside', inside));
   summary.append(extra);
   if (name in kept) box.open = kept[name];
   box.addEventListener('toggle', () => { kept[name] = box.open; localStorage.setItem(OPEN, JSON.stringify(kept)); });
@@ -442,13 +445,12 @@ async function replace(e) {
 }
 /** La luz, el color y las capas que valen para cualquier foto. */
 function copyable() {
-  const look = portable(edit);
-  if (edit.raw) look.raw = true;
-  if (Object.keys(look).length) return structuredClone(look);
+  const look = lookOf(edit);
+  if (Object.keys(look).length) return look;
   tell(tr('Cambia antes la luz o el color.'));
   return null;
 }
-function copyLook() { const look = copyable(); if (look) { onGo.look.set(look); tell(tr('Retoque copiado')); $('r-paste').disabled = false; } }
+function copyLook() { const look = copyable(); if (look) { onGo.look.set(look); tell($('r-strip').childElementCount > 1 ? tr('Copiado. Marca otras fotos en la tira o ve a otra foto y pulsa «Pegar».') : tr('Retoque copiado')); $('r-paste').disabled = false; } }
 const pasteLook = async () => { const look = onGo?.look.get(); if (look) { await replace(restyle(edit, { ...look, raw: look.raw && hasRaw })); if (!$('r-status').textContent) tell(tr('Retoque pegado')); } };
 $('r-copy').onclick = copyLook; $('r-paste').onclick = pasteLook;
 const spread = setupSpread({

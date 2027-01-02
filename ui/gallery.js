@@ -134,6 +134,8 @@ export function setupGallery({ state, recipeOf, openAt, marked, render }) {
 
   return {
     draw, drawPicked, cardOf,
+    /** Las fotos de una tarjeta: una, o toda la serie si está recogida. */
+    photosOf: (id) => cards.get(id)?.photos ?? [],
     /** Tras cambiar el tamaño de las tarjetas: vuelve a mirar cuáles se quedan cortas. */
     resized() { sharp.disconnect(); for (const { box } of cards.values()) if (box.firstChild && box.querySelector('img')?.src.includes('/thumb/')) sharp.observe(box); },
     /** Rehace la tarjeta de una foto que ha cambiado. */

@@ -18,7 +18,9 @@ import { setupPhone } from './phone-view.js';
 import { dayLabel, dayOf, isActive, kindOf, matches, outLabel, seriesOf, sortByDate, stars, timeOf, versionsOf } from './filter.js';
 import { sideList, chips, openCalendar } from './collection-view.js';
 import { leaveDocked, openRetouch, saveOpen, useLibrary, useLooks } from './retouch-view.js';
-import { portable, untouched } from './develop.js';
+import { untouched } from './develop.js';
+import { setupCopyEdit, sourceOf } from './copy-edit.js';
+import { setupPhotoMenu } from './photo-menu.js';
 import { setupLooks } from './looks-view.js';
 import { nearby } from './film-strip.js';
 import { setupXraw, openXraw } from './xraw-view.js';
@@ -161,9 +163,7 @@ function drawSelection() {
   $('sel-count').textContent = plural(n, tr('seleccionada'), tr('seleccionadas'));
   $('sel-compare').disabled = n < 2 || n > MOST;
   albumOptions($('sel-album'), tr('Álbum…'));
-  $('sel-look').hidden = !state.tone && !looks.any;
-  $('sel-look').replaceChildren(new Option(tr('Retoque…'), ''), ...(state.tone ? [new Option(tr('Pegar el copiado'), 'copied')] : []), ...looks.options());
-  $('sel-undo').hidden = !state.pasted;
+  edits.draw();
   $('sel-remove').hidden = !state.album || !!state.albums.find((a) => a.id === state.album)?.rule;
 }
 
@@ -248,7 +248,8 @@ function drawLoupe() {
   $('l-series').hidden = !series;
   if (series) $('l-series').firstChild.textContent = tr`Serie: ${series.indexOf(p) + 1} de ${series.length}`;
   $('l-dark').hidden = $('l-camera').hidden = !p.formats.includes('RAF');
-  $('l-copy').hidden = !Object.keys(portable(p.edit)).length;
+  $('l-copy').disabled = !sourceOf([p]);
+  edits.draw();
   const mine = state.albums.filter((a) => p.albums.includes(a.id));
   chips($('l-albums'), mine.map((a) => a.name), tr('del álbum'), guard(async (name) => { await api('/api/albums/photos', { id: mine.find((a) => a.name === name).id, photos: [p.id], add: false }); await load(); }));
   albumOptions($('l-album'), tr('Álbum…'), p.albums);
@@ -261,6 +262,7 @@ function drawLoupe() {
   drawSettings($('l-settings'), r?.settings);
 }
 
+const edits = setupCopyEdit({ api, state, load, say, looks: () => looks, picked: () => picked(), steps: () => rated.length });
 const focusOf = setupFocusPoint(api);
 const zoom = setupZoom(document.querySelector('#loupe .stage'), $('big'));
 const tell = (text) => { $('l-message').textContent = text; compare.say(text); if (!$('loupe').open && !compare.isOpen) say(text); };
@@ -344,6 +346,8 @@ async function undoRating() {
   tell(tr`Deshecho: ${back.length > 1 ? `${back.length} ${tr('fotos')}` : `${p.name}, ${stars(rating) || tr('sin puntuar')}`}`);
   await saved;
 }
+/** Lo último de la Biblioteca: haber pegado un retoque o haber puntuado. */
+const undoLast = () => (edits.isLast() ? edits.undo(tell) : undoRating());
 const compare = setupCompare({
   src, stars, focus: async (p, img) => (await focusOf(p, img))?.at, undo: () => undoRating(), keep: (p) => keepThis(p),
   rate(p, rating) { rated.push([{ id: p.id, rating: p.rating }]); compare.say(''); apply([[p, rating]]); },
@@ -388,18 +392,6 @@ const inLoupe = (fn) => async () => { $('l-message').textContent = ''; try { awa
 /** La foto anterior o siguiente de una lista. */
 const beside = (list, p, d) => { const i = list.findIndex((x) => x.id === p.id); return i < 0 ? undefined : list[i + d]; };
 const inGallery = { list: () => state.shown, moved: (p) => { state.current = state.shown.indexOf(p); drawLoupe(); } };
-/** Lleva un retoque a varias fotos y dice a cuántas. Se recuerda cómo estaban, hasta que se guarde otro. */
-async function pasteOn(photos, edit) {
-  const { changed, before } = await api('/api/edit/paste', { photos, edit });
-  state.pasted = before;
-  await load();
-  return tr`Retoque aplicado a ${photoCount(changed)}`;
-}
-async function unpaste() {
-  const back = state.pasted;
-  try { while (back.length) { await api('/api/edit', back.at(-1)); back.pop(); } } finally { if (!back.length) state.pasted = null; await load(); }
-  return tr('Retoque deshecho');
-}
 /** `list`: entre qué fotos se pasa con las flechas; `all`, si son las de la Biblioteca y no unas elegidas. `moved`, al pasar a otra; `kept`, tras guardar. */
 const retouch = (p, { list, moved, kept, step = false, all = false }) => openRetouch({
   step,
@@ -417,9 +409,9 @@ const retouch = (p, { list, moved, kept, step = false, all = false }) => openRet
     ahead: () => { const x = beside(list(), p, 1); return x?.formats.includes('RAF') && (x.edit ?? untouched(x.formats)).raw ? x.id : null; },
     strip: () => nearby(list(), list().findIndex((x) => x.id === p.id)).map((x) => ({ id: x.id, name: x.name, edited: !!x.edit, url: src(x, 'thumb') })), id: p.id,
     look: {
-      get: () => state.tone, set: (edit) => { state.tone = edit; },
+      get: () => state.tone, set: (edit) => edits.set(edit),
       spread: () => state.pasted?.map((x) => x.id),
-      apply: pasteOn, back: unpaste,
+      apply: edits.apply, back: edits.back,
     },
     to: (d, id) => { const next = d ? beside(list(), p, d) : list().find((x) => x.id === id); if (!next) return; moved?.(next); return retouch(next, { list, moved, kept, step, all }); },
     near: () => (all ? [] : list()),
@@ -472,15 +464,17 @@ useLibrary({
   search: (c) => sortByDate(state.photos.filter((p) => p.rating !== -1 && matches(p, c, context()))),
   albums: (select) => select.replaceChildren(new Option(tr('Álbum'), ''), ...state.albums.map((a) => new Option(a.name, a.id))),
 });
-$('l-copy').onclick = inLoupe((p) => { state.tone = portable(p.edit); $('l-message').textContent = tr('Copiado. Selecciona fotos en la galería y elige «Retoque…».'); });
+const tellHere = (t) => { $('l-message').textContent = t; };
+$('l-copy').onclick = inLoupe((p) => edits.copy([p], tellHere));
+$('l-paste').onclick = inLoupe((p) => edits.paste([p.id], tellHere));
+setupPhotoMenu({ grid: $('grid'), pick(id) {
+  const photos = gallery.photosOf(id);
+  if (photos.every((p) => state.selected.has(p.id))) return;
+  state.selected = new Set(photos.map((p) => p.id));
+  gallery.drawPicked();
+  drawSelection();
+} });
 $('sel-rate').onchange = () => { const v = $('sel-rate').value; $('sel-rate').value = ''; $('sel-rate').blur(); if (v) rateMany(Number(v)); };
-$('sel-look').onchange = guard(async () => {
-  const pick = $('sel-look').value, edit = pick === 'copied' ? state.tone : looks.byId(pick)?.edit;
-  $('sel-look').value = '';
-  if (!edit) return;
-  say(await pasteOn([...state.selected], edit));
-});
-$('sel-undo').onclick = guard(async () => say(await unpaste()));
 
 const exportFolder = () => localStorage.getItem('export-dest') ?? state.root.replace(/[^\\/]+$/, tr('Exportadas'));
 const openLayout = (photos) => openCanvas({ photos, dest: exportFolder(), url: (p) => src(p, 'large'), save: (items, canvas, dest, lot) => api('/api/export-canvas', { photos: items.map(({ photo, x, y }) => ({ id: photo.id, x, y })), dest, root: state.root, canvas, lot }).then((r) => { fresh = false; return r; }) });
@@ -510,7 +504,9 @@ let pane = 'book';
 function refresh() { if (document.body.dataset.tab === 'camera' && pane === 'book') PANES.book(); }
 /** Retocar entre las fotos elegidas o, si no hay, entre las que enseña la biblioteca, por donde se iba. */
 function startRetouch() {
-  const some = chosen(), ids = new Set((some.length > 1 || state.work ? some : state.selected.size ? some : state.shown).map((p) => p.id));
+  const some = chosen(), one = some.length === 1 && !state.work && state.shown.includes(some[0]) ? some[0] : null;
+  if (one) state.focus = one.id; // con una sola elegida se empieza por ella y se puede seguir con las demás
+  const ids = new Set((some.length && !one ? some : state.shown).map((p) => p.id));
   const order = [...ids], list = () => { const now = new Map(state.photos.filter((p) => ids.has(p.id)).map((p) => [p.id, p])); return order.map((id) => now.get(id)).filter(Boolean); };
   const all = list(), p = all.find((x) => x.id === state.focus) ?? all[0];
   if (!p) return;
@@ -608,10 +604,15 @@ document.onkeydown = (e) => {
     if (key === 'escape' && !document.querySelector(':popover-open')) { e.preventDefault(); return $('sel-clear').click(); }
   }
   if (inLibrary && (key === '+' || key === '-') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); return cardSize.step(key === '+' ? 1 : -1); }
-  if (inLibrary && key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); return undoRating(); }
+  if (inLibrary && key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) { e.preventDefault(); return undoLast(); }
+  if (inLibrary && (key === 'c' || key === 'v') && (e.ctrlKey || e.metaKey) && !e.shiftKey && state.selected.size && getSelection().isCollapsed) { e.preventDefault(); return key === 'c' ? edits.copy(picked()) : edits.paste([...state.selected]); }
   if (inLibrary && key === 'delete' && state.selected.size) { e.preventDefault(); return trashMany(picked()); }
   if (!$('loupe').open || compare.isOpen || $('editor').open || $('recipe').open || $('retouch').open || $('sender').open || $('darkroom').open || $('canvas').open || ['INPUT', 'SELECT'].includes(e.target.tagName) || e.altKey) return;
-  if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRating(); } return; }
+  if (e.ctrlKey || e.metaKey) {
+    const act = { z: undoLast, c: () => $('l-copy').click(), v: () => $('l-paste').click() }[key];
+    if (act && !e.shiftKey && (key === 'z' || getSelection().isCollapsed)) { e.preventDefault(); act(); }
+    return;
+  }
   const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (move) step(move);
   else if (/^[0-5]$/.test(e.key)) rate(Number(e.key));
