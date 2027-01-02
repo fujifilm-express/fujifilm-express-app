@@ -261,6 +261,12 @@ fn kind(d: Around) -> usize {
     }
 }
 
+/// El color de cada punto del sensor. `None` si no es X-Trans.
+pub(crate) fn colors(raw: &Normalized) -> Option<impl Fn(usize, usize) -> usize + Sync + use<>> {
+    let start = start(raw.cfa.as_ref().filter(|_| raw.cpp == 1)?)?;
+    Some(move |x: usize, y: usize| GRID[(y + start.1) % 6][(x + start.0) % 6] as usize)
+}
+
 /// Los tres colores de cada punto, en la misma escala que el sensor, y el ruido de la foto. `white` son los blancos de
 /// la cámara y `clip`, el nivel en el que un punto está quemado. `None` si el sensor no es X-Trans.
 pub(crate) fn rebuild(raw: &Normalized, white: [f32; 3], clip: f32) -> Option<(Rgb32f, f32)> {
@@ -556,13 +562,17 @@ fn near_burnt(raw: &Normalized, clip: f32, top: usize, rows: usize) -> Vec<bool>
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const WHITE: [f32; 3] = [1.9, 1., 1.6];
 
     /// Lo que mediría el sensor de una escena con esos colores, con los blancos ya puestos.
-    fn sensor(w: usize, h: usize, scene: impl Fn(usize, usize) -> [f32; 3]) -> Normalized {
+    pub(crate) fn sensor(
+        w: usize,
+        h: usize,
+        scene: impl Fn(usize, usize) -> [f32; 3],
+    ) -> Normalized {
         let pattern: Vec<u8> = GRID.iter().flatten().copied().collect();
         let data = (0..w * h).map(|i| {
             let c = GRID[i / w % 6][i % w % 6] as usize;
