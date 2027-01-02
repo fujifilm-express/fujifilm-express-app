@@ -205,13 +205,21 @@ export function toneTables(edit) {
   return g.map((k) => Float32Array.from({ length: 256 }, (_, i) => bend(clamp(curve(toGamma(gain(toLinear(i / 255), k)), e), 0, 1) * 255)));
 }
 
-/** Viveza: satura más lo apagado y respeta lo que ya tiene color. */
-/** Al subir, la piel cambia menos: su tono está a mitad de camino entre el rojo y el amarillo. */
+/** Viveza: satura más lo apagado y respeta lo que ya tiene color. Al subir, la piel cambia menos: su tono está a mitad de camino entre el rojo y el amarillo. */
 export function lively(vib, x, y, z) {
   const mx = x > y ? (x > z ? x : z) : y > z ? y : z, mn = x < y ? (x < z ? x : z) : y < z ? y : z;
   if (mx <= 0) return 1;
   const t = vib > 0 && x === mx && z === mn && x > z ? (y - z) / (x - z) : 0;
   return 1 + vib * (mn / mx) * (1 - 0.6 * smooth(t / 0.25) * smooth((1 - t) / 0.35));
+}
+
+/** Cuánto se satura de verdad un color de luz `L` al que se le pide `k`: al acercarse a lo que cabe en la pantalla frena, para no cambiar de tono. */
+export function vivid(k, x, y, z, L) {
+  if (k <= 1) return k;
+  const mx = Math.max(x, y, z), mn = Math.min(x, y, z);
+  if (mx - mn < 0.001) return k;
+  const r = Math.min((255 - mx) / (mx - L), mn / (L - mn)), a = k - 1; // lo que queda hasta el borde
+  return r <= 0 ? 1 + a * 0.25 : 1 + a * (0.25 + 0.75 * r / Math.sqrt(a * a + r * r));
 }
 
 /** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. `size`, como en `applyMix`. */
@@ -233,7 +241,7 @@ function applyLight(data, channels, edit) {
     const p = px[i], q = px[i + 1], s = px[i + 2];
     v[0] = r[p]; v[1] = g[q]; v[2] = b[s];
     if (hue) steady(v, hue[0][p], hue[1][q], hue[2][s]);
-    const x = v[0], y = v[1], z = v[2], k = vib ? sat * lively(vib, x, y, z) : sat, L = (0.2126 * x + 0.7152 * y + 0.0722 * z) * (1 - k) + 0.5;
+    const x = v[0], y = v[1], z = v[2], l = 0.2126 * x + 0.7152 * y + 0.0722 * z, k = vivid(vib ? sat * lively(vib, x, y, z) : sat, x, y, z, l), L = l * (1 - k) + 0.5;
     const R = L + x * k, G = L + y * k, B = L + z * k;
     px[i] = R < 0 ? 0 : R > 255 ? 255 : R | 0; px[i + 1] = G < 0 ? 0 : G > 255 ? 255 : G | 0; px[i + 2] = B < 0 ? 0 : B > 255 ? 255 : B | 0;
   }

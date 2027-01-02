@@ -3,7 +3,7 @@
 import { REACH, cellOf, softened } from './tone-soft.js';
 import { clamp, smooth } from './num.js';
 import { tr } from './i18n.js';
-import { applyTone, bytes, cleanTone, hueTables, lively, steady, toneTables } from './develop.js';
+import { applyTone, bytes, cleanTone, hueTables, lively, steady, toneTables, vivid } from './develop.js';
 
 export const MAX_MASKS = 12, MAX_ZONES = 8, MAX_POINTS = 8000;
 const GRID = 1280; // lado largo de la rejilla en la que se pinta el pincel
@@ -407,7 +407,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
       now[0] = r[p]; now[1] = g[q]; now[2] = b[s];
       if (hue) steady(now, hue[0][p], hue[1][q], hue[2][s]);
       let R = now[0], G = now[1], B = now[2];
-      if (sat !== 1 || vib) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = vib ? sat * lively(vib, R, G, B) : sat; R = L + (R - L) * k; G = L + (G - L) * k; B = L + (B - L) * k; }
+      if (sat !== 1 || vib) { const L = 0.2126 * R + 0.7152 * G + 0.0722 * B, k = vivid(vib ? sat * lively(vib, R, G, B) : sat, R, G, B, L); R = L + (R - L) * k; G = L + (G - L) * k; B = L + (B - L) * k; }
       R = p + ((R < 0 ? 0 : R > 255 ? 255 : R) - p) * w; G = q + ((G < 0 ? 0 : G > 255 ? 255 : G) - q) * w; B = s + ((B < 0 ? 0 : B > 255 ? 255 : B) - s) * w;
       if (shown) { const k = w * 0.55; R += (235 - R) * k; G += (30 - G) * k; B += (45 - B) * k; }
       px[i] = R + 0.5 | 0; px[i + 1] = G + 0.5 | 0; px[i + 2] = B + 0.5 | 0;
