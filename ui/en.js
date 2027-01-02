@@ -244,6 +244,7 @@ export const TEXTS = {
   'Claridad': 'Clarity',
   'Nitidez': 'Sharpness',
   'Reducir ruido': 'Reduce noise',
+  'Quitar bruma': 'Dehaze',
   'Nombre de la capa': 'Layer name',
   'Cambiar el nombre de la capa': 'Rename the layer',
   'Desenfoque': 'Blur',
