@@ -48,7 +48,7 @@ pub(crate) fn asked(list: &Value) -> Result<Vec<(usize, Value)>> {
 /// su luz: medidos después, lo oscurecido ya no estaría entre las luces.
 pub(crate) fn after(e: &Edit, tones: &[(usize, Map)]) -> Edit {
     let mut out = e.clone();
-    out.retain(|k, _| !is_light(k) && !FINE.contains(&k.as_str()) && k != haze::KEY);
+    out.retain(|k, _| !is_light(k) && !FINE.contains(&k.as_str()));
     let list = out.get_mut("masks").and_then(Value::as_array_mut);
     for (i, m) in list.into_iter().flatten().enumerate() {
         if let Some(tone) = m.get_mut("tone").and_then(Value::as_object_mut) {
@@ -78,6 +78,8 @@ struct Layer {
     /// Lo que multiplica cada color con la capa entera, en diafragmas.
     gains: [f32; 3],
     exposure: f32,
+    /// Cuánta bruma quita.
+    haze: f64,
     high: f32,
     low: f32,
 }
@@ -132,6 +134,7 @@ impl Layers {
                 soft,
                 gains: gains(tone).map(f32::log2),
                 exposure: get(tone, "exposure") as f32,
+                haze: haze::part(tone),
                 high: get(tone, "highlights") as f32 / 100.,
                 low: get(tone, "shadows") as f32 / 100.,
             });
@@ -143,6 +146,26 @@ impl Layers {
         lit.iter()
             .any(|(_, m)| !m["tone"]["highlights"].is_null() || !m["tone"]["shadows"].is_null())
     }
+    /// Si alguna quita bruma.
+    pub(crate) fn clears(&self) -> bool {
+        self.list.iter().any(|l| l.haze > 0.)
+    }
+    /// Cuánta bruma quita cada una en un punto.
+    pub(crate) fn hazes(&self, x: usize, y: usize) -> impl Iterator<Item = f64> {
+        let list = self.list.iter().filter(|l| l.haze > 0.);
+        list.map(move |l| l.haze * f64::from(self.weight(l, x, y)))
+            .filter(|part| *part > 0.)
+    }
+    /// Cuánto cuenta una capa en un punto.
+    fn weight(&self, l: &Layer, x: usize, y: usize) -> f32 {
+        let k = l.mask.weight(x as f64 + 0.5, y as f64 + 0.5) as f32 * l.amount;
+        match (&l.soft, &self.plain) {
+            (Some(soft), Some(plain)) if k > 0. => {
+                k * soft.weight(x, y, grey(plain.img.at(x, y))) as f32
+            }
+            _ => k,
+        }
+    }
     pub(crate) fn is_empty(&self) -> bool {
         self.list.is_empty()
     }
@@ -150,12 +173,9 @@ impl Layers {
     pub(crate) fn at(&self, x: usize, y: usize, zone: f32, done: f32) -> [f32; 3] {
         let (mut out, mut moved) = ([0.; 3], done);
         for l in &self.list {
-            let mut k = l.mask.weight(x as f64 + 0.5, y as f64 + 0.5) as f32 * l.amount;
+            let k = self.weight(l, x, y);
             if k <= 0. {
                 continue;
-            }
-            if let (Some(soft), Some(plain)) = (&l.soft, &self.plain) {
-                k *= soft.weight(x, y, grey(plain.img.at(x, y))) as f32;
             }
             let zone = zone + moved + l.exposure * k;
             let change = Zone::change(zone, l.high, l.low);

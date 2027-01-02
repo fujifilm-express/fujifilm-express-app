@@ -261,6 +261,7 @@ function mix(v, m, at) {
 function place(v, m, base, degrees, frame, crop, map) {
   if (m.type === 'tones') { v.fill(m.invert ? 0 : 1); return; }
   const grid = m.strokes && gridOf(m, base.w, base.h, map), inv = !!m.invert;
+  if (grid) { framed(v, grid, base, degrees, frame, crop, inv); return; }
   const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
   // Lineal: posición a lo largo del degradado. Radial: ejes de la elipse. Las dos salen de A a F.
   const round = m.type === 'radial', soft = round ? Math.max(m.feather, 0.001) : 1;
@@ -268,7 +269,7 @@ function place(v, m, base, degrees, frame, crop, map) {
   if (round) {
     const t = m.angle * Math.PI / 180, long = Math.max(base.w, base.h), rx = m.rx * long, ry = m.ry * long;
     A = m.x * base.w; B = m.y * base.h; C = Math.cos(t) / rx; D = Math.sin(t) / rx; E = -Math.sin(t) / ry; F = Math.cos(t) / ry;
-  } else if (!grid) {
+  } else {
     A = m.x0 * base.w; B = m.y0 * base.h;
     const dx = m.x1 * base.w - A, dy = m.y1 * base.h - B, len = Math.max(1e-9, dx * dx + dy * dy);
     C = dx / len; D = dy / len;
@@ -276,17 +277,20 @@ function place(v, m, base, degrees, frame, crop, map) {
   for (let y = 0, i = 0; y < crop.h; y++) {
     const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy, oy = cos * dy, row = 1 + ky * dy;
     // Lo mismo que `weigher`, desplegado: se llama una vez por píxel.
-    if (!grid) {
-      for (let x = 0; x < crop.w; x++, i++) {
-        const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx), px = (cos * dx + ox) * n + mx - A, py = (oy - sin * dx) * n * side + my - B;
-        const p = C * px + D * py, q = E * px + F * py; // en la lineal, `p` va de 0 a 1 y `q` es siempre 0
-        let t = round ? (Math.sqrt(p * p + q * q) - 1 + soft) / soft : p;
-        t = t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
-        v[i] = inv ? 1 - t : t;
-      }
-      continue;
+    for (let x = 0; x < crop.w; x++, i++) {
+      const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx), px = (cos * dx + ox) * n + mx - A, py = (oy - sin * dx) * n * side + my - B;
+      const p = C * px + D * py, q = E * px + F * py; // en la lineal, `p` va de 0 a 1 y `q` es siempre 0
+      let t = round ? (Math.sqrt(p * p + q * q) - 1 + soft) / soft : p;
+      t = t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
+      v[i] = inv ? 1 - t : t;
     }
-    const { g, gw, gh, k } = grid;
+  }
+}
+/** Una rejilla de la foto entera, de `gw` × `gh` y `k` casillas por punto, llevada a la vista. */
+export function framed(v, { g, gw, gh, k }, base, degrees, frame, crop, inv = false) {
+  const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), { kx = 0, ky = 0 } = frame, side = frame.flip ? -1 : 1, mx = base.w / 2, my = base.h / 2;
+  for (let y = 0, i = 0; y < crop.h; y++) {
+    const dy = y + 0.5 + crop.y - frame.h / 2, ox = sin * dy, oy = cos * dy, row = 1 + ky * dy;
     for (let x = 0; x < crop.w; x++, i++) {
       const dx = x + 0.5 + crop.x - frame.w / 2, n = side / (row + kx * dx);
       let u = ((cos * dx + ox) * n + mx) * k - 0.5, t = ((oy - sin * dx) * n * side + my) * k - 0.5;
@@ -296,20 +300,22 @@ function place(v, m, base, degrees, frame, crop, map) {
       v[i] = inv ? 1 - w : w;
     }
   }
+  return v;
 }
 const RED = [235, 30, 45];
-const FOCUS = ['blur', 'mist', 'clarity', 'sharpen', 'denoise'];
+const FOCUS = ['blur', 'mist', 'clarity', 'sharpen', 'denoise', 'dehaze'], ALL = ['blur', 'mist', 'dehaze']; // de eso, lo que aquí también es de toda la foto
 const focused = (tone) => FOCUS.some((k) => tone?.[k]);
 const table = (range) => range && Float32Array.from({ length: 1021 }, (_, i) => toneWeight(range, i / 4)); // cada cuarto de tono, para no repetir la cuenta
 const used = (m, maps) => !m.off && !(m.what && !maps[m.what]); // sin cielo o sujeto que ajustar, invertida cubriría toda la foto
-/** Los ajustes que desenfocan o afinan, de la foto y de sus capas: van antes que la luz y el color (`applyFocus`). */
-export const focusTones = (edit, masks) => [...(edit.blur || edit.mist ? [{ blur: edit.blur, mist: edit.mist }] : []), ...masks.filter((m) => !m.off && focused(m.tone)).map((m) => m.tone)];
+const wholeTone = (edit) => (ALL.some((k) => edit[k]) ? [Object.fromEntries(ALL.map((k) => [k, edit[k]]))] : []);
+/** Los ajustes que desenfocan, afinan o quitan bruma, de la foto y de sus capas: van antes que la luz y el color (`applyFocus`). */
+export const focusTones = (edit, masks) => [...wholeTone(edit), ...masks.filter((m) => !m.off && focused(m.tone)).map((m) => m.tone)];
 export function focusLayers(edit, base, degrees, frame, crop, masks, maps = {}) {
   const list = masks.filter((m) => used(m, maps) && focused(m.tone));
-  return [...(edit.blur || edit.mist ? [{ tone: { blur: edit.blur, mist: edit.mist } }] : []), ...list.map((m) => ({ tone: m.tone, v: weigh(m, base, degrees, frame, crop, maps), part: m.amount ?? 1, range: table(m.range) }))];
+  return [...wholeTone(edit).map((tone) => ({ tone })), ...list.map((m) => ({ tone: m.tone, v: weigh(m, base, degrees, frame, crop, maps), part: m.amount ?? 1, range: table(m.range) }))];
 }
 /** Lo que decide el resultado de `focusLayers`, para saber si hay que repetirlo. */
-export const focusKey = (edit, place, masks, maps) => JSON.stringify([edit.blur, edit.mist, masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);
+export const focusKey = (edit, place, masks, maps) => JSON.stringify([ALL.map((k) => edit[k]), masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);
 /** Filas de más que necesita cada franja a cada lado para dar lo mismo que la foto entera: cada capa con tonos elegidos mira a su alrededor. */
 export const margin = (masks, long) => masks.reduce((n, m) => n + (m.range ? 1 + focused(m.tone) : 0), 0) * REACH * cellOf(long);
 /** Aplica la luz y el color de las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */

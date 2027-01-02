@@ -1,7 +1,7 @@
 // Quita la bruma de la vista previa del JPEG. crates/engine/src/haze.rs hace las mismas cuentas al exportar y, en RAW, sobre el sensor.
 // Sigue el artículo de He, Sun y Tang, «Single Image Haze Removal Using Dark Channel Prior» (2011).
-import { clamp, smooth } from './num.js';
-import { make } from './dom.js';
+import { smooth } from './num.js';
+import { framed } from './masks.js';
 
 const SIDE = 320, PATCH = 2, AROUND = 16, FLAT = 1e-3, MOST = 0.65, COLOR = 0.5, NEAR = 0.7, FRONT = 10, THICK = 200, DARK = 0.1;
 const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -42,49 +42,28 @@ export function hazeOf(px, ch, width, height) {
   const a = each((i) => (lv[i] - ml[i] * mv[i]) / (ll[i] - ml[i] * ml[i] + FLAT)), b = each((i) => mv[i] - a[i] * ml[i]);
   return { f, w, h, air, a: mean(a, w, h), b: mean(b, w, h) };
 }
-/** Quita parte de la bruma, en el mismo búfer. */
-export function clearHaze(px, ch, width, height, haze, amount) {
-  const { f, w, h, air, a, b } = haze, part = amount / 100 * MOST, [ar, ag, ab] = air, bright = luma(ar, ag, ab);
-  const place = (v, n) => { const p = clamp((v + 0.5) / f - 0.5, 0, n - 1), i = Math.floor(p); return [i, Math.min(i + 1, n - 1), p - i]; };
-  const from = new Int32Array(width), to = new Int32Array(width), far = new Float64Array(width), slope = new Float64Array(w), base = new Float64Array(w);
-  for (let x = 0; x < width; x++) [from[x], to[x], far[x]] = place(x, w);
-  for (let y = 0, o = 0; y < height; y++) {
-    const [j, j1, v] = place(y, h);
-    for (let i = 0; i < w; i++) { slope[i] = a[j * w + i] * (1 - v) + a[j1 * w + i] * v; base[i] = b[j * w + i] * (1 - v) + b[j1 * w + i] * v; }
-    for (let x = 0; x < width; x++, o += ch) {
-      const i = from[x], i1 = to[x], u = far[x], r = px[o] / 255, g = px[o + 1] / 255, z = px[o + 2] / 255, light = 0.2126 * r + 0.7152 * g + 0.0722 * z;
-      // Nunca más de la que cabe en el punto: así nada baja de negro.
-      let own = r / ar, veil = (slope[i] * (1 - u) + slope[i1] * u) * light + base[i] * (1 - u) + base[i1] * u;
-      if (g / ag < own) own = g / ag;
-      if (z / ab < own) own = z / ab;
-      if (own > 1) own = 1;
-      veil = veil < 0 ? 0 : veil > own ? own : veil;
-      // Lo que brilla más que la bruma está delante de ella. Cambia cada vez menos, sin invertir dos tonos.
-      const over = light > bright ? light / bright - 1 : 0, more = 1 + (1 / (1 - part * veil) - 1) / (1 + FRONT * over), grey = (bright + (light - bright) * more) / (light > 1e-6 ? light : 1e-6);
-      const R = (r * grey + (ar + (r - ar) * more - r * grey) * COLOR) * 255 + 0.5, G = (g * grey + (ag + (g - ag) * more - g * grey) * COLOR) * 255 + 0.5, B = (z * grey + (ab + (z - ab) * more - z * grey) * COLOR) * 255 + 0.5;
-      px[o] = R < 0 ? 0 : R > 255 ? 255 : R | 0; px[o + 1] = G < 0 ? 0 : G > 255 ? 255 : G | 0; px[o + 2] = B < 0 ? 0 : B > 255 ? 255 : B | 0;
-    }
+/** Lo mismo, llevado a la vista que dicen `place` y su recorte: la recta de cada punto. */
+export function placeHaze({ f, w, h, air, a, b }, ...place) {
+  const { w: across, h: down } = place.at(-1), at = (g) => framed(new Float32Array(across * down), { g, gw: w, gh: h, k: 1 / f }, ...place);
+  return { air, a: at(a), b: at(b) };
+}
+/** Quita parte de la bruma, en el mismo búfer. `v` y `soft`, cuánto cuenta cada punto; sin ellos, todos igual. */
+export function clearHaze(px, ch, { air, a, b }, amount, v, soft) {
+  const most = amount / 100 * MOST, [ar, ag, ab] = air, bright = luma(ar, ag, ab);
+  for (let n = 0, o = 0; n < a.length; n++, o += ch) {
+    const part = most * (v ? v[n] : 1) * (soft ? soft[n] : 1);
+    if (part <= 0) continue;
+    const r = px[o] / 255, g = px[o + 1] / 255, z = px[o + 2] / 255, light = 0.2126 * r + 0.7152 * g + 0.0722 * z;
+    // Nunca más de la que cabe en el punto: así nada baja de negro.
+    let own = r / ar, veil = a[n] * light + b[n];
+    if (g / ag < own) own = g / ag;
+    if (z / ab < own) own = z / ab;
+    if (own > 1) own = 1;
+    veil = veil < 0 ? 0 : veil > own ? own : veil;
+    // Lo que brilla más que la bruma está delante de ella. Cambia cada vez menos, sin invertir dos tonos.
+    const over = light > bright ? light / bright - 1 : 0, more = 1 + (1 / (1 - part * veil) - 1) / (1 + FRONT * over), grey = (bright + (light - bright) * more) / (light > 1e-6 ? light : 1e-6);
+    const R = (r * grey + (ar + (r - ar) * more - r * grey) * COLOR) * 255 + 0.5, G = (g * grey + (ag + (g - ag) * more - g * grey) * COLOR) * 255 + 0.5, B = (z * grey + (ab + (z - ab) * more - z * grey) * COLOR) * 255 + 0.5;
+    px[o] = R < 0 ? 0 : R > 255 ? 255 : R | 0; px[o + 1] = G < 0 ? 0 : G > 255 ? 255 : G | 0; px[o + 2] = B < 0 ? 0 : B > 255 ? 255 : B | 0;
   }
   return px;
-}
-
-/** Guarda la foto sin bruma y lo medido en cada copia: al mover el control solo se repiten los puntos. */
-export function setupHaze() {
-  let measured = { key: null }, done = { key: null };
-  return {
-    /** La foto con la bruma quitada, o la misma si no se pide. `key` cambia con la foto. */
-    photo(from, key, amount) {
-      if (!amount) return from;
-      const own = `${key} ${amount}`;
-      if (done.key === own) return done.canvas;
-      const { width, height } = from;
-      if (measured.key !== key) { const { data } = from.getContext('2d').getImageData(0, 0, width, height); measured = { key, data, haze: hazeOf(data, 4, width, height) }; }
-      if (!measured.haze) return from;
-      const canvas = make('canvas', { width, height });
-      canvas.getContext('2d').putImageData(new ImageData(clearHaze(measured.data.slice(), 4, width, height, measured.haze, amount), width, height), 0, 0);
-      done = { key: own, canvas };
-      return canvas;
-    },
-    clear() { measured = done = { key: null }; },
-  };
 }

@@ -8,8 +8,9 @@ use crate::{
     rgb::Rgb,
 };
 use rayon::prelude::*;
+use serde_json::Value;
 
-/// El ajuste, que es de toda la foto.
+/// El ajuste, de toda la foto o de una capa.
 pub(crate) const KEY: &str = "dehaze";
 /// Lado largo de la cuadrícula en la que se busca la bruma.
 pub(crate) const SIDE: usize = 320;
@@ -49,6 +50,9 @@ pub(crate) fn part(e: &Edit) -> f64 {
 pub(crate) struct Haze {
     w: usize,
     h: usize,
+    /// Lo que ocupa la foto, en casillas: la última puede ir a medias.
+    across: f64,
+    down: f64,
     air: Px,
     /// Recta que da la bruma desde la luz de cada punto.
     fit: Vec<[f64; 2]>,
@@ -77,14 +81,18 @@ impl Haze {
             .map(|v| v * smooth(v / NEAR))
             .collect();
         let fit = follow(cells, &veil, w, h);
-        Some(Self { w, h, air, fit })
+        Some(Self {
+            w,
+            h,
+            across: w as f64,
+            down: h as f64,
+            air,
+            fit,
+        })
     }
-    /// Lo mismo, con `x` e `y` en partes de la foto.
-    pub(crate) fn clear_at(&self, x: f64, y: f64, p: Px, part: f64) -> Px {
-        self.clear(x * self.w as f64, y * self.h as f64, p, part)
-    }
-    /// Un punto sin su bruma. `x` e `y`, en casillas.
+    /// Un punto sin `part` de su bruma. `x` e `y`, en partes de la foto.
     pub(crate) fn clear(&self, x: f64, y: f64, p: Px, part: f64) -> Px {
+        let (x, y) = (x * self.across, y * self.down);
         let side = |v: f64, n: usize| {
             let v = (v - 0.5).clamp(0., (n - 1) as f64);
             (v as usize, (v as usize + 1).min(n - 1), v.fract())
@@ -159,11 +167,12 @@ fn follow(cells: &[Px], v: &[f64], w: usize, h: usize) -> Vec<[f64; 2]> {
     a.into_iter().zip(b).map(|(a, b)| [a, b]).collect()
 }
 
-/// Quita la bruma de un JPEG entero y derecho.
-pub(crate) fn apply(img: &mut Rgb, e: &Edit) {
-    let part = part(e);
-    if part <= 0. {
-        return;
+/// La bruma de un JPEG entero y derecho, si el retoque la quita de algún sitio.
+pub(crate) fn of(img: &Rgb, e: &Edit) -> Option<Haze> {
+    let layers = e.get("masks").and_then(Value::as_array);
+    let asked = |m: &Value| m["off"] != true && !m["tone"][KEY].is_null();
+    if !e.contains_key(KEY) && !layers.into_iter().flatten().any(asked) {
+        return None;
     }
     let f = img.w.max(img.h).div_ceil(SIDE);
     let (w, h) = (img.w.div_ceil(f), img.h.div_ceil(f));
@@ -183,23 +192,18 @@ pub(crate) fn apply(img: &mut Rgb, e: &Edit) {
             sum.map(|s| f64::from(s) / ((x1 - x) * (y1 - y)) as f64 / 255.)
         })
         .collect();
-    let Some(haze) = Haze::new(&cells, w, h) else {
-        return;
-    };
-    let at = |n: usize| (n as f64 + 0.5) / f as f64;
-    let row = img.w * 3;
-    img.px.par_chunks_mut(row).enumerate().for_each(|(y, row)| {
-        for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-            let v = haze.clear(at(x), at(y), p.map(|v| f64::from(v) / 255.), part);
-            *p = v.map(|v| (v * 255. + 0.5) as u8);
-        }
-    });
+    Some(Haze {
+        across: img.w as f64 / f as f64,
+        down: img.h as f64 / f as f64,
+        ..Haze::new(&cells, w, h)?
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use crate::{develop::Place, focus, masks::Maps};
+    use serde_json::json;
 
     /// La misma ladera con bruma que `ui/tests/haze.test.js`.
     fn scene(w: usize, h: usize) -> Rgb {
@@ -208,8 +212,14 @@ mod tests {
             [10 + far + own, 20 + far + own / 2, 30 + far].map(|v| v as u8)
         })
     }
-    fn edit(v: Value) -> Edit {
-        v.as_object().unwrap().clone()
+    fn develop(img: Rgb, edit: &Value, crop: (usize, usize, usize, usize)) -> Rgb {
+        let e = crate::develop::clean(edit).unwrap().unwrap();
+        let (base, haze) = ((img.w, img.h), of(&img, &e));
+        let place = Place::new(base, 0., base, (0., 0.), false);
+        let mut img = img.cropped(crop);
+        let source = Some(img.part((0, 0, img.w, img.h)));
+        focus::apply(&mut img, &e, &Maps::new(), base, &place, crop, source, haze);
+        img
     }
     #[test]
     fn the_preview_and_the_export_remove_the_same_haze() {
@@ -217,8 +227,9 @@ mod tests {
             serde_json::from_str(include_str!("../../../ui/tests/fixtures/haze.json")).unwrap();
         for case in cases.as_array().unwrap() {
             let n = |v: &Value| v.as_u64().unwrap() as usize;
-            let mut img = scene(n(&case["w"]), n(&case["h"]));
-            apply(&mut img, &edit(json!({ "dehaze": case["dehaze"] })));
+            let (w, h, c) = (n(&case["w"]), n(&case["h"]), &case["crop"]);
+            let crop = (n(&c["x"]), n(&c["y"]), n(&c["w"]), n(&c["h"]));
+            let img = develop(scene(w, h), &case["edit"], crop);
             for p in case["points"].as_array().unwrap() {
                 let got = img.at(n(&p[0]), n(&p[1]));
                 assert_eq!(json!(got), json!([p[2], p[3], p[4]]), "{p}");
@@ -239,13 +250,13 @@ mod tests {
         }
     }
     #[test]
-    fn without_haze_nothing_changes() {
-        let mut img = scene(60, 40);
-        let same = img.px.clone();
-        apply(&mut img, &Edit::new());
-        assert_eq!(img.px, same);
-        let mut dark = Rgb::build(40, 30, |_, _| [20; 3]);
-        apply(&mut dark, &edit(json!({ "dehaze": 100 })));
-        assert!(dark.px.iter().all(|v| *v == 20));
+    fn only_what_asks_for_it_is_measured() {
+        let (img, edit) = (scene(60, 40), |v: Value| v.as_object().unwrap().clone());
+        assert!(of(&img, &edit(json!({ "clarity": 5 }))).is_none());
+        let layer = |off: bool| json!({ "masks": [{ "type": "tones", "off": off, "tone": { "dehaze": 9 } }] });
+        assert!(of(&img, &edit(layer(false))).is_some());
+        assert!(of(&img, &edit(layer(true))).is_none());
+        let dark = Rgb::build(40, 30, |_, _| [20; 3]);
+        assert!(of(&dark, &edit(json!({ "dehaze": 100 }))).is_none());
     }
 }

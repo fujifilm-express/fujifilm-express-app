@@ -44,7 +44,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 38 | **El RAW, recto hasta las esquinas** | La deformación de la lente se corrige como en el JPEG de la cámara (comprobado en la X-T4) |
 | 39 | **Sin bordes de color en RAW** | Los filos naranjas y azules que deja la lente se quitan en el sensor, con lo que la cámara apunta en cada foto (comprobado en la X-T4) |
 | 40 | **Retocar en RAW, más suelto** | El pincel, las fotos enderezadas y la claridad de las capas siguen mejor a la mano |
-| 41 | **Quitar bruma** | Devuelve el contraste y el color a lo que se pierde a lo lejos, sin apagar lo cercano. En RAW, sobre el sensor |
+| 41 | **Quitar bruma** | Devuelve el contraste y el color a lo que se pierde a lo lejos, sin apagar lo cercano. En toda la foto o en una capa; en RAW, sobre el sensor |
 
 ## Linux y Mac, más adelante
 

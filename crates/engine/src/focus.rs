@@ -1,8 +1,9 @@
-//! Desenfoque, neblina y detalle por zonas, antes de la luz y el color: mismas cuentas que `ui/focus.js`, que dibuja la vista previa.
+//! Desenfoque, neblina, detalle y bruma por zonas, antes de la luz y el color: mismas cuentas que `ui/focus.js`, que dibuja la vista previa.
 //! El desenfoque sube de nivel con el peso de la capa: en su borde suave desenfoca menos, como una lente, sin doble imagen.
 use crate::{
     detail::{self, luma},
     develop::{Edit, Place, get},
+    haze::{self, Haze},
     masks::{Maps, Mask, Tones},
     maths::smooth,
     rgb::Rgb,
@@ -16,7 +17,9 @@ use std::collections::HashMap;
 const LEVELS: [f64; 5] = [0.001, 0.002, 0.004, 0.008, 0.016];
 const GLOW: f64 = 0.03;
 /// Lo que se calcula aquí y no con la luz y el color.
-pub(crate) const KEYS: [&str; 5] = ["blur", "mist", "clarity", "sharpen", "denoise"];
+pub(crate) const KEYS: [&str; 6] = ["blur", "mist", "clarity", "sharpen", "denoise", haze::KEY];
+/// De eso, lo que aquí también se hace en toda la foto. Lo demás va en `detail.rs`.
+const WHOLE: [&str; 3] = ["blur", "mist", haze::KEY];
 
 fn level(n: usize) -> f64 {
     LEVELS.get(n).copied().unwrap_or(GLOW)
@@ -31,6 +34,7 @@ fn at(px: &[u8], n: usize) -> [f32; 3] {
     [px[n], px[n + 1], px[n + 2]].map(f32::from)
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Aplica lo de toda la foto y lo de cada capa, en orden, a una imagen ya girada y recortada.
 pub(crate) fn apply(
     img: &mut Rgb,
@@ -40,6 +44,7 @@ pub(crate) fn apply(
     place: &Place,
     crop: (usize, usize, usize, usize),
     source: Option<Rgb>,
+    haze: Option<Haze>,
 ) {
     let Some(source) = source else { return };
     let long = base.0.max(base.1);
@@ -54,6 +59,10 @@ pub(crate) fn apply(
         let top = (get(tone, "blur") / 100. * LEVELS.len() as f64) as f32;
         let mist = (get(tone, "mist") / 100.) as f32;
         let glow = soft.get(&LEVELS.len()).filter(|_| mist != 0.);
+        let haze = haze
+            .as_ref()
+            .map(|z| (z, haze::part(tone)))
+            .filter(|z| z.1 > 0.);
         let mask = layer.map(|m| Mask::new(m, base.0 as f64, base.1 as f64, maps));
         let part = layer.and_then(|m| m["amount"].as_f64()).unwrap_or(1.);
         let range = layer.map_or(Tones::All, |m| Tones::new(&m["range"]));
@@ -65,11 +74,12 @@ pub(crate) fn apply(
             .for_each(|(y, row)| {
                 for (x, p) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                     let mut v = p.map(f32::from);
-                    let k = mask.as_ref().map_or(1., |m| {
-                        let (bx, by) =
-                            place.base((x + crop.0) as f64 + 0.5, (y + crop.1) as f64 + 0.5);
-                        m.weight(bx, by)
-                    });
+                    let (bx, by) = if mask.is_some() || haze.is_some() {
+                        place.base((x + crop.0) as f64 + 0.5, (y + crop.1) as f64 + 0.5)
+                    } else {
+                        (0., 0.)
+                    };
+                    let k = mask.as_ref().map_or(1., |m| m.weight(bx, by));
                     let tones = near
                         .as_ref()
                         .map_or(1., |s| s.weight(x, y, f64::from(luma(v))));
@@ -95,13 +105,20 @@ pub(crate) fn apply(
                         let m = mist * k * (0.1 + 0.65 * h) / 255.;
                         v = std::array::from_fn(|c| v[c] + (255. - v[c]) * g[c] * m);
                     }
+                    if let Some((haze, part)) = haze {
+                        let (x, y) = (bx / base.0 as f64, by / base.1 as f64);
+                        let p = v.map(|c| f64::from((c + 0.5) as u8) / 255.);
+                        v = haze
+                            .clear(x, y, p, part * f64::from(k))
+                            .map(|c| (c * 255.) as f32);
+                    }
                     *p = v.map(|c| (c + 0.5) as u8);
                 }
             });
     };
     let whole: Edit = e
         .iter()
-        .filter(|(k, _)| matches!(k.as_str(), "blur" | "mist"))
+        .filter(|(k, _)| WHOLE.contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     if !whole.is_empty() {
@@ -124,7 +141,7 @@ fn layers(e: &Edit) -> impl Iterator<Item = &Value> {
 }
 /// Si hace falta guardar la foto como estaba antes del detalle: de ella salen los desenfoques.
 pub(crate) fn needed(e: &Edit) -> bool {
-    e.contains_key("blur") || e.contains_key("mist") || layers(e).next().is_some()
+    WHOLE.iter().any(|k| e.contains_key(*k)) || layers(e).next().is_some()
 }
 
 #[cfg(test)]
@@ -150,7 +167,7 @@ mod tests {
             let place = Place::new(base, 0., base, (0., 0.), false);
             let source = needed(&e).then(|| img.part((0, 0, w, h)));
             detail::apply(&mut img, &e, base.0.max(base.1));
-            apply(&mut img, &e, &Maps::new(), base, &place, crop, source);
+            apply(&mut img, &e, &Maps::new(), base, &place, crop, source, None);
             img.tone(&e);
             crate::masks::apply(&mut img, &e, &Maps::new(), base, &place, crop);
             let want = bytes(&case["px"]);

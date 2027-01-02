@@ -119,11 +119,9 @@ fn sliders(input: &Value, keep: impl Fn(&str) -> bool) -> Result<Edit> {
     }
     Ok(out)
 }
-/// El ajuste de una capa, validado. La bruma, la viñeta y el grano son de toda la foto.
+/// El ajuste de una capa, validado. La viñeta y el grano son de toda la foto.
 pub(crate) fn clean_tone(input: &Value) -> Result<Edit> {
-    let mut out = sliders(input, |k| {
-        is_tone(k) && !matches!(k, "dehaze" | "vignette" | "grain")
-    })?;
+    let mut out = sliders(input, |k| is_tone(k) && !matches!(k, "vignette" | "grain"))?;
     if let Some(mix) = mix::clean(input.get("mix"))? {
         out.insert("mix".into(), mix);
     }
@@ -444,7 +442,7 @@ pub fn develop_with(
         let over = Rgb::from_jpeg(second)?.oriented(exif::orientation(second));
         double::apply(&mut img, over, d)?;
     }
-    haze::apply(&mut img, e);
+    let haze = haze::of(&img, e);
     let (base, frame) = ((img.w, img.h), frame_size(img.w, img.h, e));
     let (bend, flip) = (
         bend(e, base.0.max(base.1) as f64),
@@ -466,7 +464,7 @@ pub fn develop_with(
     let place = Place::new(base, degrees, frame, bend, flip);
     let source = focus::needed(e).then(|| img.part((0, 0, img.w, img.h)));
     detail::apply(&mut img, e, long);
-    focus::apply(&mut img, e, &maps, base, &place, crop, source);
+    focus::apply(&mut img, e, &maps, base, &place, crop, source, haze);
     img.tone(e);
     masks::apply(&mut img, e, &maps, base, &place, crop);
     detail::effects(&mut img, e, long, (crop.0, crop.1));

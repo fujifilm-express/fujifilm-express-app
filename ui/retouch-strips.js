@@ -91,7 +91,7 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
   return {
     get live() { return live; },
     /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar. */
-    async draw({ key, pixels, bent, edit, masks, place, maps = {}, tint, ...job }) {
+    async draw({ key, pixels, bent, haze, edit, masks, place, maps = {}, tint, ...job }) {
       const [base, degrees, frame, win] = place, long = Math.max(base.w, base.h), more = margin(masks, long), rows = split(win.h, team.length, cellOf(long), more), mark = `${key} ${more}`;
       const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from })))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
       const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
@@ -103,7 +103,9 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
         photo = { key: mark, whole: async () => data ?? join(rows, await each(() => ({ what: 'give' })), win.w), blurs: new Set() };
       }
       // Cada desenfoque se hace una vez por foto, en pequeño, y luego cada franja amplía su parte.
-      const need = [...new Set([edit, ...focusTones(edit, masks)].flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
+      const tones = [edit, ...focusTones(edit, masks)];
+      if (haze && !photo.haze && tones.some((t) => t.dehaze)) { photo.haze = true; const found = haze(); for (const w of team) w.postMessage({ what: 'haze', haze: found }); }
+      const need = [...new Set(tones.flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
       if (need.length) {
         const own = photo, from = await own.whole(), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long })));
         need.forEach((kind, i) => { rows.forEach((r, n) => team[n].postMessage({ what: kind, soft: done[i], w: win.w, from: r.from, to: r.to })); own.blurs.add(kind); });
