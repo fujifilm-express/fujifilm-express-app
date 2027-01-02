@@ -194,6 +194,8 @@ impl<'a> Tiff<'a> {
     }
 }
 
+/// De un punto de enfoque al siguiente, en partes del ancho de la foto. Medido en la X-T4.
+const GRID: f64 = 0.07;
 /// Notas de Fujifilm: etiqueta -> valores enteros.
 pub type Maker = HashMap<u16, Vec<i64>>;
 #[derive(Default, Debug)]
@@ -206,6 +208,34 @@ pub struct Tags {
     pub shutter: Option<String>,
     pub focal: Option<f64>,
     pub maker: Option<Maker>,
+    /// Tamaño que apunta la cámara, sin girar.
+    pub size: Option<(f64, f64)>,
+}
+impl Tags {
+    /// Dónde enfocó la cámara, de 0 a 1 en la foto sin girar. Con enfoque manual no lo sabe.
+    pub fn focus(&self) -> Option<(f64, f64)> {
+        let notes = self.maker.as_ref()?;
+        if notes.get(&0x1021).and_then(|v| v.first()) == Some(&1) {
+            return None;
+        }
+        let (w, h) = self.size?;
+        let at = notes.get(&0x1023).filter(|v| v.len() == 2)?;
+        let (x, y) = (at[0] as f64 / w, at[1] as f64 / h);
+        // Sin enfocar apunta 0, 0.
+        (x > 0. && x < 1. && y > 0. && y < 1.).then_some((x, y))
+    }
+    /// Ancho y alto de la zona de enfoque, de 0 a 1 en la foto sin girar. Nada si se enfocó con un punto o siguiendo al sujeto.
+    pub fn focus_zone(&self) -> Option<(f64, f64)> {
+        let notes = self.maker.as_ref()?;
+        let first = |tag| notes.get(&tag).and_then(|v: &Vec<i64>| v.first()).copied();
+        if first(0x1022)? != 0x100 {
+            return None;
+        }
+        // Cuántos puntos mide la zona, en una rejilla que cabe unas catorce veces en el ancho.
+        let (n, (w, h)) = (first(0x102d)? >> 16, self.size?);
+        let (across, down) = ((n & 31) as f64, (n >> 5 & 31) as f64);
+        (across > 0. && down > 0.).then_some((across * GRID, down * GRID * w / h))
+    }
 }
 
 fn shutter(s: f64) -> String {
@@ -264,6 +294,13 @@ pub fn parse(jpeg: &[u8]) -> Tags {
         .get(&0x920a)
         .and_then(|e| t.ratio(e, 0))
         .map(|v| round(v, 10.));
+    let side = |tag| {
+        x.get(&tag)
+            .and_then(|e| t.int(e, 0))
+            .filter(|&v| v > 0)
+            .map(|v| v as f64)
+    };
+    out.size = side(0xa002).zip(side(0xa003));
     out.maker = x
         .get(&0x927c)
         .and_then(|e| t.d.get(e.data..e.data + e.count))
@@ -272,6 +309,11 @@ pub fn parse(jpeg: &[u8]) -> Tags {
 }
 pub fn read_tags(file: &Path) -> Result<Tags> {
     Ok(parse(&read_head(file)?))
+}
+/// Los datos y la orientación de una foto.
+pub fn read_turned(file: &Path) -> Result<(Tags, u8)> {
+    let head = read_head(file)?;
+    Ok((parse(&head), orientation(&head)))
 }
 /// Lo mismo a partir de los primeros bytes del fichero, para no traer entera una foto que está en la cámara.
 pub fn parse_start(start: &[u8], raf: bool) -> Option<Tags> {
@@ -293,6 +335,20 @@ pub fn orientation(jpeg: &[u8]) -> u8 {
             t.int(i.get(&0x112)?, 0)
         });
     v.filter(|v| (1..=8).contains(v)).unwrap_or(1) as u8
+}
+
+/// Un punto de la foto sin girar, de 0 a 1, en la foto ya girada.
+pub fn upright((x, y): (f64, f64), orientation: u8) -> (f64, f64) {
+    match orientation {
+        2 => (1. - x, y),
+        3 => (1. - x, 1. - y),
+        4 => (x, 1. - y),
+        5 => (y, x),
+        6 => (1. - y, x),
+        7 => (1. - y, 1. - x),
+        8 => (y, 1. - x),
+        _ => (x, y),
+    }
 }
 
 /// Segmento EXIF listo para una copia revelada: conserva los datos de la toma y de Fuji, sin giro ni miniatura y con el tamaño nuevo.

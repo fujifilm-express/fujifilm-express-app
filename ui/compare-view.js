@@ -26,8 +26,8 @@ export function columns(ratios, w, h) {
   return best;
 }
 
-/** `rate(foto, puntuación)`, `keep(foto)` y `undo()` guardan; `closed(foto)` recibe la que estaba elegida. */
-export function setupCompare({ src, stars, rate, keep, undo, closed }) {
+/** `focus(foto, imagen)` da dónde enfocó la cámara. `rate(foto, puntuación)`, `keep(foto)` y `undo()` guardan; `closed(foto)` recibe la que estaba elegida. */
+export function setupCompare({ src, stars, focus, rate, keep, undo, closed }) {
   const box = $('compare'), grid = $('vs-grid');
   let photos = [], rejected = new Set(), active = null, cells = new Map(), settled = false, view = { on: false, at: [0.5, 0.5] };
 
@@ -44,12 +44,12 @@ export function setupCompare({ src, stars, rate, keep, undo, closed }) {
     root.onpointerdown = () => choose(p);
     const me = { root, stage, mark, ratio: 1.5 };
     me.zoom = setupZoom(stage, img, {
-      toggled(on, at) { view = { on, at }; for (const c of others(me)) c.zoom.follow(on, at); },
-      moved(by, alone) { if (!alone) for (const c of others(me)) c.zoom.nudge(by); view.at = me.zoom.at; },
+      toggled(on, at, auto) { view = { on, at, auto }; for (const c of others(me)) c.zoom.follow(on, at, auto); },
+      moved(by, alone) { if (!alone) for (const c of others(me)) c.zoom.nudge(by); view.at = me.zoom.at; view.auto = false; },
     });
     img.addEventListener('load', () => { me.ratio = img.naturalWidth / img.naturalHeight; arrange(); });
-    me.zoom.show({ large: src(p, 'large'), full: src(p, 'full') });
-    if (view.on) me.zoom.follow(true, view.at);
+    me.zoom.show({ large: src(p, 'large'), full: src(p, 'full'), focus: (img) => focus(p, img) });
+    if (view.on) me.zoom.follow(true, view.at, view.auto);
     return me;
   }
   function arrange() {

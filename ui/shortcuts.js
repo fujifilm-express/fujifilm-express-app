@@ -10,15 +10,15 @@ const RATE = [
 export const SCREENS = {
   photos: [[[CTRL, 'F'], tr('Buscar')], [[CTRL, WHEEL, '/', '+', '−'], tr('Tamaño de las miniaturas')], [[SHIFT, CLICK], tr('Seleccionar hasta esa foto o, en las fechas, hasta ese día')], [[CTRL, 'A'], tr('Seleccionar todas las que se ven')], [['Esc'], tr('Cancelar selección')], [['1', '–', '5'], tr('Puntuar las seleccionadas')], [['0'], tr('Quitar la puntuación')], [['X'], tr('Descartar')], [['C'], tr('Comparar las seleccionadas')], [[DEL], tr('Borrar las seleccionadas')], [[CTRL, 'Z'], tr('Deshacer la puntuación')]],
   loupe: [
-    [['←', '→'], tr('Foto anterior y siguiente')], ...RATE, [['Z', '/', CLICK], tr('Ampliar')],
+    [['←', '→'], tr('Foto anterior y siguiente')], ...RATE, [['Z'], tr('Ampliar donde enfocó la cámara')], [[CLICK], tr('Ampliar ahí')],
     [['C'], tr('Comparar la serie')], [['Q'], tr('Quedarme con esta de la serie')], [[DEL], tr('Borrar')], [[CTRL, 'Z'], tr('Deshacer la puntuación')],
   ],
   compare: [
-    [['←', '→'], tr('Elegir foto')], ...RATE, [['Q'], tr('Quedarme con esta')], [['Z', '/', CLICK], tr('Ampliar todas')],
+    [['←', '→'], tr('Elegir foto')], ...RATE, [['Q'], tr('Quedarme con esta')], [['Z'], tr('Ampliar cada una donde enfocó la cámara')], [[CLICK], tr('Ampliar todas ahí')],
     [[SHIFT, DRAG], tr('Mover solo una')], [[CTRL, 'Z'], tr('Deshacer')],
   ],
   retouch: [
-    [['Z', '/', CLICK], tr('Ampliar')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [[DRAG], tr('Al recortar, por fuera del recorte: girar la foto')], [['N'], tr('Nivelar: trazar una línea sobre el horizonte')], [['X'], tr('Al recortar, tumbado o de pie')], [['Y'], tr('Antes y después')], [['F'], tr('Solo la foto')],
+    [['Z', '/', CLICK], tr('Ampliar donde enfocó la cámara o en el clic')], [[WHEEL], tr('Acercar y alejar')], [[tr('Barra espaciadora'), DRAG], tr('Mover la foto ampliada')], [[DRAG], tr('Al recortar, por fuera del recorte: girar la foto')], [['N'], tr('Nivelar: trazar una línea sobre el horizonte')], [['X'], tr('Al recortar, tumbado o de pie')], [['Y'], tr('Antes y después')], [['F'], tr('Solo la foto')],
     [['J'], tr('Señalar lo quemado y lo negro')], [['O'], tr('Ver la zona de la capa')], [[SHIFT, WHEEL], tr('Más grande o más pequeño el pincel')], [['Alt'], tr('Con el pincel, borrar')], [[SHIFT, CLICK], tr('Con el pincel, línea recta desde el último trazo')],
     [[CLICK], tr('En el número de un ajuste, escribirlo')], [[DEL], tr('Quitar la capa o la corrección')], [[DOUBLE], tr('En el nombre de un ajuste, a cero')],
     [[CTRL, 'C', 'V'], tr('Copiar y pegar el retoque')], [[CTRL, CLICK], tr('En la tira, marcar fotos para aplicarles el retoque')],
