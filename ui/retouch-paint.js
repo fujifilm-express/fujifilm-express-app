@@ -3,7 +3,8 @@
 import { applyDetail, applyEffects, hasDetail, hasEffects } from './detail.js';
 import { applyTone, toneOnly } from './develop.js';
 import { applyFocus } from './focus.js';
-import { applyMasks, focusKey, focusLayers, maskKey } from './masks.js';
+import { placeHaze } from './haze.js';
+import { applyMasks, focusKey, focusLayers, focusTones, maskKey } from './masks.js';
 
 export function setupPaint() {
   let photo = {}, before = {}, work = null, sharp = {};
@@ -11,6 +12,7 @@ export function setupPaint() {
   function detailed(e, place, masks, maps, focus) {
     const [base, , , win] = place, layers = focusLayers(e, ...place, masks, maps);
     if (!hasDetail(e) && !layers.length) return photo.data;
+    if (!photo.kept.veil && photo.kept.haze && layers.some((l) => l.tone.dehaze)) photo.kept.veil = placeHaze(photo.kept.haze, ...place);
     const key = [e.clarity, e.sharpen, e.denoise, focus].join();
     if (sharp.key !== key) {
       const data = sharp.data ?? new Uint8ClampedArray(photo.data.length);
@@ -22,9 +24,10 @@ export function setupPaint() {
     return sharp.data;
   }
   return {
-    /** `pixels` da los de la foto ya encuadrada, que `key` identifica. `at` es la máscara elegida, o null; `area`, el encuadre final; `kept`, los desenfoques del detalle si ya están hechos. Lo devuelto solo vale hasta la próxima vez. */
-    draw({ key, pixels, kept = {}, edit, masks, at, place, area, tint = null, maps = {} }) {
+    /** `pixels` da los de la foto ya encuadrada, que `key` identifica. `at` es la máscara elegida, o null; `area`, el encuadre final; `kept`, los desenfoques del detalle y la bruma (`haze`) si ya están hechos; si no, `haze` la mide. Lo devuelto solo vale hasta la próxima vez. */
+    draw({ key, pixels, kept = {}, edit, masks, at, place, area, tint = null, maps = {}, haze = null }) {
       if (photo.key !== key) { photo = { key, data: pixels(), kept }; sharp = {}; }
+      if (haze && photo.kept.haze === undefined && focusTones(edit, masks).some((t) => t.dehaze)) photo.kept.haze = haze();
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
       const first = at === null ? 0 : Math.min(at, masks.length), head = masks.slice(0, first);
       const focus = focusKey(edit, place, masks, maps);

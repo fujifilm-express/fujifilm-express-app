@@ -19,12 +19,12 @@ import { setupStrips } from './retouch-strips.js';
 import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill, setupTyping } from './sliders.js';
 import { around as toneSpan } from './tone-range.js';
-import { setupHaze } from './haze.js';
+import { hazeOf } from './haze.js';
 import { ONCE, SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
 let docked = false;
-let start = {}, asked = false, situated, flat = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, chosen = {}, past = [], next = [], settled, placed, flying = false, again = false;
+let start = {}, asked = false, situated, flat = {}, air = {}, copies = [], camera = [], hasRaw = false, whole = 0, shape, idle, turn = 0, shot = 0, onGo, busy = false, styles, trying = null, base, edit, saved, cropping, before, pending, frame, view, onSave, onFind, maps = {}, chosen = {}, past = [], next = [], settled, placed, flying = false, again = false;
 /** La foto partiendo del RAF: llega con su luz ya puesta y ocupa el sitio de la de la cámara. */
 const negative = setupRaw({
   say: (t) => tell(t),
@@ -49,9 +49,12 @@ const masks = setupMasks({ edit: () => edit, view: () => view, base: () => base,
 const spots = setupHeal({ edit: () => edit, view: () => view, base: () => base, sample: () => spots.photo(copies, whole), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 const second = setupDouble({ edit: () => edit, view: () => view, base: () => base, free: () => !cropping && !spots.active() && !masks.current() && !masks.aiming(), refresh: () => refresh(), sync: () => sync(), settle: () => settle() });
 /** La copia `n` de la foto con lo que va antes de la luz: manchas tapadas y doble exposición. */
-const plain = (n) => second.photo(spots.photo(copies, n), n, plainKey(n)), plainKey = (n) => JSON.stringify([turn, shot, n, edit.spots, second.key()]);
-/** Lo mismo, sin su bruma. En RAW ya la ha quitado el motor. */
-const haze = setupHaze(), ground = (n, e) => haze.photo(plain(n), plainKey(n), e.dehaze), groundKey = (n, e) => `${plainKey(n)} ${e.dehaze ?? 0}`;
+const ground = (n) => second.photo(spots.photo(copies, n), n, groundKey(n)), groundKey = (n) => JSON.stringify([turn, shot, n, edit.spots, second.key()]);
+/** La bruma de una copia, que se mide una vez. */
+function hazeIn(photo, key) {
+  if (air.key !== key) air = { key, haze: hazeOf(pixelsOf(photo, key), 4, photo.width, photo.height) };
+  return air.haze;
+}
 const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $('r-zoom'), percent: $('r-percent'), refresh: () => refresh(), free: () => !cropping, picks: () => !masks.current() });
 const versus = setupBeforeAfter({ box: $('r-fit'), button: $('r-before'), free: () => !cropping && !before && copies.length > 0, whole: (on) => { before = on; refresh(); }, refresh: () => refresh() });
 const framing = setupCrop({
@@ -306,8 +309,8 @@ function draw(full) {
   const { n, win: crop, scale: z } = zoom.place(camera.map((c) => cut(c)[1]), whole, drop);
   // Los tonos de una capa se toman de la foto sin la luz de las capas, que es donde se miden.
   negative.want(dropping === 'tone' ? { ...shown, masks: undefined } : shown, whole > 0 && n - drop >= whole);
-  const photo = hid ? camera[n] : ground(n, e), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
-  const order = shown.masks ?? [], at = order.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, 'camera', n]) : groundKey(n, e), tint = hid || trying ? null : list[order.indexOf(masks.tinted())] ?? null, next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
+  const photo = hid ? camera[n] : ground(n), [own, area] = cut(photo), degrees = (e.turns ?? 0) * 90 + (e.angle ?? 0), size = { w: photo.width, h: photo.height };
+  const order = shown.masks ?? [], at = order.indexOf(masks.current()), healed = hid ? JSON.stringify([turn, 'camera', n]) : groundKey(n), tint = hid || trying ? null : list[order.indexOf(masks.tinted())] ?? null, next = { ...placing(size, degrees, own, crop), w: crop.w, h: crop.h };
   const key = JSON.stringify([healed, degrees, own, crop]);
   // Los tiradores y el recuadro no esperan a la foto, salvo que cambie el encuadre: entonces van juntos.
   const place = () => {
@@ -331,6 +334,7 @@ function draw(full) {
   };
   const job = {
     key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps: allMaps(),
+    haze: () => hazeIn(photo, healed),
     bent: (next.bent || degrees % 90 !== 0) && { key: healed, pixels: () => pixelsOf(photo, healed) },
     pixels() {
       if (next.bent) return warp(pixelsOf(photo, healed), size, degrees, own, crop);
@@ -419,7 +423,7 @@ $('r-next').onclick = () => go(1);
 const leave = async () => { if (same(edit, saved) || await sure(tr('¿Salir sin guardar el retoque?'), tr('Salir sin guardar'))) $('retouch').close(); };
 $('r-close').onclick = leave;
 $('retouch').oncancel = (e) => { e.preventDefault(); if (dropping) picking(false); else if (!framing.rest()) leave(); };
-$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = camera = []; negative.begin(null, false); flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); haze.clear(); spread.clear(); turn++; };
+$('retouch').onclose = () => { picking(false); clearTimeout(idle); base = shape = null; copies = camera = []; negative.begin(null, false); flat = {}; paint.clear(); strips.clear(); versus.clear(); spots.clear(); second.clear(); air = {}; spread.clear(); turn++; };
 addEventListener('resize', refresh);
 
 const tell = (t) => { $('r-status').textContent = t; };

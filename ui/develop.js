@@ -33,7 +33,7 @@ export const SLIDERS = [
 const TONE = [...SLIDERS.filter((s) => s.group !== 'Encuadre').map((s) => s.key), 'mix', 'curve'];
 const MIN_CROP = 0.05;
 /** Lo que solo se ajusta en toda la foto. */
-export const ONCE = ['dehaze', 'vignette', 'grain'];
+export const ONCE = ['vignette', 'grain'];
 
 function sliders(input, list) {
   const out = {};
@@ -46,7 +46,7 @@ function sliders(input, list) {
   }
   return out;
 }
-/** Si un control vale también para una capa. La bruma, la viñeta y el grano son de toda la foto. */
+/** Si un control vale también para una capa. La viñeta y el grano son de toda la foto. */
 export const inLayer = (s) => s.group !== 'Encuadre' && !ONCE.includes(s.key);
 /** El ajuste de una capa, validado. */
 export function cleanTone(input) {

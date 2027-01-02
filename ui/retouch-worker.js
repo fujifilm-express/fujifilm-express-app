@@ -14,6 +14,7 @@ const DO = {
   give: () => photo.slice(),
   strip: (m) => { take(m.data); },
   blur: (m) => softened(m.from, m.kind, m.w, m.h, m.long),
+  haze: (m) => { kept.haze = m.haze; },
   clear: () => { source = photo = null; kept = {}; paint.clear(); },
   draw(m) {
     if (m.maps) maps = m.maps;

@@ -4,11 +4,9 @@ import { localized, tr } from './i18n.js';
 import { readMap } from './masks.js';
 
 /** Lo que calcula el motor sobre el RAF. El resto del retoque va después, igual que con el JPEG. */
-export const LIGHT = ['exposure', 'highlights', 'shadows', 'temperature', 'tint'];
+export const LIGHT = ['exposure', 'highlights', 'shadows', 'temperature', 'tint', 'dehaze'];
 /** Lo mismo, pero solo en toda la foto: en una capa va después. */
 export const FINE = ['sharpen', 'denoise'];
-/** La bruma, que también es solo de toda la foto. */
-const HAZE = 'dehaze';
 /** Lo demás de toda la foto que cambia sus tonos. */
 const SHADES = ['contrast', 'whites', 'blacks', 'curve', 'saturation', 'vibrance', 'mix'];
 const QUIET = 700; // ms sin pedir nada antes de preparar la foto siguiente: así no frena lo que se está moviendo
@@ -32,13 +30,13 @@ function layerAfter(m, i, tones) {
 /** El retoque que queda por aplicar sobre una foto que ya trae su luz y la de sus capas. Con `tones`, a qué tonos afecta cada capa
  *  según el motor: medidos ahora, lo ya oscurecido no estaría entre las luces. crates/engine/src/raw_layers.rs hace lo mismo. */
 export function afterRaw(edit, tones = {}) {
-  const out = without(edit, [...LIGHT, ...FINE, HAZE]);
+  const out = without(edit, [...LIGHT, ...FINE]);
   if (out.masks) out.masks = out.masks.map((m, i) => layerAfter(m, i, tones));
   return out;
 }
 /** Lo que se pide al motor: solo lo que cambia la luz. Si una capa con luz elige tonos, también lo que decide cuáles son. */
 export function lightOf(edit) {
-  const out = only(edit, [...LIGHT, ...FINE, HAZE]), masks = edit.masks ?? [];
+  const out = only(edit, [...LIGHT, ...FINE]), masks = edit.masks ?? [];
   if (!masks.some(lit)) return JSON.stringify(out);
   if (masks.some((m) => lit(m) && m.range)) for (const k of SHADES) if (edit[k]) out[k] = edit[k];
   // Las que no cambian la luz dejan su sitio, para que las demás no se muevan.
