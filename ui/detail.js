@@ -143,24 +143,42 @@ function speck(x, y) {
   h ^= h >>> 16;
   return ((h & 0xffff) + (h >>> 16 & 0xffff)) / 65535 - 1;
 }
+/** Las dos capas del grano: coseno y seno de su giro, cuánto más finas son que la rejilla y dónde empiezan. Una sola, sin girar, dibujaba cuadros y cruces. */
+const LAYERS = [[0.8253356149, 0.5646424734, 0.8, 3000, 3000], [0.9393727128, -0.3428978075, 1.35, 7000, 9000]], EACH = 0.485;
+/** El grano de una parte del encuadre, de −1 a 1. Solo depende de dónde cae, así que se guarda el último: mover otro control no lo rehace. */
+let last = {};
+function grainOf(win, k) {
+  const key = [win.x, win.y, win.w, win.h, k].join();
+  if (last.key === key) return last.out;
+  const out = new Float32Array(win.w * win.h);
+  for (let y = 0, n = 0; y < win.h; y++) for (let x = 0; x < win.w; x++, n++) {
+    const u = (x + win.x + 0.5) * k, v = (y + win.y + 0.5) * k;
+    let sum = 0;
+    for (const [cos, sin, fine, left, top] of LAYERS) {
+      const p = (u * cos - v * sin) * fine + left, q = (u * sin + v * cos) * fine + top, i = Math.floor(p), j = Math.floor(q), a = p - i, b = q - j, c = 1 - a, d = 1 - b;
+      // Entre cuatro puntos, la mezcla sale más floja en el centro que en las esquinas: se iguala.
+      sum += ((speck(i, j) * c + speck(i + 1, j) * a) * d + (speck(i, j + 1) * c + speck(i + 1, j + 1) * a) * b) / Math.sqrt((a * a + c * c) * (b * b + d * d));
+    }
+    out[n] = sum * EACH;
+  }
+  last = { key, out };
+  return out;
+}
 const RINGS = 2048;
 /** Viñeta y grano, lo último de todo. `win` es la parte que se calcula y `area`, el encuadre final, ambos en píxeles del marco. */
 export function applyEffects(data, channels, win, area, long, e) {
-  const px = new Uint8Array(data.buffer, data.byteOffset, data.length), V = (e.vignette ?? 0) / 100, G = (e.grain ?? 0) / 100 * 34, k = GRAINS / long;
+  const px = new Uint8Array(data.buffer, data.byteOffset, data.length), V = (e.vignette ?? 0) / 100, G = (e.grain ?? 0) / 100 * 34, grain = G ? grainOf(win, GRAINS / long) : null;
   // De cuánto se aleja del centro (al cuadrado, de 0 a 1) a por cuánto se multiplica y cuánto se suma.
   const ring = Float32Array.from({ length: RINGS + 2 }, (_, i) => smooth((Math.sqrt(i / RINGS) - 0.3) / 0.7) * V * (V < 0 ? 0.8 : 0.7));
   const add = V > 0 ? 255 : 0, sign = V > 0 ? -1 : 1, flat = Float32Array.from({ length: 256 }, (_, l) => G * (0.35 + 2.6 * (l / 255) * (1 - l / 255)));
   const across = Float32Array.from({ length: win.w }, (_, x) => ((x + win.x + 0.5 - area.x) / area.w * 2 - 1) ** 2 / 2 * RINGS);
-  for (let y = 0, i = 0; y < win.h; y++) {
-    const down = ((y + win.y + 0.5 - area.y) / area.h * 2 - 1) ** 2 / 2 * RINGS, v = (y + win.y + 0.5) * k, j = Math.floor(v), b = v - j;
-    let col = -1, n0 = 0, n1 = 0;
-    for (let x = 0; x < win.w; x++, i += channels) {
+  for (let y = 0, i = 0, n = 0; y < win.h; y++) {
+    const down = ((y + win.y + 0.5 - area.y) / area.h * 2 - 1) ** 2 / 2 * RINGS;
+    for (let x = 0; x < win.w; x++, n++, i += channels) {
       let r = px[i], g = px[i + 1], z = px[i + 2];
       if (V) { const t = ring[Math.min(RINGS, across[x] + down + 0.5 | 0)], m = 1 + sign * t, p = add * t; r = r * m + p; g = g * m + p; z = z * m + p; }
       if (G) {
-        const u = (x + win.x + 0.5) * k, c = u | 0, a = u - c;
-        if (c !== col) { if (c === col + 1 && col >= 0) n0 = n1; else n0 = speck(c, j) * (1 - b) + speck(c, j + 1) * b; col = c; n1 = speck(c + 1, j) * (1 - b) + speck(c + 1, j + 1) * b; }
-        const d = (n0 + (n1 - n0) * a) * flat[0.2126 * r + 0.7152 * g + 0.0722 * z + 0.5 | 0];
+        const d = grain[n] * flat[0.2126 * r + 0.7152 * g + 0.0722 * z + 0.5 | 0];
         r += d; g += d; z += d;
       }
       r += 0.5; g += 0.5; z += 0.5;
