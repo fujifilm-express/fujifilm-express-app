@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyDetail, applyEffects, blurred, rowsOf, softened } from '../detail.js';
 import { applyTone } from '../develop.js';
 import { applyFocus } from '../focus.js';
-import { applyMasks, focusLayers, warp } from '../masks.js';
+import { applyMasks, focusLayers, warp, weigh } from '../masks.js';
 import { setupPaint } from '../retouch-paint.js';
 import { keepMasks, packMasks, setupStrips, split } from '../retouch-strips.js';
 
@@ -27,7 +27,7 @@ function direct(edit, place, maps, tint) {
 async function worker() {
   const source = (await import('node:fs')).readFileSync(new URL('../retouch-worker.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace('onmessage =', 'const onmessage =');
   const w = { postMessage: (m) => { const copy = structuredClone(m); queueMicrotask(() => w.on({ data: copy })); }, terminate() { w.dead = true; } };
-  w.on = new Function('shareRoom', 'softened', 'rowsOf', 'warp', 'keepMasks', 'setupPaint', 'postMessage', `${source}; return onmessage;`)(() => {}, softened, rowsOf, warp, keepMasks, setupPaint, (m) => { if (!w.mute) queueMicrotask(() => w.onmessage({ data: structuredClone(m) })); });
+  w.on = new Function('shareRoom', 'softened', 'rowsOf', 'warp', 'weigh', 'keepMasks', 'setupPaint', 'postMessage', `${source}; return onmessage;`)(() => {}, softened, rowsOf, warp, weigh, keepMasks, setupPaint, (m) => { if (!w.mute) queueMicrotask(() => w.onmessage({ data: structuredClone(m) })); });
   return w;
 }
 async function team(count) {
@@ -73,6 +73,11 @@ test('por franjas sale exactamente lo mismo que de una vez', async () => {
   edit.masks[1].range = 'darks'; await check('otros tonos', 1);
   edit.clarity = 40; edit.sharpen = 60; await check('detalle', null); delete edit.clarity; await check('otro detalle', 0);
   edit.masks[1].tone.blur = 90; edit.masks[2].tone.clarity = 60; edit.mist = 40; await check('desenfoque por capas', 1); edit.masks[1].tone.blur = 50; await check('menos desenfoque', 1); edit.masks[1].tone.mix = { green: [30, 20, 10] }; await check('color en una capa', 1); edit.mix = { blue: [20, 40, -80], orange: [0, -30, 60] }; await check('color en toda la foto', null);
+  edit.masks[0].tone.blur = 100; await check('cielo desenfocado', 0); edit.masks[0].strokes[0].p.push(0.7, 0.2); await check('se corrige su borde', 0); edit.masks[0].invert = true; await check('lo demás desenfocado', 0);
+  const place = [size, degrees, frame, win], go = (rough) => strips.draw({ key: `${turn} ${degrees} ${frame.kx}`, pixels: () => pixels(win.w, win.h), edit, masks: edit.masks, at: 0, area: win, place, tint, maps, rough });
+  edit.masks[0].strokes[0].p.push(0.3, 0.8); await go(true); assert.ok(strips.behind, 'mientras se pinta, el desenfoque espera');
+  assert.deepEqual(await go(false), direct(edit, place, maps, tint)); assert.ok(!strips.behind);
+  edit.masks.reverse(); await check('en otro orden', 2); edit.masks.reverse(); await check('y de vuelta', 0);
   edit.masks = structuredClone(edit.masks); edit.masks[2].strokes.pop(); await check('al deshacer', 2);
   delete edit.sharpen; degrees = 3; await check('girada', 2);
   for (const d of [0, 2, -7, 90]) { degrees = d; turn++; frame = { ...size, kx: 0.002, ky: 0.001 }; await check('foto nueva ya girada', null); degrees += 4; await check('la misma, girando', null); }

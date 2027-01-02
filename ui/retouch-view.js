@@ -333,7 +333,7 @@ function draw(full) {
     return ctx;
   };
   const job = {
-    key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps: allMaps(),
+    key, edit: e, area, masks: list, at: at < 0 ? null : at, place: [size, degrees, own, crop], tint, maps: allMaps(), rough: live && full !== true,
     haze: () => hazeIn(photo, healed),
     bent: (next.bent || degrees % 90 !== 0) && { key: healed, pixels: () => pixelsOf(photo, healed) },
     pixels() {
@@ -373,7 +373,7 @@ function draw(full) {
   if (placed === key && base) place();
   const mine = turn;
   flying = true;
-  strips.draw(job).then((data) => { if (mine !== turn || !copies.length) return; finish(data); if (drop && !again) idle = setTimeout(() => draw(true), 130); }, () => { again = true; }).finally(() => { flying = false; if (again) { again = false; refresh(); } });
+  strips.draw(job).then((data) => { if (mine !== turn || !copies.length) return; finish(data); if ((drop || strips.behind) && !again) idle = setTimeout(() => draw(true), strips.behind ? 400 : 130); }, () => { again = true; }).finally(() => { flying = false; if (again) { again = false; refresh(); } });
 }
 
 function setCropping(on) {

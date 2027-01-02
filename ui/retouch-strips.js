@@ -1,6 +1,6 @@
 // Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
 import { blursFor } from './detail.js';
-import { focusTones, margin, rowsUsed } from './masks.js';
+import { focusTones, margin, ownBlurs, rowsUsed, sharedTones } from './masks.js';
 import { cellOf } from './tone-soft.js';
 
 /** Franjas de `h` filas, casi iguales, que empiezan en un múltiplo de `cell`. Cada una se calcula desde `from` hasta `to`, con `more` filas de más. */
@@ -66,7 +66,7 @@ const LIMIT = 8000; // ms sin respuesta para darlos por perdidos
 const start = () => new Worker(new URL('./retouch-worker.js', import.meta.url), { type: 'module' });
 /** `live` dice si se puede contar con ellos. Hasta que respondan, o si fallan, la foto se calcula como siempre. */
 export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 4) - 1)), make = start } = {}) {
-  let team = [], live = false, next = 0, photo = {}, shown = '', source = {};
+  let team = [], live = false, next = 0, photo = {}, shown = '', source = {}, behind = false;
   const pack = packMasks();
   const waiting = new Map();
   const fail = () => { live = false; for (const w of waiting.values()) { clearTimeout(w.timer); w.no(new Error('retouch-worker')); } waiting.clear(); for (const w of team) w.terminate(); team = []; };
@@ -90,8 +90,11 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
   const join = (rows, parts, w) => { const all = new Uint8ClampedArray(rows.reduce((n, r) => n + r.h, 0) * w * 4); rows.forEach((r, i) => all.set(parts[i].subarray((r.y - r.from) * w * 4, (r.y - r.from + r.h) * w * 4), r.y * w * 4)); return all; };
   return {
     get live() { return live; },
-    /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar. */
-    async draw({ key, pixels, bent, haze, edit, masks, place, maps = {}, tint, ...job }) {
+    /** La última vez, el desenfoque de alguna capa salió con su forma anterior: falta dibujarla otra vez en reposo. */
+    get behind() { return behind; },
+    /** Lo mismo que `draw` de `setupPaint`, pero lo devuelve cuando esté. De una en una. Si la foto está girada o con la perspectiva corregida, en vez de `pixels` vale `bent`: la foto sin encuadrar.
+     *  Con `rough`, mientras algo se mueve, una capa que cambia de forma conserva su desenfoque: rehacerlo a cada paso frenaba el pincel. */
+    async draw({ key, pixels, bent, haze, edit, masks, place, maps = {}, tint, rough = false, ...job }) {
       const [base, degrees, frame, win] = place, long = Math.max(base.w, base.h), more = margin(edit, masks, long), rows = split(win.h, team.length, cellOf(long), more), mark = `${key} ${more}`;
       const each = (what) => Promise.all(rows.map((r, i) => ask(team[i], what({ ...win, y: win.y + r.from, h: r.to - r.from }, r)))), slice = (data, r, k) => data.slice(r.from * win.w * k, r.to * win.w * k);
       const give = (what, data, k) => rows.forEach((r, i) => { const own = slice(data, r, k); team[i].postMessage({ what, data: own }, [own.buffer]); });
@@ -100,20 +103,29 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
         // Lo que gira cada uno se lo queda; `whole` solo hace falta para el detalle.
         const data = bent ? null : pixels();
         if (data) give('strip', data, 4); else await each((part) => ({ what: 'warp', at: [base, degrees, frame, part] }));
-        photo = { key: mark, whole: async () => data ?? join(rows, await each(() => ({ what: 'give' })), win.w), blurs: new Set() };
+        photo = { key: mark, whole: async () => data ?? join(rows, await each(() => ({ what: 'give' })), win.w), blurs: new Set(), own: new Map() };
       }
       // Cada desenfoque se hace una vez por foto, en pequeño, y luego cada franja amplía su parte.
       const tones = [edit, ...focusTones(edit, masks)];
       if (haze && !photo.haze && tones.some((t) => t.dehaze)) { photo.haze = true; const found = haze(); for (const w of team) w.postMessage({ what: 'haze', haze: found }); }
-      const need = [...new Set(tones.flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
+      const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
+      shown = seen;
+      for (const w of team) w.postMessage({ what: 'masks', masks: list, ...(fresh && { maps: { ...maps } }) });
+      const need = [...new Set([edit, ...sharedTones(edit, masks, maps)].flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
+      let late = false;
+      // Los de una capa que no se mezcla con lo de fuera cambian con su forma.
+      const own = ownBlurs(place, masks, maps).flatMap(({ name, key, tone }) => blursFor(tone, long).map((kind) => ({ name, key, kind, at: `${kind}@${name}` }))).filter((o) => photo.own.get(o.at) !== o.key && !(rough && photo.own.has(o.at) && (late = true)));
+      behind = late;
+      if (own.length) {
+        const now = photo, from = await now.whole(), done = await Promise.all(own.map(({ name, kind }, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long, mask: name, at: place })));
+        own.forEach((o, i) => { rows.forEach((r, n) => team[n].postMessage({ what: o.at, soft: done[i], w: win.w, from: r.from, to: r.to, own: true })); now.own.set(o.at, o.key); });
+      }
       if (need.length) {
         const own = photo, from = await own.whole(), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long })));
         need.forEach((kind, i) => { rows.forEach((r, n) => team[n].postMessage({ what: kind, soft: done[i], w: win.w, from: r.from, to: r.to })); own.blurs.add(kind); });
       }
-      const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
-      shown = seen;
       // Las filas de más solo se acaban si alguna capa las va a mirar.
-      const parts = await each((part, r) => ({ what: 'draw', masks: list, tint: tint ? masks.indexOf(tint) : -1, ...(fresh && { maps: { ...maps } }), job: { ...job, only: masks.length ? undefined : [r.y - r.from, r.h], edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
+      const parts = await each((part, r) => ({ what: 'draw', tint: tint ? masks.indexOf(tint) : -1, job: { ...job, only: masks.length ? undefined : [r.y - r.from, r.h], edit: { ...edit, masks: undefined }, place: [base, degrees, frame, part] } }));
       return join(rows, parts, win.w);
     },
     clear() { photo = {}; source = {}; for (const w of team) w.postMessage({ what: 'clear' }); },

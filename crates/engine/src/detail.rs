@@ -142,6 +142,23 @@ pub(crate) fn blurred(img: &Rgb, sigma: f64) -> Vec<u8> {
     }
     out
 }
+/// Lo que cuenta un punto de fuera de la capa: casi nada, pero donde todo es de fuera queda el desenfoque de siempre.
+const OUTSIDE: f32 = 0.002;
+/// Un desenfoque en color que solo mezcla lo que es de la capa, según sus pesos: el fondo no coge el color de la persona que tiene delante.
+pub(crate) fn blurred_inside(img: &Rgb, sigma: f64, own: &[f32]) -> Vec<u8> {
+    let own: Vec<f32> = own.iter().map(|k| k * k + OUTSIDE).collect();
+    let total = blur(&own, img.w, img.h, sigma);
+    let mut out = vec![0; img.px.len()];
+    for c in 0..3 {
+        let one = img.px.iter().skip(c).step_by(3).zip(&own);
+        let one: Vec<f32> = one.map(|(v, k)| f32::from(*v) * k).collect();
+        let soft = blur(&one, img.w, img.h, sigma);
+        for ((p, v), t) in out.iter_mut().skip(c).step_by(3).zip(soft).zip(&total) {
+            *p = (v / t + 0.5) as u8;
+        }
+    }
+    out
+}
 /// Claridad, nitidez y ruido de un ajuste.
 pub(crate) struct Edge {
     s: f32,
