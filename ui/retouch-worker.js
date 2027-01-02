@@ -23,6 +23,6 @@ const DO = {
   },
 };
 onmessage = ({ data: m }) => {
-  const data = m.what in DO ? DO[m.what](m) : void (kept[m.what] = rowsOf(m.soft, m.w, m.from, m.to)); // lo demás son desenfoques ya hechos
+  const data = m.what in DO ? DO[m.what](m) : void (kept[m.what] = rowsOf(m.soft, m.w, m.from, m.to, photo)); // lo demás son desenfoques ya hechos
   if (m.id) postMessage({ id: m.id, data }, data ? (Array.isArray(data) ? data.map((s) => s.out.buffer) : [data.buffer]) : []);
 };

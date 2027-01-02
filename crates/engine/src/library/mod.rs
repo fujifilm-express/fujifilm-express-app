@@ -39,12 +39,19 @@ fn photo_id(stem: &str) -> String {
 }
 /// Al cambiar cómo se revela el RAW, `RAW_LOOK` sube y las vistas que salían de él se rehacen.
 const RAW_LOOK: u8 = 6;
+/// Lo mismo con la claridad, que se aplica también al JPEG.
+const CLARITY_LOOK: &str = "2";
 fn edit_tag(e: Option<&str>) -> String {
     e.map_or(String::new(), |e| {
-        if e.contains("\"raw\":true") {
-            format!("-e{}", sha(&format!("{RAW_LOOK}{e}"), 10))
+        let clarity = if e.contains("\"clarity\"") {
+            CLARITY_LOOK
         } else {
-            format!("-e{}", sha(e, 10))
+            ""
+        };
+        if e.contains("\"raw\":true") {
+            format!("-e{}", sha(&format!("{clarity}{RAW_LOOK}{e}"), 10))
+        } else {
+            format!("-e{}", sha(&format!("{clarity}{e}"), 10))
         }
     })
 }
