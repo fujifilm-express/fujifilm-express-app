@@ -24,6 +24,12 @@ const MOST: f32 = 8.;
 /// trae su luz (`mend.rs`) y se respeta hasta donde es de fiar.
 pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>, mended: bool) {
     let singles = mended.then(|| singles(img, white, clip, mask));
+    // Qué colores se quemaron en cada punto.
+    let cut: Vec<u8> = img
+        .data
+        .par_iter()
+        .map(|p| (0..3).fold(0, |m, c| m | u8::from(p[c] >= clip) << c))
+        .collect();
     if mended {
         let data = img.data.par_iter_mut();
         data.for_each(|p| *p = p.map(|v| v.min(1.)));
@@ -36,11 +42,70 @@ pub fn rebuild(img: &mut Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>, mend
     if lost.par_iter().any(|l| *l == ALL) {
         fill(img, white, clip, &lost);
     }
-    for (i, own, sure) in singles.into_iter().flatten() {
-        let p = &mut img.data[i];
+    let Some(singles) = singles else {
+        return;
+    };
+    for (i, own, sure) in &singles {
+        let p = &mut img.data[*i];
         (0..3).for_each(|c| p[c] += (own[c] - p[c]) * sure);
     }
+    carry(img, white, clip, &cut, &singles);
 }
+/// Lleva hacia dentro el color del borde en lo blanco que se quema en dos colores o en los tres: un plato
+/// no toma el de la pared. Solo donde ese borde es de fiar; en un atardecer o en una luz de color, no.
+fn carry(img: &mut Rgb32f, white: Px, clip: f32, cut: &[u8], singles: &[(usize, Px, f32)]) {
+    let w = img.width;
+    let (gw, gh) = (w.div_ceil(CELL), img.height.div_ceil(CELL));
+    let mut tint = vec![[0f32; 4]; gw * gh];
+    let mut good = vec![[0f32; 4]; gw * gh];
+    let cell = |i: usize| i / w / CELL * gw + i % w / CELL;
+    for (i, _, sure) in singles {
+        let p: Px = std::array::from_fn(|c| img.data[*i][c] * white[c]);
+        let sum = (p[0] + p[1] + p[2]).max(1e-6);
+        let to = &mut tint[cell(*i)];
+        (0..3).for_each(|c| to[c] += p[c] / sum * 3. * sure);
+        to[3] += sure;
+        good[cell(*i)][0] += sure;
+    }
+    for (i, n) in cut.iter().enumerate() {
+        if n.count_ones() == 1 {
+            good[cell(i)][3] += 1.;
+        }
+    }
+    let tint = spread(tint, gw, gh);
+    let good = spread_from(good, gw, gh, [0.; 3]);
+    img.data.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        for (x, p) in row.iter_mut().enumerate() {
+            let burnt = cut[y * w + x];
+            if burnt.count_ones() < 2 {
+                continue;
+            }
+            let at = Spot::new(x, y, gw, gh);
+            let part = smooth((at.mix(|i| good[i][0]) as f64 - GOOD.0) / (GOOD.1 - GOOD.0)) as f32;
+            if part <= 0. {
+                continue;
+            }
+            let own: Px = std::array::from_fn(|c| at.mix(|i| tint[i][c]));
+            let known: Px = std::array::from_fn(|c| p[c] * white[c]);
+            // Lo medido manda; lo demás llega al menos a su tope.
+            let least = (0..3).fold(0f32, |m, c| {
+                let burnt = burnt >> c & 1 == 1;
+                let v = if burnt { clip * white[c] } else { known[c] };
+                m.max(v / own[c].max(0.05))
+            });
+            let light = if burnt.count_ones() == 2 {
+                least
+            } else {
+                least.max((known[0] + known[1] + known[2]) / 3.)
+            };
+            for c in 0..3 {
+                p[c] += (light * own[c] / white[c] - p[c]) * part;
+            }
+        }
+    });
+}
+/// Qué parte de lo quemado en un color tiene que ser de fiar para usar su tono: desde cuánto y del todo.
+const GOOD: (f64, f64) = (0.3, 0.6);
 /// Los puntos quemados en un solo color, con lo que traen y cuánto es de fiar.
 fn singles(img: &Rgb32f, white: Px, clip: f32, mask: Option<&[u8]>) -> Vec<(usize, Px, f32)> {
     let mask = mask.filter(|m| m.len() == img.data.len());
@@ -191,8 +256,11 @@ impl Spot {
 /// Lleva el tono de las casillas que lo tienen a las que no: cada una lo toma de una copia más
 /// pequeña, que reúne lo que hay alrededor. Sin nada cerca, queda en blanco.
 fn spread(cells: Vec<[f32; 4]>, w: usize, h: usize) -> Vec<Px> {
+    spread_from(cells, w, h, [1.; 3])
+}
+fn spread_from(cells: Vec<[f32; 4]>, w: usize, h: usize, none: Px) -> Vec<Px> {
     let wide = if w * h == 1 {
-        vec![[1.; 3]]
+        vec![none]
     } else {
         let (hw, hh) = (w.div_ceil(2), h.div_ceil(2));
         let mut half = vec![[0f32; 4]; hw * hh];
@@ -200,7 +268,7 @@ fn spread(cells: Vec<[f32; 4]>, w: usize, h: usize) -> Vec<Px> {
             let to = &mut half[i / w / 2 * hw + i % w / 2];
             (0..4).for_each(|k| to[k] += c[k]);
         }
-        spread(half, hw, hh)
+        spread_from(half, hw, hh, none)
     };
     let hw = w.div_ceil(2);
     let out = cells.iter().enumerate().map(|(i, c)| {
@@ -309,6 +377,40 @@ mod tests {
             let (high, low) = (p[0].max(p[2]), p[1]);
             assert!(high <= low * 1.1, "{p:?}");
         }
+    }
+    /// Un plato de un color delante de una pared naranja, desde el sensor hasta el final. Devuelve el centro.
+    fn plate(color: Px) -> Px {
+        let scene = |x: usize, y: usize| -> Px {
+            let (dx, dy) = (x as f32 - 120., y as f32 - 120.);
+            let r = (dx * dx + dy * dy).sqrt();
+            // Su borde está en sombra y el centro, al sol.
+            let light = 0.3 + 2.2 * (-(r / 45.).powi(2)).exp();
+            if r < 70. {
+                color.map(|v| v * light)
+            } else {
+                [1.7, 0.85, 0.4]
+            }
+        };
+        let mut raw = crate::xtrans::tests::sensor(SIDE, SIDE, scene);
+        // Los mismos blancos con los que mide ese sensor.
+        let white = [1.9, 1., 1.6];
+        raw.data.iter_mut().for_each(|v| *v = v.min(1.));
+        let mended = mend::mend(&mut raw, white, 0.98);
+        let (mut img, _) = crate::xtrans::rebuild(&raw, white, 0.98).unwrap();
+        rebuild(&mut img, white, 0.98, None, mended);
+        let p = img.data[120 * SIDE + 120];
+        std::array::from_fn(|c| p[c] * white[c])
+    }
+    #[test]
+    fn a_white_plate_does_not_take_the_colour_of_the_wall() {
+        let p = plate([1.; 3]);
+        let (high, low) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+        assert!(low > 1.8 && high < low * 1.1, "{p:?}");
+    }
+    #[test]
+    fn an_orange_light_stays_orange() {
+        let p = plate([1., 0.5, 0.25]);
+        assert!(p[0] > p[1] * 1.1 && p[1] > p[2] * 1.1, "{p:?}");
     }
     #[test]
     fn what_was_measured_does_not_change() {

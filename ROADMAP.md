@@ -45,7 +45,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 39 | **Sin bordes de color en RAW** | Los filos naranjas y azules que deja la lente se quitan en el sensor, con lo que la cámara apunta en cada foto (comprobado en la X-T4) |
 | 40 | **Retocar en RAW, más suelto** | El pincel, las fotos enderezadas y la claridad de las capas siguen mejor a la mano |
 | 41 | **Quitar bruma** | Devuelve el contraste y el color a lo que se pierde a lo lejos, sin apagar lo cercano. En toda la foto o en una capa; en RAW, sobre el sensor |
-| 42 | **Luces quemadas más fieles** | En RAW, lo que se quema en un solo color (nubes, platos, una camisa) recupera el suyo antes de reconstruir la foto; Claridad ya no deja halos en los bordes |
+| 42 | **Luces quemadas más fieles** | En RAW, lo que se quema en un solo color (nubes, platos, una camisa) recupera el suyo antes de reconstruir la foto; lo blanco quemado del todo sigue el color de su borde, no el de la pared de al lado; Claridad ya no deja halos en los bordes |
 
 ## Linux y Mac, más adelante
 
