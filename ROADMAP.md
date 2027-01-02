@@ -59,6 +59,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 53 | **«Por color» sin quemar** | Aclarar o saturar los naranjas de un atardecer ya no lo deja en blanco y amarillo |
 | 54 | **Nivelar sola** | Un botón busca el horizonte o una pared y endereza la foto; si no ve una línea clara, lo dice |
 | 55 | **Ampliar donde se enfocó** | Con `Z`, la foto se amplía en el punto que enfocó la cámara; al comparar, cada una en el suyo. También en Retocar |
+| 56 | **«Auto» con sol y sombra** | En una foto con mucho contraste levanta las sombras en vez de aclararla entera: la pared al sol ya no se quema |
 
 ## Linux y Mac, más adelante
 
