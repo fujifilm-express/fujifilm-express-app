@@ -87,7 +87,7 @@
 #r-adjust summary #r-auto{width:auto;padding:0 var(--s2);border-color:var(--line);font-size:var(--f2)}
 #r-frame .row button,#r-spots .row button{flex:1}#r-ratios{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s1);margin-bottom:var(--s3)}#r-ratios button{padding:0;font-size:var(--f2)}#r-crop-drop{width:var(--small);min-height:var(--small);padding:0;background:none;border-color:transparent;color:var(--dim)}#r-crop-done{width:100%;margin-top:var(--s3)}
 #r-line{position:absolute;z-index:3;height:2px;margin-top:-1px;transform-origin:0 50%;background:var(--ink);box-shadow:var(--halo);pointer-events:none}
-#r-end{padding:10px var(--s4);border-top:1px solid var(--line);flex:none}#r-end button{width:100%}#r-end>*+*{margin-top:var(--s2)}#r-end .row{flex-wrap:nowrap}
+#r-end{padding:10px var(--s4);border-top:1px solid var(--line);flex:none}#r-end>button{width:100%}#r-end .row button:not(.icon){flex:1}#r-end>*+*{margin-top:var(--s2)}#r-end .row{flex-wrap:nowrap}
 
 #r-temperature{--rail:linear-gradient(90deg,#3f7fd0,#5a5a5a,#d99a35)!important}
 #r-tint{--rail:linear-gradient(90deg,#46a052,#5a5a5a,#b84fa6)!important}
@@ -130,3 +130,7 @@
 #r-tones i{position:absolute;bottom:-8px;width:18px;height:18px;margin-left:-9px;cursor:ew-resize}#r-tones i.top{top:-9px;bottom:auto;z-index:1}
 #r-tones i::after{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--dim)}#r-tones i.top::after{inset:4px;background:var(--text)}#r-tones i:hover::after{background:var(--accent)}
 #r-tone-row{display:flex;align-items:center;gap:var(--s1)}#r-tone-row output{margin-left:auto}#r-tone-row button{width:var(--small);min-height:var(--small);padding:0;background:none;border-color:transparent;color:var(--dim)}#r-tone-row button[aria-pressed=true]{color:var(--accent)}#r-tone-picks{margin-bottom:var(--s3)}#r-layer-tools{display:flex}#r-layer-tools[hidden]{display:none}
+/* Buscar un ajuste: la lista entera al abrirlo y lo encontrado, señalado un momento. */
+#menu-find{width:300px}#r-find-text{width:100%}#r-found{max-height:min(420px,60vh);margin-top:var(--s1);overflow:auto}#r-found .none{padding:var(--s2)}
+#r-found button{display:flex;justify-content:space-between;gap:var(--s2);width:100%;background:none;border-color:transparent;font-weight:400}#r-found :is([aria-selected=true],button:hover){background:var(--raised)}#r-found .dim{font-size:var(--f2)}
+.found{animation:found 1.2s ease-out}@keyframes found{from{background:var(--accent)}to{background:transparent}}

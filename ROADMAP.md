@@ -63,6 +63,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 57 | **Abrir y exportar antes** | Aprender el color de la cámara y guardar el JPEG se reparten entre todos los núcleos, con la misma imagen |
 | 58 | **Cuando algo falla** | Una foto dañada ya no para la tanda al exportar, y los fallos del disco (sin permiso, lleno, desconectado) se cuentan en claro |
 | 59 | **Copiar y pegar a mano** | Copiar y pegar el retoque con su botón o con Ctrl C y Ctrl V en la Biblioteca, en la foto en grande y al retocar; menú con el botón derecho, y cada sección cerrada dice qué ajustes lleva |
+| 60 | **Buscar un ajuste** | Al retocar, «Buscar ajuste…» o Ctrl F lleva a cualquier ajuste o herramienta por su nombre o por uno parecido: «niebla» encuentra Quitar bruma |
 
 ## Linux y Mac, más adelante
 

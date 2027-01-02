@@ -9,6 +9,7 @@ import { setupHeal } from './heal-view.js';
 import { setupSpread } from './spread-view.js';
 import { drawHistogram, lost, markLost } from './histogram.js';
 import { setupDropper } from './dropper.js';
+import { setupFindTool } from './find-tool.js';
 import { iconButton } from './icons.js';
 import { afterRaw, setupRaw } from './raw-view.js';
 import { setupMix } from './mix-view.js';
@@ -192,6 +193,7 @@ function step(from, to) {
 }
 $('r-undo').onclick = () => step(past, next);
 $('r-redo').onclick = () => step(next, past);
+const finder = setupFindTool({ whole: () => { masks.select(null); sync(); } });
 // En el documento: tras un clic en la foto, el teclado ya no está en la ventana de retoque.
 document.addEventListener('keyup', (e) => { if ($('retouch').open && e.key === ' ' && zoom.hold(false)) e.preventDefault(); });
 document.addEventListener('keydown', (e) => {
@@ -215,6 +217,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !dropper.now() && second.rest()) { e.preventDefault(); return; }
   if (e.key === 'Escape' && dropper.now()) { e.preventDefault(); dropper.pick(false); return; }
   if (ctrl && !e.shiftKey && !e.altKey && /^[cv]$/i.test(e.key) && !e.target.matches('input:not([type=range]),select,textarea') && getSelection().isCollapsed) { e.preventDefault(); if (e.key.toLowerCase() === 'c') copyLook(); else pasteLook(); return; }
+  if (ctrl && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); finder.open(); return; }
   if (ctrl && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (!ctrl || !/^[zy]$/i.test(e.key)) return;
   e.preventDefault(); e.stopPropagation();
