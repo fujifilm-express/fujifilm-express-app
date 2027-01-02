@@ -20,6 +20,8 @@ import { setupRetouchZoom } from './retouch-zoom.js';
 import { fill, setupTyping } from './sliders.js';
 import { around as toneSpan } from './tone-range.js';
 import { hazeOf } from './haze.js';
+import { SIDE } from './level.js';
+import { lumaOf } from './detail.js';
 import { ONCE, SLIDERS, applyTone, cleanEdit, cropPixels, portable, restyle, flipped, frameSize, geometryOnly, inLayer, turned, snapshot } from './develop.js';
 const SIDES = [2400, 1500, 1000, 700, 450], WHOLE = 1500; // lados largos de las copias: ampliada, entera y mientras se arrastra
 const paint = setupPaint(), pace = setupPace(), strips = setupStrips(), film = make('canvas');
@@ -59,7 +61,11 @@ const zoom = setupRetouchZoom({ stage: $('r-stage'), box: $('r-fit'), button: $(
 const versus = setupBeforeAfter({ box: $('r-fit'), button: $('r-before'), free: () => !cropping && !before && copies.length > 0, whole: (on) => { before = on; refresh(); }, refresh: () => refresh() });
 const framing = setupCrop({
   edit: () => edit, frame: () => copies[0] && frameSize(copies[0].width, copies[0].height, edit), active: () => !!cropping && !$('r-crop').hidden, // sin el marco a la vista, aún no
-  done: () => setCropping(false), refresh: () => refresh(), sync: () => sync(), settle: () => settle(),
+  look() {
+    const from = copies[whole], k = Math.min(1, SIDE / Math.max(from.width, from.height)), [c] = copiesOf(from, [[Math.round(from.width * k), Math.round(from.height * k)]]), size = { w: c.width, h: c.height }, own = frameSize(size.w, size.h, edit);
+    return { luma: lumaOf(warp(c.getContext('2d').getImageData(0, 0, size.w, size.h).data, size, (edit.turns ?? 0) * 90 + (edit.angle ?? 0), own, cropPixels(own, null)), 4), w: own.w, h: own.h };
+  },
+  say: (t) => tell(t), done: () => setCropping(false), refresh: () => refresh(), sync: () => sync(), settle: () => settle(),
 });
 /** Pide al motor lo que cubre el cielo, el sujeto o un objeto. Se guarda mientras la foto siga abierta. */
 async function find(what) {

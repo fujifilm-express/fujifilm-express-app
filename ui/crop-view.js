@@ -4,6 +4,7 @@ import { $, button, follow, make } from './dom.js';
 import { iconButton } from './icons.js';
 import { tr } from './i18n.js';
 import { dragCrop, dragSide } from './develop.js';
+import { leaning } from './level.js';
 
 /** Proporciones, de pie. Tumbadas se leen al revés. */
 const KINDS = ['', 'original', '1:1', '4:5', '3:4', '2:3', '9:16'], CLOSE = 0.01, SHORT = 12;
@@ -29,8 +30,8 @@ export function kindOf(crop, frame, now = '') {
 /** Lo que se desvía una línea del eje más cercano, en grados. */
 export function tilt(dx, dy) { const t = Math.atan2(dy, dx) * 180 / Math.PI; return t - 90 * Math.round(t / 90); }
 
-/** `frame` da el tamaño de la foto encuadrada y `active`, si se está recortando con el marco a la vista. */
-export function setupCrop({ edit, frame, active, done, refresh, sync, settle }) {
+/** `frame` da el tamaño de la foto encuadrada; `look`, su luz en pequeño, sin recortar, y `active`, si se está recortando con el marco a la vista. */
+export function setupCrop({ edit, frame, look, say, active, done, refresh, sync, settle }) {
   let kind = '', wide = true, fresh = true, level = false;
   const ratio = () => ratioOf(kind, wide, frame()), stage = $('r-stage'), line = make('i', { id: 'r-line', hidden: true });
   stage.append(line);
@@ -46,6 +47,14 @@ export function setupCrop({ edit, frame, active, done, refresh, sync, settle }) 
   $('r-level').onclick = () => aim(!level);
   /** Pone el ángulo como lo haría su control. */
   const turnTo = (v) => { const input = $('r-angle'); input.value = clamp(v, Number(input.min), Number(input.max)); input.dispatchEvent(new Event('input')); };
+  $('r-level-auto').onclick = () => {
+    if (!active()) return;
+    aim(false);
+    const { luma, w, h } = look(), by = leaning(luma, w, h);
+    if (by === null) say(tr('No hay una línea clara por la que guiarse: trázala con «Nivelar».'));
+    else if (Math.abs(by) < 0.15) say(tr('La foto ya está recta'));
+    else { turnTo((edit().angle ?? 0) - by); settle(); }
+  };
 
   // Con el nivel en la mano se traza una línea, por encima del marco.
   stage.addEventListener('pointerdown', (down) => {
