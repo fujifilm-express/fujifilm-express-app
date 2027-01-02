@@ -90,13 +90,14 @@ export const blursFor = (e, long) => [...((e.sharpen || e.denoise) && long * FIN
 /** Lo que cuenta un punto de fuera de la capa: casi nada, pero donde todo es de fuera queda el desenfoque de siempre. */
 const OUTSIDE = 0.002;
 /** Un desenfoque aún sin llevar a su tamaño: de la luz de la foto o, los que van en color, de cada uno de sus tres colores. Con `own`, los
- *  pesos de una capa, solo mezcla lo que es de ella: el fondo no coge el color de la persona que tiene delante. */
-export function softened(px, kind, w, h, long, channels = 4, own = null) {
+ *  pesos de una capa, solo mezcla lo que es de ella: el fondo no coge el color de la persona que tiene delante.
+ *  `only`: cuáles de los tres colores hacer, si no es de una capa. */
+export function softened(px, kind, w, h, long, channels = 4, own = null, only = [0, 1, 2]) {
   const sigma = long * SIGMA[kind];
   if (kind === 'wide') return within(lumaOf(px, channels), w, h, sigma);
   if (!inColor(kind)) return [soften(lumaOf(px, channels), w, h, sigma)];
   const one = new Float32Array(w * h);
-  if (!own) return [0, 1, 2].map((c) => {
+  if (!own) return only.map((c) => {
     for (let n = 0, i = c; n < one.length; n++, i += channels) one[n] = px[i];
     return soften(one, w, h, sigma);
   });

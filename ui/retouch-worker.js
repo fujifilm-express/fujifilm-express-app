@@ -13,7 +13,7 @@ const DO = {
   warp: (m) => { take(warp(source, ...m.at, top)); },
   give: () => photo.slice(),
   strip: (m) => { take(m.data); },
-  blur: (m) => softened(m.from, m.kind, m.w, m.h, m.long, 4, m.at ? weigh(list[m.mask], ...m.at, maps) : null),
+  blur: (m) => softened(m.from, m.kind, m.w, m.h, m.long, 4, m.at ? weigh(list[m.mask], ...m.at, maps) : null, m.only),
   haze: (m) => { kept.haze = m.haze; },
   clear: () => { source = photo = null; kept = {}; paint.clear(); },
   masks(m) { if (m.maps) maps = m.maps; list = masks.read(m.masks); },

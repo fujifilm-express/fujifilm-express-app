@@ -368,8 +368,16 @@ export function focusLayers(edit, base, degrees, frame, crop, masks, maps = {}) 
 export const focusKey = (edit, place, masks, maps) => JSON.stringify([ALL.map((k) => edit[k]), masks.filter((m) => used(m, maps) && focused(m.tone)).map((m) => [maskKey(m, ...place, maps), FOCUS.map((k) => m.tone[k]), m.range, m.amount])]);
 /** Filas de más que necesita cada franja a cada lado para dar lo mismo que la foto entera: cada capa con tonos elegidos y cada ajuste por color miran a su alrededor; el ruido, solo al lado. */
 export const margin = (edit, masks, long) => masks.reduce((n, m) => n + (m.range ? 1 + focused(m.tone) : 0) + !!m.tone?.mix, +!!edit.mix) * REACH * cellOf(long) + ([edit, ...masks.map((m) => m.tone)].some((t) => t?.denoise) ? cellOf(long) : 0);
-/** Aplica la luz y el color de las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. */
-export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}) {
+/** Los píxeles con la luz y los colores de una capa, en una copia. Con `kept`, solo rehace lo que cambia. */
+function colored(px, tone, size, kept) {
+  if (!kept) return applyTone(px.slice(), 4, tone, size);
+  const { mix, ...light } = tone, mark = JSON.stringify(light);
+  if (kept.light !== mark) Object.assign(kept, { light: mark, lit: applyTone(px.slice(), 4, light), mix: {} });
+  return applyTone(kept.lit.slice(), 4, { mix }, size, kept.mix);
+}
+/** Aplica la luz y el color de las máscaras, en orden, sobre píxeles RGBA ya retocados. `tint` es la que hay que enseñar en rojo. En
+ *  `kept`, con su `key`, queda lo ya mirado de la primera para mover sus colores: vale mientras lleguen los mismos píxeles. */
+export function applyMasks(data, base, degrees, frame, crop, masks, tint = null, maps = {}, kept = null) {
   const px = bytes(data);
   for (const m of masks) {
     const tone = m.tone ?? {}, shown = m === tint;
@@ -377,7 +385,7 @@ export function applyMasks(data, base, degrees, frame, crop, masks, tint = null,
     const v = weigh(m, base, degrees, frame, crop, maps), [r, g, b] = toneTables(tone), sat = 1 + (tone.saturation ?? 0) / 100, vib = (tone.vibrance ?? 0) / 100, part = m.amount ?? 1, hue = hueTables(tone), now = new Float64Array(3);
     const range = m.range && softened(px, 4, crop.w, crop.h, Math.max(base.w, base.h), table(m.range));
     if (tone.mix) { // cada color va por su lado: se calcula la capa entera y luego se mezcla
-      const full = bytes(applyTone(px.slice(), 4, tone, { w: crop.w, h: crop.h, long: Math.max(base.w, base.h) }));
+      const full = bytes(colored(px, tone, { w: crop.w, h: crop.h, long: Math.max(base.w, base.h) }, m === masks[0] ? kept : null));
       for (let n = 0, i = 0; n < v.length; n++, i += 4) {
         let w = v[n] * part;
         if (w <= 0) continue;
