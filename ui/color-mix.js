@@ -1,5 +1,6 @@
 // Ajuste por color: tono, saturación y luz de cada familia. crates/engine/src/mix.rs hace las mismas cuentas al exportar.
 import { clamp } from './num.js';
+import { gain, vivid } from './develop.js';
 import { tr } from './i18n.js';
 import { between, cellOf, mean } from './tone-soft.js';
 /** Cada color, dónde está su centro en la rueda (de 0 a 6) y cómo se enseña. */
@@ -50,7 +51,7 @@ export function familyOf([r, g, b]) {
 /** Dónde cae un color en la rueda, en sextos, y cuánto le toca del ajuste: los grises, nada, y los colores apagados, poco. */
 const hueOf = (r, g, b, mx, c) => { const h = mx === r ? (g - b) / c : mx === g ? (b - r) / c + 2 : (r - g) / c + 4; return h < 0 ? h + 6 : h; };
 const shareOf = (mx, c) => Math.min(1, 4 * c / mx) * Math.min(1, c / 16);
-/** Gira (`T`), satura (`S`) y aclara (`G`) un punto, en el mismo búfer. */
+/** Gira (`T`), satura (`S`) y aclara (`G`) un punto, en el mismo búfer. Lo que ya es muy vivo o muy claro cambia menos: así no se quema ni cambia de tono. */
 function put(px, i, T, S, G) {
   let r = px[i], g = px[i + 1], b = px[i + 2];
   const mx = r > g ? (r > b ? r : b) : g > b ? g : b, mn = r < g ? (r < b ? r : b) : g < b ? g : b, c = mx - mn, L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -62,7 +63,9 @@ function put(px, i, T, S, G) {
     const d = L - (0.2126 * r + 0.7152 * g + 0.0722 * b); // girar el tono no debe cambiar la luz
     r += d; g += d; b += d;
   }
-  const s = 1 + S, m = 1 + G;
+  const s = S > 0 ? vivid(1 + S, r, g, b, L) : 1 + S;
+  let m = 1 + G;
+  if (G > 0) { const top = L + (Math.max(r, g, b) - L) * s; m = top >= 255 ? 1 : 255 * gain(top / 255, m) / top; }
   r = (L + (r - L) * s) * m + 0.5; g = (L + (g - L) * s) * m + 0.5; b = (L + (b - L) * s) * m + 0.5;
   px[i] = r < 0 ? 0 : r > 255 ? 255 : r | 0; px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0; px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
 }

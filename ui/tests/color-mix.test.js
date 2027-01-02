@@ -70,3 +70,13 @@ test('cada color de la lista se reconoce en la foto, y los grises no son de ning
   assert.equal(familyOf([250, 30, 45]), 'red'); // el rojo está a los dos lados del principio de la rueda
   assert.deepEqual([familyOf([120, 120, 120]), familyOf([0, 0, 0]), familyOf([240, 236, 232])], [null, null, null]);
 });
+// Aclarar los naranjas dejaba un atardecer en blanco y amarillo: cada canal se cortaba por su lado.
+test('aclarar o saturar un color no lo quema ni lo cambia de tono', () => {
+  const hue = ([r, g, b]) => Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180 / Math.PI;
+  for (const px of [[250, 180, 110], [255, 200, 120], [235, 150, 70]]) for (const v of [[0, 0, 60], [0, 80, 0], [0, 60, 60]]) {
+    const out = one(px, { orange: v, red: v, yellow: v });
+    assert.ok(Math.abs(hue(out) - hue(px)) < 5, `${px} → ${out}`);
+  }
+  const dark = one([120, 80, 50], { orange: [0, 0, 60], red: [0, 0, 60], yellow: [0, 0, 60] });
+  assert.ok(dark[0] > 150, `lo oscuro sí se aclara: ${dark}`);
+});
