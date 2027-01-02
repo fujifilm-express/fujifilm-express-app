@@ -7,7 +7,7 @@ import { placeHaze } from './haze.js';
 import { applyMasks, focusKey, focusLayers, focusTones, maskKey } from './masks.js';
 
 export function setupPaint() {
-  let photo = {}, before = {}, work = null, sharp = {}, lit = {};
+  let photo = {}, before = {}, work = null, sharp = {}, lit = {}, layer = {};
   /** La foto con su detalle y sus desenfoques, también los de las capas: solo se rehace si cambian, y mover la luz no la toca. */
   function detailed(e, place, masks, maps, focus) {
     const [base, , , win] = place, layers = focusLayers(e, ...place, masks, maps);
@@ -31,7 +31,7 @@ export function setupPaint() {
       if (work?.length !== photo.data.length) work = new Uint8ClampedArray(photo.data.length);
       const first = at === null ? 0 : Math.min(at, masks.length), head = masks.slice(0, first);
       const focus = `${focusKey(edit, place, masks, maps)} ${photo.kept.turn ?? 0}`; // `turn`: cuántas veces se han rehecho los desenfoques de una capa
-      const mark = first && JSON.stringify([key, focus, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
+      const mark = JSON.stringify([key, focus, toneOnly(edit), head.map((m) => [maskKey(m, ...place, maps), m.tone, m.range, m.amount, m.off])]);
       if (first && before.key === mark) work.set(before.data);
       else {
         const size = { w: place[3].w, h: place[3].h, long: Math.max(place[0].w, place[0].h), only }, { mix, ...light } = toneOnly(edit);
@@ -53,10 +53,11 @@ export function setupPaint() {
         if (first) before = { key: mark, data: before.data?.length === work.length ? before.data : new Uint8ClampedArray(work.length) };
         if (first) before.data.set(work);
       }
-      applyMasks(work, ...place, masks.slice(first), tint, maps);
+      if (layer.key !== mark) layer = { key: mark };
+      applyMasks(work, ...place, masks.slice(first), tint, maps, layer);
       return hasEffects(edit) ? applyEffects(work, 4, place[3], area ?? place[3], Math.max(place[0].w, place[0].h), edit) : work;
     },
-    clear() { photo = {}; sharp = {}; before = {}; lit = {}; work = null; },
+    clear() { photo = {}; sharp = {}; before = {}; lit = {}; layer = {}; work = null; },
   };
 }
 

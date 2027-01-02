@@ -111,3 +111,14 @@ test('si uno falla, se avisa y no se vuelve a contar con ellos', async () => {
   assert.equal(strips.live, false); assert.ok(all.every((w) => w.dead));
   assert.equal(setupStrips({ count: 1, make: () => { throw new Error('sin workers'); } }).live, false);
 });
+// Cada nivel se hacía al llegar a él: al subir el control había una pausa en cada uno.
+test('al subir el desenfoque no se hace nada nuevo', async () => {
+  const all = [await worker(), await worker()], asked = [], copy = all.map((w) => ({ get onmessage() { return w.onmessage; }, set onmessage(f) { w.onmessage = f; }, terminate: () => w.terminate(), postMessage: (m) => { if (m.what === 'blur') asked.push(m.kind); w.postMessage(m); } }));
+  const strips = setupStrips({ count: 2, make: () => copy.shift() }), edit = { blur: 10, masks: [] };
+  while (!strips.live) await new Promise((ok) => setTimeout(ok));
+  const draw = () => strips.draw({ key: 'x', pixels: () => pixels(win.w, win.h), edit, masks: edit.masks, place: [size, 0, size, win], at: null, area: win });
+  const soft = await draw(), first = asked.length;
+  assert.ok(first > 0);
+  edit.blur = 95;
+  assert.notDeepEqual(await draw(), soft); assert.equal(asked.length, first);
+});

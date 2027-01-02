@@ -1,5 +1,5 @@
 // Reparte la vista previa del retoque en franjas, una por núcleo: así se ve siempre a su tamaño, también al arrastrar.
-import { blursFor, rowsFor } from './detail.js';
+import { LEVELS, blursFor, inColor, rowsFor } from './detail.js';
 import { focusTones, margin, ownBlurs, rowsUsed, sharedTones } from './masks.js';
 import { cellOf } from './tone-soft.js';
 
@@ -58,6 +58,8 @@ export function keepMasks() {
   };
 }
 
+/** Los desenfoques que pide un ajuste; si pide un nivel, todos: se hacen a la vez, y al subir el control no hay una pausa en cada uno. */
+const ahead = (tone, long) => { const kinds = blursFor(tone, long); return kinds.some((k) => LEVELS.includes(k)) ? [...new Set([...kinds, ...LEVELS])] : kinds; };
 const mapIds = new WeakMap(); // lo encontrado en cada foto, para mandarlo una vez
 let mapCount = 0;
 const mapId = (m) => { if (!m) return 0; if (!mapIds.has(m)) mapIds.set(m, ++mapCount); return mapIds.get(m); };
@@ -112,17 +114,20 @@ export function setupStrips({ count = Math.min(8, Math.max(2, (navigator.hardwar
       const list = pack(masks), seen = Object.keys(maps).map((k) => `${k}${mapId(maps[k])}`).join(), fresh = seen !== shown;
       shown = seen;
       for (const w of team) w.postMessage({ what: 'masks', masks: list, ...(fresh && { maps: { ...maps } }) });
-      const need = [...new Set([edit, ...sharedTones(edit, masks, maps)].flatMap((t) => blursFor(t, long)))].filter((k) => !photo.blurs.has(k));
+      const need = [...new Set([edit, ...sharedTones(edit, masks, maps)].flatMap((t) => ahead(t, long)))].filter((k) => !photo.blurs.has(k));
       let late = false;
       // Los de una capa que no se mezcla con lo de fuera cambian con su forma.
-      const own = ownBlurs(place, masks, maps).flatMap(({ name, key, tone }) => blursFor(tone, long).map((kind) => ({ name, key, kind, at: `${kind}@${name}` }))).filter((o) => photo.own.get(o.at) !== o.key && !(rough && photo.own.has(o.at) && (late = true)));
+      const own = ownBlurs(place, masks, maps).flatMap(({ name, key, tone }) => ahead(tone, long).map((kind) => ({ name, key, kind, at: `${kind}@${name}` }))).filter((o) => photo.own.get(o.at) !== o.key && !(rough && photo.own.has(o.at) && (late = true)));
       behind = late;
       if (own.length) {
         const now = photo, from = await now.whole(), done = await Promise.all(own.map(({ name, kind }, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long, mask: name, at: place })));
         own.forEach((o, i) => { deal(o.at, done[i], true); now.own.set(o.at, o.key); });
       }
       if (need.length) {
-        const own = photo, from = await own.whole(), done = await Promise.all(need.map((kind, i) => ask(team[i % team.length], { what: 'blur', from, kind, w: win.w, h: win.h, long })));
+        // Los de color, cada color a uno: así todos tienen trabajo.
+        const own = photo, from = await own.whole();
+        let turn = 0;
+        const done = await Promise.all(need.map(async (kind) => (await Promise.all((inColor(kind) ? [[0], [1], [2]] : [undefined]).map((only) => ask(team[turn++ % team.length], { what: 'blur', from, kind, only, w: win.w, h: win.h, long })))).flat()));
         need.forEach((kind, i) => { deal(kind, done[i]); own.blurs.add(kind); });
       }
       // Las filas de más solo se acaban si alguna capa las va a mirar.

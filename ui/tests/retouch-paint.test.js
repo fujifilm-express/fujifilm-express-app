@@ -66,14 +66,17 @@ test('al arrastrar baja el tamaño si no llega, y en reposo vuelve entero', () =
 });
 test('al mover un color, lo que se guarda de la foto da lo mismo que mirarla otra vez', () => {
   const paint = setupPaint(), other = photo.map((v, i) => (i % 4 === 3 ? 255 : 250 - v)), edit = { exposure: 0.2, masks: [] };
-  let pixels = photo, key = 'una';
+  let pixels = photo, key = 'una', at = null;
   const check = (what) => assert.deepEqual(paint.draw(asked()), setupPaint().draw(asked()), what);
-  const asked = () => ({ key, pixels: () => pixels.slice(), edit, masks: edit.masks, at: null, place: [size, 0, size, crop], kept: {} });
-  const steps = {
+  const asked = () => ({ key, pixels: () => pixels.slice(), edit, masks: edit.masks, at, place: [size, 0, size, crop], kept: {} });
+  const tone = {}, steps = {
     'un color': () => { edit.mix = { blue: [0, 50, 0] }; }, 'más saturación': () => { edit.mix = { blue: [0, 70, 0] }; }, 'y luz': () => { edit.mix = { blue: [0, 70, -40] }; },
     'otro color': () => { edit.mix = { blue: [0, 70, -40], yellow: [30, 0, 20] }; }, 'sin el primero': () => { edit.mix = { orange: [30, 0, 20] }; },
     'la exposición': () => { edit.exposure = -0.5; }, 'la claridad': () => { edit.clarity = 60; }, 'las sombras': () => { edit.shadows = 50; }, 'la neblina': () => { edit.mist = 50; }, 'otra foto': () => { pixels = other; key = 'otra'; },
     'sin colores': () => { delete edit.mix; }, 'la saturación': () => { edit.saturation = 40; }, 'colores otra vez': () => { edit.mix = { green: [10, 20, 30] }; },
+    'una capa con color': () => { tone.mix = { blue: [0, 60, 0] }; edit.masks = [{ type: 'linear', x0: 0, y0: 0, x1: 0.5, y1: 1, tone }]; }, 'más en la capa': () => { tone.mix = { blue: [20, 60, 30] }; }, 'su luz': () => { tone.exposure = 0.5; }, 'su forma': () => { edit.masks[0].x1 = 0.9; },
+    'solo en lo claro': () => { edit.masks[0].range = 'lights'; }, 'la foto, con la capa': () => { edit.exposure = 0.4; }, 'su foto': () => { pixels = photo; key = 'una'; }, 'otra capa debajo': () => { edit.masks.unshift({ type: 'radial', x: 0.5, y: 0.5, rx: 0.4, ry: 0.4, angle: 0, feather: 0.5, tone: { mix: { green: [0, 50, 30] } } }); at = 1; },
+    'la de debajo': () => { edit.masks[0].tone.mix.green[1] = -80; }, 'y la de encima': () => { tone.mix.blue[1] = -50; },
   };
   for (const [what, step] of Object.entries(steps)) { const old = paint.draw(asked()).slice(); step(); check(what); assert.notDeepEqual(paint.draw(asked()), old, `${what} se nota`); }
 });
