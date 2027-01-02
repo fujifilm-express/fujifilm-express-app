@@ -1,4 +1,4 @@
-import { clamp } from './num.js';
+import { clamp, smooth } from './num.js';
 import { tr } from './i18n.js';
 import { applyMix, cleanMix } from './color-mix.js';
 import { cleanDouble } from './double.js';
@@ -206,9 +206,12 @@ export function toneTables(edit) {
 }
 
 /** Viveza: satura más lo apagado y respeta lo que ya tiene color. */
+/** Al subir, la piel cambia menos: su tono está a mitad de camino entre el rojo y el amarillo. */
 export function lively(vib, x, y, z) {
   const mx = x > y ? (x > z ? x : z) : y > z ? y : z, mn = x < y ? (x < z ? x : z) : y < z ? y : z;
-  return mx > 0 ? 1 + vib * (mn / mx) : 1;
+  if (mx <= 0) return 1;
+  const t = vib > 0 && x === mx && z === mn && x > z ? (y - z) / (x - z) : 0;
+  return 1 + vib * (mn / mx) * (1 - 0.6 * smooth(t / 0.25) * smooth((1 - t) / 0.35));
 }
 
 /** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. `size`, como en `applyMix`. */

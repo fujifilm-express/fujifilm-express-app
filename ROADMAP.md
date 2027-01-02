@@ -53,6 +53,7 @@ Fujifilm Express acompaña a Lightroom y Capture One: lo que merece una edición
 | 47 | **Fondo desenfocado limpio** | Al desenfocar lo que rodea a una persona, su pelo o su ropa ya no se derraman sobre el fondo |
 | 48 | **Pincel más suelto** | Al pintar una capa solo se recalcula lo que toca el pincel, y el fondo desenfocado se ajusta antes al soltar |
 | 49 | **Colores que no se van** | Al subir la exposición, el contraste o la curva, un atardecer sigue naranja y un cielo azul no se va al violeta |
+| 50 | **Viveza que respeta la piel** | Al subirla, el cielo y las plantas ganan color y las caras apenas se enrojecen |
 
 ## Linux y Mac, más adelante
 
