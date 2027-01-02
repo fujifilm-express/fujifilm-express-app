@@ -112,6 +112,7 @@ label>:is(input:not([type=checkbox],[type=color]),select){width:100%}
 .chip{display:inline-flex;align-items:center;gap:2px;padding-left:10px;background:var(--field);border-radius:var(--pill);font-size:var(--f2)}
 .chip button{min-height:var(--small);width:var(--small);padding:0;border:0;border-radius:var(--pill);background:none;color:var(--dim);font-size:var(--f1)}
 .menu{position:fixed;inset:auto;margin:0;padding:var(--s1);background:var(--field);color:var(--text);border:1px solid var(--edge);border-radius:var(--r2);box-shadow:var(--lift)}
+.menu hr{margin:var(--s1) 0;border:0;border-top:1px solid var(--line)}
 .menu>button{display:flex;justify-content:flex-start;width:100%;background:none;border-color:transparent}.menu>button:hover:enabled{background:var(--raised);border-color:transparent}
 .swatch{width:var(--control);padding:0;border-radius:50%}
 dialog{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:var(--well);color:var(--text)}
