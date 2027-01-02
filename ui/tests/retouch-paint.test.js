@@ -64,3 +64,16 @@ test('al arrastrar baja el tamaño si no llega, y en reposo vuelve entero', () =
   assert.equal(pace.drop(false), 0, 'tras una pausa');
   assert.equal(pace.drop(true), 2, 'salvo que cambie el encuadre');
 });
+test('al mover un color, lo que se guarda de la foto da lo mismo que mirarla otra vez', () => {
+  const paint = setupPaint(), other = photo.map((v, i) => (i % 4 === 3 ? 255 : 250 - v)), edit = { exposure: 0.2, masks: [] };
+  let pixels = photo, key = 'una';
+  const check = (what) => assert.deepEqual(paint.draw(asked()), setupPaint().draw(asked()), what);
+  const asked = () => ({ key, pixels: () => pixels.slice(), edit, masks: edit.masks, at: null, place: [size, 0, size, crop], kept: {} });
+  const steps = {
+    'un color': () => { edit.mix = { blue: [0, 50, 0] }; }, 'más saturación': () => { edit.mix = { blue: [0, 70, 0] }; }, 'y luz': () => { edit.mix = { blue: [0, 70, -40] }; },
+    'otro color': () => { edit.mix = { blue: [0, 70, -40], yellow: [30, 0, 20] }; }, 'sin el primero': () => { edit.mix = { orange: [30, 0, 20] }; },
+    'la exposición': () => { edit.exposure = -0.5; }, 'la claridad': () => { edit.clarity = 60; }, 'las sombras': () => { edit.shadows = 50; }, 'la neblina': () => { edit.mist = 50; }, 'otra foto': () => { pixels = other; key = 'otra'; },
+    'sin colores': () => { delete edit.mix; }, 'la saturación': () => { edit.saturation = 40; }, 'colores otra vez': () => { edit.mix = { green: [10, 20, 30] }; },
+  };
+  for (const [what, step] of Object.entries(steps)) { const old = paint.draw(asked()).slice(); step(); check(what); assert.notDeepEqual(paint.draw(asked()), old, `${what} se nota`); }
+});

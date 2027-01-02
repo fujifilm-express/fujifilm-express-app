@@ -222,11 +222,11 @@ export function vivid(k, x, y, z, L) {
   return r <= 0 ? 1 + a * 0.25 : 1 + a * (0.25 + 0.75 * r / Math.sqrt(a * a + r * r));
 }
 
-/** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. `size`, como en `applyMix`. */
-export function applyTone(data, channels, edit, size = null) {
+/** Aplica luz y color sobre píxeles RGB o RGBA de 8 bits, en el mismo búfer. `size` y `kept`, como en `applyMix`. */
+export function applyTone(data, channels, edit, size = null, kept = undefined) {
   const { mix, ...tone } = toneOnly(edit);
   if (Object.keys(tone).length) applyLight(data, channels, tone);
-  if (mix) applyMix(bytes(data), channels, mix, size);
+  if (mix) applyMix(bytes(data), channels, mix, size, kept);
   return data;
 }
 function applyLight(data, channels, edit) {
